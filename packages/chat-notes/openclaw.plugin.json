@@ -1,0 +1,50 @@
+{
+  "id": "chat-notes",
+  "name": "Chat Notes",
+  "description": "Remember and forget short facts about people, shown to the model every turn, plus an about_me view (with Honcho if set up).",
+  "activation": {
+    "onStartup": true
+  },
+  "contracts": {
+    "tools": [
+      "remember",
+      "forget",
+      "about_me"
+    ]
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "notesFile": {
+        "type": "string"
+      },
+      "maxNotes": {
+        "type": "number",
+        "minimum": 0
+      },
+      "perPersonPerHour": {
+        "type": "number",
+        "minimum": 0
+      },
+      "ownerMasks": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "honchoUrl": {
+        "type": "string"
+      },
+      "honchoWorkspace": {
+        "type": "string"
+      },
+      "honchoApiKey": {
+        "type": "string"
+      },
+      "honchoPeersFile": {
+        "type": "string"
+      }
+    }
+  }
+}

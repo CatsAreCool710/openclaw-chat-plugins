@@ -1,0 +1,41 @@
+# chat-games
+
+Fair randomness and channel games for an OpenClaw bot. Every game and poll is per channel, and scores are kept on disk, so they survive `/new` and restarts.
+
+Part of [openclaw-chat-plugins](../../README.md). Works on its own; pairs well with [openclaw-irc-enhancements](https://github.com/CatsAreCool710/openclaw-irc-enhancements).
+
+## What it does
+
+- `random`: dice (`2d6+3`, `d20`), coin flips, ranges (`1-100`), picking from options, a magic 8-ball (`kind: 8ball`) or a fortune cookie (`kind: fortune`). Real randomness, so the model never makes results up.
+- `trivia_ask`, `trivia_answer`, `trivia_reveal`, `trivia_scores`: questions from the Open Trivia Database. The plugin keeps the answer, gives the point to whoever really answered, allows two guesses per person with wrong letters ruled out, tracks streaks and weekly and all-time boards, and `skip` moves to the next question.
+- `word_game_start`, `word_game_guess`, `word_game_status`: hangman, wordle and unscramble, with hints and a wins board. Wordle results use the words accessible Wordle versions announce, letter by letter ("MAKER: M present, A present, K absent..."), then a letter tracker ("Letters so far: correct ...; present ...; absent ...") and the pattern once a letter is placed; a win or loss ends with a plain-text recap instead of an emoji grid.
+- For sighted players: `` `board `` (the prefix is `commandPrefix`, a backtick by default, so commands never collide with guesses like BOARD) shows the board. With [irc-enhancements](https://github.com/CatsAreCool710/openclaw-irc-enhancements)' helper nick it comes as IRC color tiles (screen readers skip the color codes and just hear the words); otherwise as emoji squares. Set `colorRows: true` for a channel and the helper joins when a Wordle starts, posts each guess as colored tiles right after the bot's spoken result, and leaves as soon as the game ends. For clients that strip IRC colors (gamja and many web clients), anyone can type `` `tiles on `` (or `` `tiles off ``) at any time: the helper then sends them each guess, and `` `board ``, privately as emoji squares, so screen reader users in the channel never hear them.
+- Typed commands (IRC, with [irc-enhancements](https://github.com/CatsAreCool710/openclaw-irc-enhancements)), answered straight from the games with no model run, so they're instant and exact: `` `help ``, `` `trivia `` (optionally a category and/or easy, medium, hard), `` `skip ``, `` `reveal ``, `` `wordle ``, `` `hangman ``, `` `unscramble ``, `` `hint ``, `` `stop ``, `` `board ``, `` `tiles on `` / `` `tiles off ``, `` `status ``, `` `scores `` (or `` `scores week ``), `` `results ``, `` `close ``. The prefix keeps commands apart from guesses (BOARD, TILES and STOPS are all words). Asking the bot in plain words still works, in its own voice; game text always reaches it as a quote to pass on intact.
+- `madlib_start`, `madlib_word`, `madlib_status`: Mad Libs. The game keeps a story with blanks hidden (12 original stories, or the bot's own template for any theme), the bot asks the room for one word at a time, and the finished story is revealed at the end, crediting who gave what. Plain words in the channel reach the bot while one is open. Commands: `` `madlib `` (optionally a story title), `` `skip `` a blank, `` `stop ``, `` `status ``.
+- `poll_start`, `poll_vote`, `poll_results`, `poll_close`: polls with 2 to 8 options; vote by number; one vote each (changeable). With an irc-enhancements helper nick, results are announced when a poll closes.
+
+## Install
+
+```sh
+openclaw plugins install --link ~/plugins/openclaw-chat-plugins/packages/chat-games --force --accept-capabilities
+openclaw plugins enable chat-games
+```
+
+Allow the tools in the channels where people should use them (`channels.irc.groups["#chan"].tools.allow`), then start a fresh session (`/new`).
+
+## Settings
+
+Under `plugins.entries.chat-games.config`:
+
+- `dataDir`: where scores and games are kept (default `~/.openclaw/plugin-data/chat-games`).
+- `defaultChannel`: used when a tool call doesn't come from a channel.
+- `ownerMasks`: extra owners (`nick!user@host`) who can close anyone's poll.
+- `features` / `channels`: turn `trivia`, `polls` or `wordGames` pass-through off everywhere or per channel, e.g. `{ "#quiet": { "wordGames": false } }`.
+
+## Notes
+
+With [openclaw-irc-enhancements](https://github.com/CatsAreCool710/openclaw-irc-enhancements) on IRC, a plain `b`, a word guess or a vote reaches the bot while a game or poll is open, with a note telling it to check the tool. Ordinary chat doesn't.
+
+## License
+
+MIT.

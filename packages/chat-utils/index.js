@@ -1,0 +1,140 @@
+// chat-utils: exact maths, unit conversion, world time and time-zone conversion, countdowns,
+// moon phase, and the host machine's CPU, RAM and disk use. Works on any channel.
+import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
+import { calculate, convertUnits, timeIn, convertTime, countdown, moonPhase } from "./lib/calc.js";
+import { SystemStatus } from "./lib/sysinfo.js";
+import { LaterChecks, checkPrompt } from "./lib/later.js";
+import { Godville } from "./lib/godville.js";
+import { nickOf, isOwner, dataDirFor, onForget, helperSend, helperTrigger } from "./lib/util.js";
+import { randomBytes } from "node:crypto";
+import path from "node:path";
+
+const ID = "chat-utils";
+
+export default definePluginEntry({
+  id: ID,
+  name: "Chat Utilities",
+  description: "Calculator, unit and time-zone conversion, countdowns, moon phase and host status.",
+  register(api) {
+    const log = api.logger ?? console;
+    const cfg = api.pluginConfig ?? {};
+    const tz = cfg.timeZone || "UTC";
+    const host = new SystemStatus({ mode: cfg.hostMode || "auto", excludeDrives: cfg.excludeDrives ?? [], label: cfg.hostLabel || "Host" });
+    const say = (text) => ({ content: [{ type: "text", text }], details: {} });
+    const p0 = (props, required) => ({ type: "object", additionalProperties: false, properties: props, ...(required ? { required } : {}) });
+    const tools = [
+      { name: "calculate", description: "Exact arithmetic. Use it for any maths instead of working it out yourself: + - * / % ^, brackets, '15% of 80', sqrt, abs, round, floor, ceil, ln, log, sin/cos/tan (degrees), pi, e.",
+        parameters: p0({ expression: { type: "string" } }, ["expression"]),
+        async execute(_id, p) { return say(calculate(p?.expression).text); } },
+      { name: "convert_units", description: "Convert units: length, weight, volume (incl. cups, tbsp), speed, temperature (c/f/k), data sizes, time, area.",
+        parameters: p0({ value: { type: "number" }, from: { type: "string" }, to: { type: "string" } }, ["value", "from", "to"]),
+        async execute(_id, p) { return say(convertUnits(p?.value, p?.from, p?.to).text); } },
+      { name: "time_in", description: "Current local time in a time zone or region: eastern, uk, Europe/Berlin, UTC+2, Asia/Tokyo...",
+        parameters: p0({ where: { type: "string" } }, ["where"]),
+        async execute(_id, p) { return say(timeIn(p?.where).text); } },
+      { name: "convert_time", description: "Convert a clock time between time zones, e.g. 6pm eastern in uk time.",
+        parameters: p0({ time: { type: "string" }, from_zone: { type: "string" }, to_zone: { type: "string" } }, ["time", "from_zone", "to_zone"]),
+        async execute(_id, p) { return say(convertTime(p?.time, p?.from_zone, p?.to_zone).text); } },
+      { name: "countdown", description: `Days until a date or holiday (Christmas, Halloween, 'March 14', '2027-01-01'). Pass the asker's time zone if not ${tz}.`,
+        parameters: p0({ date: { type: "string" }, timezone: { type: "string" } }, ["date"]),
+        async execute(_id, p) { return say(countdown(p?.date, p?.timezone || tz).text); } },
+      { name: "moon_phase", description: "Current moon phase and illumination, or for a date.",
+        parameters: p0({ date: { type: "string" } }),
+        async execute(_id, p) { return say(moonPhase(p?.date ? Date.parse(p.date) : Date.now()).text); } },
+    ];
+    if (cfg.hostStatus !== false) tools.push({
+      name: "system_status", description: "The host machine's current CPU load, RAM and local disk use. Answer in one short sentence.",
+      parameters: p0({}),
+      async execute() {
+        try { return say(await host.get()); } catch (e) { log.warn?.(`${ID}: host status failed: ${e}`); return say("Couldn't read the host's stats right now."); }
+      },
+    });
+    for (const t of tools) api.registerTool(t);
+
+    // ---- godville: a god's hero from Godville's public API ----
+    if (cfg.godville !== false) {
+      const gv = new Godville({ file: path.join(dataDirFor(cfg, ID), "godville.json") });
+      onForget(`${ID}:godville`, (nick) => gv.forgetNick(nick));
+      api.registerTool((tctx) => {
+        const nick = nickOf(tctx?.requesterSenderId) || "someone";
+        return {
+          name: "godville",
+          description: "Godville (the zero-player RPG at godvillegame.com): look up a god's hero by god name (level, motto, pet, temple bricks, ark, arena record, clan). " +
+            "With no god given, it looks up the asker's saved god. set_my_god saves the asker's own god name. Public profiles only: no current health, quest or diary. Tell it in your own words, briefly.",
+          parameters: p0({ god: { type: "string", description: "Godville god name; omit for the asker's own" }, set_my_god: { type: "string" } }),
+          async execute(_id, p) {
+            if (p?.set_my_god) {
+              const r = await gv.lookup(p.set_my_god);
+              if (!r.ok) return say(r.message);
+              return say(`${gv.setGod(nick, r.data.godname).message} ${r.message}`);
+            }
+            const god = p?.god || gv.godOf(nick);
+            if (!god) return say(`${nick} hasn't saved a Godville god yet; ask for their god name and save it with set_my_god.`);
+            return say((await gv.lookup(god)).message);
+          },
+        };
+      }, { names: ["godville"] });
+    }
+
+    // ---- check_later: "look again in a few minutes" ----
+    // At the time, a real turn runs in the same conversation with the bot's usual tools (whatever
+    // the conversation's tool policy allows), and the reply is delivered there.
+    const later = new LaterChecks({ file: path.join(dataDirFor(cfg, ID), "later.json"),
+      maxPerPerson: cfg.checkLater?.perPerson ?? 3, maxMinutes: cfg.checkLater?.maxMinutes ?? 180 });
+    onForget(`${ID}:later`, (nick) => later.forgetNick(nick));
+    if (cfg.checkLater?.enabled !== false) {
+      api.registerTool((tctx) => {
+        const nick = nickOf(tctx?.requesterSenderId) || "someone";
+        const owner = isOwner(tctx, cfg.ownerMasks ?? []);
+        return {
+          name: "check_later",
+          description: "Check back on something later, when someone asks you to look again or check in a while: the laptop's stats in a minute, the weather in an hour, whether a site is back up in ten minutes. " +
+            "At that time you get a turn here with your usual tools and reply to them. 1 to 180 minutes, up to 3 waiting per person. " +
+            "Pass list true to see waiting checks, or cancel with a check number. For a plain reminder to a person, use remind instead.",
+          parameters: p0({ in_minutes: { type: "number" }, what: { type: "string", description: "What to check, in a few words, e.g. 'the laptop's CPU and RAM again'" },
+            list: { type: "boolean" }, cancel: { type: "string" } }),
+          async execute(_id, p) {
+            if (p?.cancel) return say(later.cancel({ id: p.cancel, nick, isOwner: owner }).message);
+            if (p?.list) return say(later.list({ nick, all: owner }).message);
+            const r = later.add({ sessionKey: tctx?.sessionKey, nick, isOwner: owner, minutes: p?.in_minutes, what: p?.what });
+            if (r.ok) log.info?.(`${ID}: check ${r.item.id} for ${nick} in ${r.item.minutes} min: ${r.item.what}`);
+            return say(r.message);
+          },
+        };
+      }, { names: ["check_later"] });
+
+      const key = Symbol.for(`openclaw.${ID}.laterTimer`);
+      if (globalThis[key]) clearInterval(globalThis[key]);
+      globalThis[key] = setInterval(async () => {
+        const { due, stale } = later.takeDue();
+        for (const x of stale) log.warn?.(`${ID}: dropped check ${x.id} for ${x.nick} (missed while the gateway was down): ${x.what}`);
+        for (const x of due) {
+          // IRC with irc-enhancements' helper: the helper posts a short line and the bot answers it on
+          // its own live connection. (A background delivery would go out on OpenClaw's one-off
+          // connection, under a fallback nick like "Bot_".)
+          const chan = /:irc:group:([#&][^\s:]+)/.exec(x.sessionKey)?.[1];
+          const send = helperSend();
+          // With the local IRC live-send patch (irc-enhancements' scripts/irc-live-send.mjs), a
+          // background delivery already goes out on the bot's own connection: no helper line needed.
+          const liveSend = globalThis[Symbol.for("openclaw.irc.liveSendPatched")] === true;
+          if (chan && send && !liveSend) {
+            const token = `${x.id}-${randomBytes(3).toString("hex")}`;
+            helperTrigger(token, { note: checkPrompt(x), forNick: x.nick, id: `check ${x.id}` });
+            try {
+              await send([{ to: chan, text: `[check ${token}] Checking on "${x.what}" for ${x.nick}.` }]);
+              log.info?.(`${ID}: check ${x.id} for ${x.nick} started in ${chan} via the helper`);
+              continue;
+            } catch (e) { log.warn?.(`${ID}: helper couldn't post check ${x.id}, delivering directly: ${e?.message ?? e}`); }
+          }
+          try {
+            const r = await api.runtime.subagent.run({ sessionKey: x.sessionKey, message: checkPrompt(x), deliver: true, idempotencyKey: `${ID}-check-${x.id}-${x.at}` });
+            log.info?.(`${ID}: check ${x.id} for ${x.nick} started (run ${r?.runId ?? "?"})`);
+          } catch (e) { log.warn?.(`${ID}: check ${x.id} for ${x.nick} couldn't start: ${e?.message ?? e}`); }
+        }
+      }, 15_000);
+      globalThis[key].unref?.();
+    }
+
+    log.info?.(`${ID}: ready (host mode ${host.mode})`);
+  },
+});

@@ -1,0 +1,79 @@
+{
+  "id": "chat-utils",
+  "name": "Chat Utilities",
+  "description": "Calculator, unit and time-zone conversion, countdowns, moon phase and host status.",
+  "activation": {
+    "onStartup": true
+  },
+  "contracts": {
+    "tools": [
+      "calculate",
+      "convert_units",
+      "time_in",
+      "convert_time",
+      "countdown",
+      "moon_phase",
+      "system_status",
+      "check_later",
+      "godville"
+    ]
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "timeZone": {
+        "type": "string"
+      },
+      "hostStatus": {
+        "type": "boolean"
+      },
+      "hostMode": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "linux",
+          "windows-host"
+        ]
+      },
+      "hostLabel": {
+        "type": "string"
+      },
+      "excludeDrives": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "ownerMasks": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Full nick!user@host masks of owners (no check_later limits; can list and cancel anyone's)."
+      },
+      "dataDir": {
+        "type": "string"
+      },
+      "checkLater": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "perPerson": {
+            "type": "number"
+          },
+          "maxMinutes": {
+            "type": "number"
+          }
+        }
+      },
+      "godville": {
+        "type": "boolean",
+        "description": "The godville tool: Godville heroes by god name, and people's saved god names (default true)."
+      }
+    }
+  }
+}

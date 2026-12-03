@@ -1,0 +1,46 @@
+{
+  "id": "chat-links",
+  "name": "Chat Links",
+  "description": "Page titles and YouTube titles for links people share, and YouTube transcripts.",
+  "activation": {
+    "onStartup": true
+  },
+  "contracts": {
+    "tools": [
+      "youtube_transcript"
+    ]
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "summarizeBin": {
+        "type": "string"
+      },
+      "transcripts": {
+        "type": "boolean"
+      },
+      "transcriptsPerHour": {
+        "type": "number",
+        "minimum": 0
+      },
+      "features": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "boolean"
+        },
+        "description": "Turn features off everywhere: links, youtube"
+      },
+      "channels": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "boolean"
+          }
+        },
+        "description": "Per-channel switches, e.g. { \"#chan\": { \"links\": false } }. Keys: links, youtube"
+      }
+    }
+  }
+}

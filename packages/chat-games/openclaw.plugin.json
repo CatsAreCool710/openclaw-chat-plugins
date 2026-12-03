@@ -1,0 +1,70 @@
+{
+  "id": "chat-games",
+  "name": "Chat Games",
+  "description": "Dice and random picks, magic 8-ball, trivia with lasting scores, word games and polls, per channel.",
+  "activation": {
+    "onStartup": true
+  },
+  "contracts": {
+    "tools": [
+      "random",
+      "trivia_ask",
+      "trivia_answer",
+      "trivia_reveal",
+      "trivia_scores",
+      "word_game_start",
+      "word_game_guess",
+      "word_game_status",
+      "poll_start",
+      "poll_vote",
+      "poll_results",
+      "poll_close",
+      "madlib_start",
+      "madlib_word",
+      "madlib_status"
+    ]
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "dataDir": {
+        "type": "string"
+      },
+      "defaultChannel": {
+        "type": "string"
+      },
+      "ownerMasks": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "features": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "boolean"
+        },
+        "description": "Turn features off everywhere: trivia, polls, wordGames, madlibs; or on: colorRows (IRC color tiles for each Wordle guess, sent by the irc-enhancements helper nick)"
+      },
+      "channels": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "boolean"
+          }
+        },
+        "description": "Per-channel switches, e.g. { \"#chan\": { \"trivia\": false, \"colorRows\": true } }. Keys: trivia, polls, wordGames, colorRows (off unless set)"
+      },
+      "commandPrefix": {
+        "type": "string",
+        "description": "Prefix for game commands typed in the channel, like `board (default `). Keeps commands apart from guesses."
+      },
+      "commandVoice": {
+        "type": "boolean",
+        "description": "Typed game commands are announced by the bot in its own voice (default true; the game text is kept exact). false: answered straight from the game, instantly."
+      }
+    }
+  }
+}

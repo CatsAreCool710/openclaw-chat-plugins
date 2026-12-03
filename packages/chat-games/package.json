@@ -1,0 +1,35 @@
+{
+  "name": "chat-games",
+  "version": "1.0.0",
+  "description": "Dice and random picks, magic 8-ball, trivia with lasting scores, word games and polls, per channel.",
+  "type": "module",
+  "license": "MIT",
+  "files": [
+    "index.js",
+    "lib/",
+    "openclaw.plugin.json",
+    "README.md"
+  ],
+  "keywords": [
+    "openclaw",
+    "openclaw-plugin",
+    "games",
+    "trivia",
+    "polls",
+    "wordle",
+    "hangman"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "openclaw": {
+    "extensions": [
+      "./index.js"
+    ]
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/CatsAreCool710/openclaw-chat-plugins.git",
+    "directory": "packages/chat-games"
+  }
+}

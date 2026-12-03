@@ -1,0 +1,33 @@
+{
+  "name": "chat-notes",
+  "version": "1.0.0",
+  "description": "Remember and forget short facts about people, shown to the model every turn, plus an about_me view (with Honcho if set up).",
+  "type": "module",
+  "license": "MIT",
+  "files": [
+    "index.js",
+    "lib/",
+    "openclaw.plugin.json",
+    "README.md"
+  ],
+  "keywords": [
+    "openclaw",
+    "openclaw-plugin",
+    "memory",
+    "notes",
+    "honcho"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "openclaw": {
+    "extensions": [
+      "./index.js"
+    ]
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/CatsAreCool710/openclaw-chat-plugins.git",
+    "directory": "packages/chat-notes"
+  }
+}

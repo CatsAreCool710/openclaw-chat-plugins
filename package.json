@@ -1,0 +1,13 @@
+{
+  "name": "openclaw-chat-plugins",
+  "private": true,
+  "version": "1.0.0",
+  "description": "OpenClaw plugins and skills for chat bots: games, channel log, reminders, utilities, links, notes.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test": "sh scripts/test-all.sh",
+    "sync": "node scripts/sync-shared.mjs"
+  },
+  "engines": { "node": ">=24" }
+}

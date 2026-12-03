@@ -1,0 +1,94 @@
+// chat-notes: simple, safe memory for a chat bot. Anyone can have it remember a short fact about
+// themselves (owners: about anyone); the notes go into every prompt; people can make it forget
+// notes about themselves; and about_me shows a person what the bot knows about them, including
+// what Honcho has learned if Honcho is set up.
+import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { Notes } from "./lib/notes.js";
+import { nickOf, isOwner, onForget } from "./lib/util.js";
+
+const ID = "chat-notes";
+
+export default definePluginEntry({
+  id: ID,
+  name: "Chat Notes",
+  description: "Remember and forget short facts about people, shown to the model every turn, plus an about_me view.",
+  register(api) {
+    const log = api.logger ?? console;
+    const cfg = api.pluginConfig ?? {};
+    const notes = new Notes({
+      file: cfg.notesFile || path.join(os.homedir(), ".openclaw", "workspace", "memory", "remembered.md"),
+      maxNotes: cfg.maxNotes ?? 80,
+      perSenderPerHour: cfg.perPersonPerHour ?? 6,
+    });
+    const owners = cfg.ownerMasks ?? [];
+    // "forget me" from irc-enhancements: drop notes about that person.
+    onForget(ID, (nick) => {
+      const all = notes.read();
+      const keep = all.filter((n) => n.about.toLowerCase() !== String(nick).toLowerCase());
+      if (keep.length === all.length) return "";
+      notes.write(keep);
+      return `${all.length - keep.length} note${all.length - keep.length === 1 ? "" : "s"}`;
+    });
+
+    api.on("before_prompt_build", () => {
+      const block = notes.promptBlock();
+      return block ? { appendContext: block } : undefined;
+    });
+
+    async function honchoFacts(senderId) {
+      if (!cfg.honchoUrl) return [];
+      let peer = String(senderId).replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 100);
+      try { peer = JSON.parse(fs.readFileSync(cfg.honchoPeersFile || path.join(os.homedir(), ".honcho", "openclaw-peers.json"), "utf8")).peers?.[senderId] || peer; } catch { /* default id */ }
+      const res = await fetch(`${cfg.honchoUrl.replace(/\/$/, "")}/v3/workspaces/${encodeURIComponent(cfg.honchoWorkspace || "openclaw")}/peers/${encodeURIComponent(peer)}/representation`, {
+        method: "POST", headers: { "content-type": "application/json", ...(cfg.honchoApiKey ? { Authorization: `Bearer ${cfg.honchoApiKey}` } : {}) },
+        body: "{}", signal: AbortSignal.timeout(8000) });
+      if (!res.ok) return [];
+      const rep = String((await res.json())?.representation ?? "");
+      return rep.split("\n").filter((l) => /^\[/.test(l)).map((l) => l.replace(/^\[[^\]]*\]\s*/, "")).slice(-12);
+    }
+
+    api.registerTool((tctx) => {
+      const senderId = tctx?.requesterSenderId ?? "";
+      const from = nickOf(senderId) || "someone";
+      const owner = isOwner(tctx, owners);
+      const out = (r) => ({ content: [{ type: "text", text: r.message }], details: { ok: r.ok } });
+      return [
+        {
+          name: "remember",
+          description: "Save one short fact about a person so you know it in future conversations: something they told you about themselves (or an owner told you about anyone), like where they live and their time zone. Under 200 characters. Never passwords, addresses, phone numbers, health details or anything private.",
+          parameters: { type: "object", additionalProperties: false, properties: { about: { type: "string", description: "Nick of the person" }, fact: { type: "string" } }, required: ["about", "fact"] },
+          async execute(_id, p) {
+            if (!owner && String(p?.about ?? "").toLowerCase() !== from.toLowerCase())
+              return out({ ok: false, message: `Only ${from}'s own facts can be saved by ${from}; owners can save facts about anyone.` });
+            return out(notes.add({ about: p?.about, fact: p?.fact, from, isAdmin: owner }));
+          },
+        },
+        {
+          name: "forget",
+          description: "Remove saved notes containing some words. People can remove notes about themselves or that they added; owners can remove any.",
+          parameters: { type: "object", additionalProperties: false, properties: { match: { type: "string" } }, required: ["match"] },
+          async execute(_id, p) { return out(notes.forget({ match: p?.match, from, isAdmin: owner })); },
+        },
+        {
+          name: "about_me",
+          description: "What you remember about the person asking: your saved notes about them and, if available, what Honcho has learned. Only ever about the asker.",
+          parameters: { type: "object", additionalProperties: false, properties: {} },
+          async execute() {
+            const mine = notes.read().filter((n) => n.about.toLowerCase() === from.toLowerCase());
+            const parts = [mine.length ? `Notes: ${mine.map((n) => n.fact).join("; ")}` : "Notes: none saved"];
+            try {
+              const facts = await honchoFacts(senderId);
+              if (facts.length) parts.push(`Honcho has noticed: ${facts.join(" ").slice(0, 900)}`);
+            } catch { /* Honcho optional */ }
+            return { content: [{ type: "text", text: `About ${from}. ${parts.join(". ")}. (They can ask you to forget a note.)` }], details: {} };
+          },
+        },
+      ];
+    }, { names: ["remember", "forget", "about_me"] });
+
+    log.info?.(`${ID}: ready`);
+  },
+});
