@@ -9,6 +9,7 @@ import { WordGames, ircTiles, emojiRow } from "./lib/wordgames.js";
 import { MadLibs } from "./lib/madlibs.js";
 import { Polls } from "./lib/polls.js";
 import { makeOutdoor, ARRIVE_TAIL } from "./lib/outdoor.js";
+import { makeParlor } from "./lib/parlor.js";
 import { nickOf, chanFor, isOwner, featureOn, dataDirFor, letThrough, helperSend, helperStay, onForget, onOutgoing } from "./lib/util.js";
 import { restoreGameText } from "./lib/restore.js";
 
@@ -27,6 +28,11 @@ export default definePluginEntry({
     const polls = new Polls({ file: path.join(dir, "polls.json") });
     const madlibs = new MadLibs({ file: path.join(dir, "madlibs.json") });
     const outdoor = makeOutdoor({ file: path.join(dir, "outdoor.json"), ducks: cfg.ducks ?? {} });
+    const secs = (n) => (typeof n === "number" && n >= 0 ? n * 1000 : undefined);
+    const parlor = makeParlor({ file: path.join(dir, "parlor.json"),
+      bomb: { seconds: cfg.bomb?.seconds, cooldownMs: secs(cfg.bomb?.cooldownSeconds), cmd: String(cfg.commandPrefix ?? "`") },
+      roulette: { cooldownMs: secs(cfg.roulette?.cooldownSeconds) },
+      twentyq: { maxQuestions: cfg.twentyQuestions?.maxQuestions } });
     const owners = cfg.ownerMasks ?? [];
     onForget(ID, (nick) => {
       const n = String(nick).toLowerCase();
@@ -36,6 +42,7 @@ export default definePluginEntry({
       if (words.state.tiles?.[n]) { delete words.state.tiles[n]; words.save(); parts.push("squares setting"); }
       const ml = madlibs.forgetNick(n); if (ml) parts.push(ml);
       const od = outdoor.forget(n); if (od) parts.push(od);
+      const pa = parlor.forget(n); if (pa) parts.push(pa);
       return parts.join(", ");
     });
 
@@ -144,8 +151,9 @@ export default definePluginEntry({
     const HELP = `Game commands: ${prefix}trivia (or ${prefix}trivia history, ${prefix}trivia hard), ${prefix}skip, ${prefix}reveal; ` +
       `${prefix}wordle, ${prefix}hangman, ${prefix}unscramble, ${prefix}hint, ${prefix}stop, ${prefix}board, ${prefix}tiles on or off; ${prefix}madlib (and ${prefix}skip a blank); ` +
       `${prefix}status, ${prefix}scores (or ${prefix}scores week), ${prefix}results, ${prefix}close; ` +
-      `${prefix}snowball nick, ${prefix}snowstats; ${prefix}ducks on or off, ${prefix}bang, ${prefix}befriend (or ${prefix}bef), ${prefix}duckstats, ${prefix}duckart on or off; ${prefix}fish, ${prefix}fishstats, ${prefix}fishboard. Or just ask me.`;
-    const cmdRe = new RegExp(`^\\s*${esc}([a-z]+)(?:\\s+(.*?))?\\s*$`, "i");
+      `${prefix}snowball nick, ${prefix}snowstats; ${prefix}ducks on or off, ${prefix}bang, ${prefix}befriend (or ${prefix}bef), ${prefix}duckstats, ${prefix}duckart on or off; ${prefix}fish, ${prefix}fishstats, ${prefix}fishboard; ` +
+      `${prefix}bomb nick, ${prefix}cut a colour, ${prefix}bombstats; ${prefix}roulette (or ${prefix}rr), ${prefix}roulette spin, ${prefix}roulettestats; ${prefix}20q (or ${prefix}20q animal, food, thing, vehicle, place), ${prefix}20q stop, ${prefix}20q scores. Or just ask me.`;
+    const cmdRe = new RegExp(`^\\s*${esc}([a-z0-9]+)(?:\\s+(.*?))?\\s*$`, "i");
     async function command({ chan, nick, senderId, text, botNick }) {
       const m = cmdRe.exec(text);
       if (!m) return null;
@@ -191,6 +199,7 @@ export default definePluginEntry({
           if (words.game(chan)) return say(stopWord(chan));
           if (madlibs.game(chan)) return say(madlibs.stop(chan));
           if (trivia.openIn?.(chan)) return say(`Trivia stopped. ${trivia.reveal(chan).message.replace(/^Nobody got it\. /, "")}`);
+          if (parlor.twentyq.game(chan)) return say(parlor.twentyq.stop(chan));
           return say("No game is running.");
         }
         case "status": {
@@ -200,6 +209,9 @@ export default definePluginEntry({
           const t = trivia.status?.(chan);
           if (t) parts.push(t);
           if (polls.open(chan)) parts.push(polls.results(chan).message);
+          if (parlor.twentyq.game(chan)) parts.push(parlor.twentyq.status(chan).message);
+          const bo = parlor.bomb.get(chan);
+          if (bo) parts.push(`${bo.target} is holding a bomb.`);
           return say(parts.join(" ") || `Nothing running. ${prefix}help for games.`);
         }
         case "scores": case "score": {
@@ -258,6 +270,40 @@ export default definePluginEntry({
         }
         case "fishstats": return on("fishing") ? say(outdoor.fish.stats(rawArg || nick)) : null;
         case "fishboard": case "fishscores": return on("fishing") ? say(outdoor.fish.board()) : null;
+        // ---- parlor games: the bomb, Russian roulette, 20 Questions ----
+        case "bomb": {
+          if (!on("bomb")) return null;
+          if (["stats", "scores", "board"].includes(arg)) return say(parlor.bomb.stats());
+          const r = parlor.bomb.plant({ chan, from: nick, target: rawArg, botNick, present: (t) => present(chan, t) });
+          if (!r.ok) return { reply: r.message };
+          const plain = `${r.back ? `${nick} tries to hand me a bomb, so I hand it right back.` : r.self ? `${nick} picks up a bomb.` : `${nick} hands ${r.target} a bomb.`} ${r.facts}`;
+          watchBomb(chan, plain);
+          if (cfg.commandVoice === false) return { reply: plain };
+          rememberRelay(chan, r.facts);
+          const how = r.back ? `${nick} tried to hand YOU a bomb, so you hand it straight back to ${nick}` : r.self ? `${nick} picked up a bomb themself` : `${nick} just handed ${r.target} a bomb`;
+          return `[bomb] ${how}. Tell the channel in your own voice: one or two short lines that build the tension (be inventive, never the same way twice), ` +
+            `and end with this, word for word: "${r.facts}" Don't call any tools. The clock only starts once your message is out.`;
+        }
+        case "cut": {
+          if (!on("bomb")) return null;
+          return tell(parlor.bomb.cut({ chan, nick, color: rawArg }));
+        }
+        case "bombstats": case "bombscores": return on("bomb") ? say(parlor.bomb.stats(rawArg)) : null;
+        case "roulette": case "rr": {
+          if (!on("roulette")) return null;
+          if (["stats", "scores", "board"].includes(arg)) return say(parlor.roulette.stats());
+          if (arg === "spin" || arg === "reload") return tell(parlor.roulette.spin(chan, nick));
+          return tell(parlor.roulette.pull({ chan, nick }));
+        }
+        case "roulettestats": case "rrstats": return on("roulette") ? say(parlor.roulette.stats(rawArg)) : null;
+        case "20q": case "twentyq": case "twenty": {
+          if (!on("twentyQuestions")) return null;
+          if (["stop", "giveup", "quit", "end"].includes(arg)) return say(parlor.twentyq.stop(chan));
+          if (["scores", "stats", "board"].includes(arg)) return say(parlor.twentyq.scores());
+          if (arg === "status") return say(parlor.twentyq.status(chan));
+          return say(parlor.twentyq.start({ chan, by: nick, category: arg }));
+        }
+        case "20qscores": return on("twentyQuestions") ? say(parlor.twentyq.scores()) : null;
         default: return say(`I don't know ${prefix}${name}. ${prefix}help lists the game commands.`);
       }
     }
@@ -267,12 +313,19 @@ export default definePluginEntry({
     letThrough(ID, async (line) => {
       const { chan } = line;
       if (/^[#&]/.test(String(chan))) outdoor.ducks.heard(chan); // ducks only turn up while people are around
+      if (/^[#&]/.test(String(chan))) heardFrom(chan, line.nick);
       // "Juniper: p", "juniper p", "b, Juniper": the guess (or command) without the bot's name
       let text = String(line.text ?? "");
       if (line.botNick) {
         const n = String(line.botNick).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         // "Juniper_" too: the fallback nick the bot can be on for a while after a reconnect
         text = text.replace(new RegExp(`^\\s*@?${n}_*\\s*[:,]?\\s+`, "i"), "").replace(new RegExp(`[\\s,]+@?${n}_*\\s*[.!?]*\\s*$`, "i"), "");
+      }
+      // the bomb's holder can just say the colour ("red", "cut the blue one")
+      const bo = parlor.bomb.isArmed(chan) ? parlor.bomb.get(chan) : null;
+      if (bo && low(bo.target) === low(line.nick) && featureOn(cfg, chan, "bomb")) {
+        const w = /^\s*(?:cut\s+)?(?:the\s+)?([a-z]+)(?:\s+(?:wire|one))?\s*[.!]*\s*$/i.exec(text);
+        if (w && bo.wires.includes(w[1].toLowerCase())) text = `${prefix}cut ${w[1]}`;
       }
       line = { ...line, text };
       const c = await command(line).catch((e) => ({ reply: `That didn't work: ${e.message}` }));
@@ -292,10 +345,55 @@ export default definePluginEntry({
         return `[word game] ${line.nick} guessed ${word.toUpperCase()} in the word game, and it's already checked; don't call word_game_guess for it. ` +
           `Announce the result as the host: this game text word for word, plus a short line of your own if you like: "${msg}"`;
       }
+      if (featureOn(cfg, chan, "twentyQuestions") && parlor.twentyq.game(chan) && looksLikeQuestion(text))
+        return "[20 questions] A game of 20 Questions is open. If this line is a yes or no question for it, check it with twenty_q_ask; " +
+          "if it names one specific thing as a guess (\"is it a cat?\"), use twenty_q_guess; if it's just chat, answer normally or NO_REPLY.";
       if (featureOn(cfg, chan, "madlibs") && madlibs.looksLikeWord(chan, text))
         return `[mad lib] A Mad Lib is open (${madlibs.status(chan).message.replace(/^Mad Lib "[^"]*": /, "")}). If this line is a word for it, record it with madlib_word; if it's just chat, answer normally or NO_REPLY.`;
       return false;
     });
+
+    // Who has spoken lately, per channel: a bomb can only be handed to someone who's around.
+    const recent = new Map(); // chan -> Map(nick -> ms)
+    function heardFrom(chan, nick) {
+      if (!nick) return;
+      const m = recent.get(low(chan)) ?? new Map();
+      m.set(low(nick), Date.now());
+      recent.set(low(chan), m);
+    }
+    const present = (chan, nick) => Date.now() - (recent.get(low(chan))?.get(low(nick)) ?? -Infinity) < 30 * 60_000;
+    const looksLikeQuestion = (t) => /\?\s*$/.test(t) || /^\s*(is|are|does|do|can|could|would|will|has|have|was|did|should|might)\s+(it|they|you)\b/i.test(t);
+
+    // The bomb: it starts ticking when the bot's announcement goes out (seen on the way out below);
+    // if no announcement comes within a minute, it's posted plainly and starts then. When time's
+    // up the bot tells the explosion in its own words.
+    const waitingBombs = new Map(); // chan -> timer
+    function watchBomb(chan, plain) {
+      clearTimeout(waitingBombs.get(low(chan)));
+      const timer = setTimeout(() => {
+        waitingBombs.delete(low(chan));
+        if (!parlor.bomb.isWaiting(chan)) return;
+        const send = helperSend();
+        if (!send) { log.info?.(`${ID}: a bomb in ${chan}, but nothing can announce it`); return; }
+        Promise.resolve(send([{ to: chan, text: plain }])).then(() => armBomb(chan, "announced plainly"))
+          .catch((e) => log.warn?.(`${ID}: bomb post failed: ${e}`));
+      }, cfg.commandVoice === false ? 5_000 : 60_000);
+      timer.unref?.();
+      waitingBombs.set(low(chan), timer);
+    }
+    function armBomb(chan, how) {
+      clearTimeout(waitingBombs.get(low(chan)));
+      waitingBombs.delete(low(chan));
+      if (parlor.bomb.arm(chan)) log.info?.(`${ID}: bomb in ${chan} is ticking (${how})`);
+    }
+    const bombKey = Symbol.for(`openclaw.${ID}.bombs`);
+    if (globalThis[bombKey]) clearInterval(globalThis[bombKey]);
+    globalThis[bombKey] = setInterval(() => {
+      for (const b of parlor.bomb.expire().filter((x) => featureOn(cfg, x.chan, "bomb")))
+        speak(b.chan, `[bomb] Time ran out and the bomb in ${b.chan} went off. Tell it in your own voice, one or two short lines (${b.hint}), ` +
+          `and include this word for word: "${b.facts}" Don't call any tools.`, { relay: b.facts, fallback: b.facts });
+    }, 1000);
+    globalThis[bombKey].unref?.();
 
     // Ducks arriving and leaving: checked every 10 seconds, posted as the bot (or its helper).
     // The classic duck art goes only to people who asked for it (`duckart on), as a private notice,
@@ -420,9 +518,19 @@ export default definePluginEntry({
         { text: String(text), at: Date.now(), runId: runId || undefined }]);
     }
     onOutgoing(ID, (o) => {
-      const out = outgoingFix(o);
+      let out = outgoingFix(o);
       if (outdoor.ducks.isWaiting(o.chan) && String(out ?? o.text ?? "").includes("`bang"))
         goLive(o.chan, `the bot's announcement${o.runId ? `, run ${o.runId}` : ""}`);
+      if (parlor.bomb.isWaiting(o.chan) && String(out ?? o.text ?? "").includes(`${prefix}cut`))
+        armBomb(o.chan, `the bot's announcement${o.runId ? `, run ${o.runId}` : ""}`);
+      // 20 Questions: the secret never goes out while the game is on
+      const names = parlor.twentyq.secretNames(o.chan);
+      if (names.length) {
+        const before = String(out ?? o.text ?? "");
+        let t = before;
+        for (const n of names) t = t.replace(new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(e?s)?\\b`, "gi"), "(the secret)");
+        if (t !== before) { log.info?.(`${ID}: kept the 20 Questions secret out of a reply in ${o.chan}`); out = t; }
+      }
       artAfterLine(o.chan);
       return out;
     });
@@ -541,6 +649,44 @@ export default definePluginEntry({
           async execute(_id, p) { return relay(p?.stop ? madlibs.stop(chan) : p?.skip ? madlibs.skip(chan) : madlibs.status(chan)); },
         },
         {
+          name: "twenty_q_start",
+          description: "Start a game of 20 Questions here: the game secretly picks the thing (category animal, food, thing, vehicle or place; empty = any) and the channel asks you yes or no questions about it.",
+          parameters: p0({ category: { type: "string", enum: ["", "animal", "food", "thing", "vehicle", "place"] } }),
+          async execute(_id, p) {
+            if (!featureOn(cfg, chan, "twentyQuestions")) return out({ ok: false, message: "20 Questions is off here." });
+            const r = parlor.twentyq.start({ chan, by: from, category: p?.category });
+            return r.ok ? relay(r) : out(r);
+          },
+        },
+        {
+          name: "twenty_q_ask",
+          description: "A yes or no question in the open 20 Questions game. Call it for every question so it's counted; it tells you the secret so you can answer honestly. Never reveal the secret.",
+          parameters: p0({ question: { type: "string" } }, ["question"]),
+          async execute(_id, p) {
+            const r = parlor.twentyq.ask({ chan, nick: from, question: p?.question });
+            if (r.ok) rememberRelay(chan, r.count, tctx?.runId);
+            return out(r);
+          },
+        },
+        {
+          name: "twenty_q_guess",
+          description: "Check a guess at the open 20 Questions game (one specific thing, like \"a penguin\"). The game judges it. Pass accept true only when the game said no but the guess means exactly the secret under another name.",
+          parameters: p0({ guess: { type: "string" }, accept: { type: "boolean" } }, ["guess"]),
+          async execute(_id, p) {
+            const r = parlor.twentyq.guess({ chan, nick: from, guess: p?.guess, accept: p?.accept === true });
+            if (!r.ok) return out(r);
+            const res = relay(r);
+            if (r.note) res.content[0].text += ` ${r.note}`;
+            return res;
+          },
+        },
+        {
+          name: "twenty_q_status",
+          description: "The open 20 Questions game: how many questions are left, stop it and reveal the secret (stop true), or the wins board (scores true).",
+          parameters: p0({ stop: { type: "boolean" }, scores: { type: "boolean" } }),
+          async execute(_id, p) { return p?.scores ? out(parlor.twentyq.scores()) : relay(p?.stop ? parlor.twentyq.stop(chan) : parlor.twentyq.status(chan)); },
+        },
+        {
           name: "poll_start",
           description: "Start a poll here: a question and 2-8 options, open for some minutes (default 10). People vote by number.",
           parameters: p0({ question: { type: "string" }, options: { type: "array", items: { type: "string" } }, minutes: { type: "number" } }, ["question", "options"]),
@@ -565,7 +711,7 @@ export default definePluginEntry({
           async execute() { return relay(polls.close({ chan, nick: from, isAdmin: owner })); },
         },
       ];
-    }, { names: ["random", "trivia_ask", "trivia_answer", "trivia_reveal", "trivia_scores", "word_game_start", "word_game_guess", "word_game_status", "madlib_start", "madlib_word", "madlib_status", "poll_start", "poll_vote", "poll_results", "poll_close"] });
+    }, { names: ["random", "trivia_ask", "trivia_answer", "trivia_reveal", "trivia_scores", "word_game_start", "word_game_guess", "word_game_status", "madlib_start", "madlib_word", "madlib_status", "poll_start", "poll_vote", "poll_results", "poll_close", "twenty_q_start", "twenty_q_ask", "twenty_q_guess", "twenty_q_status"] });
 
     log.info?.(`${ID}: ready`);
   },

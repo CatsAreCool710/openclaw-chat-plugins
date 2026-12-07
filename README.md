@@ -4,7 +4,7 @@ Plugins and skills that make an [OpenClaw](https://openclaw.ai) bot good company
 
 | Plugin | What it adds | Channels |
 | --- | --- | --- |
-| [chat-games](packages/chat-games) | Dice and random picks, magic 8-ball, fortunes, trivia with lasting scores and streaks, hangman, wordle, unscramble, Mad Libs, polls, snowball fights, a duck hunt and fishing | Any (best on IRC) |
+| [chat-games](packages/chat-games) | Dice and random picks, magic 8-ball, fortunes, trivia with lasting scores and streaks, hangman, wordle, unscramble, Mad Libs, polls, snowball fights, a duck hunt, fishing, the bomb, Russian roulette and 20 Questions | Any (best on IRC) |
 | [chat-utils](packages/chat-utils) | Calculator, unit and time-zone conversion, countdowns, moon phase, host CPU/RAM/disk, offline docs (kiwix-serve), braille (liblouis), Arch packages, project release news, Godville, "check back later" | Any |
 | [chat-links](packages/chat-links) | Page titles and YouTube titles for links people share (fetched safely), YouTube transcripts | Any |
 | [chat-notes](packages/chat-notes) | Remember and forget facts about people, shown to the model every turn; "what do you know about me" | Any |

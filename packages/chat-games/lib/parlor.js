@@ -1,0 +1,328 @@
+// Parlor games for a chat channel: the bomb (cut the right wire in time), Russian roulette and
+// 20 Questions. The game holds every secret (the live wire, the loaded chamber, the thing being
+// guessed), so the bot can host and tease but never fudge a result. Plain sentences only, so they
+// read well with a screen reader. Games are per channel and live in memory; stats are per nick and
+// kept in one JSON file.
+import fs from "node:fs";
+import path from "node:path";
+
+const low = (s) => String(s ?? "").toLowerCase();
+const cleanNick = (s) => String(s ?? "").replace(/[\u0000-\u001f]/g, "").trim().replace(/[.!?,:;]+$/, "").slice(0, 30);
+const pickOne = (list, rand) => list[Math.floor(rand() * list.length)];
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const andList = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+function shuffle(list, rand) {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+
+class Store {
+  constructor(file) {
+    this.file = file;
+    try { this.state = JSON.parse(fs.readFileSync(file, "utf8")); } catch { this.state = {}; }
+    this.state.bomb ??= {};
+    this.state.roulette ??= {};
+    this.state.twentyq ??= {};
+  }
+  save() {
+    if (!this.file) return;
+    fs.mkdirSync(path.dirname(this.file), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(this.state, null, 1), { mode: 0o600 });
+    fs.renameSync(`${this.file}.tmp`, this.file);
+  }
+}
+
+// ---------------- the bomb ----------------
+// Someone hands a bomb to someone who's around. It starts ticking when the bot's announcement is
+// actually sent (armed); the holder has `seconds` to cut the one right wire.
+const WIRES = ["red", "blue", "green", "yellow", "white", "black", "orange", "purple"];
+export class Bombs {
+  constructor(store, { rand = Math.random, now = () => Date.now(), seconds = 30, minWires = 3, maxWires = 5, cooldownMs = 60_000, unannouncedMs = 120_000, cmd = "`" } = {}) {
+    Object.assign(this, { store, rand, now, seconds, minWires, maxWires, cooldownMs, unannouncedMs, cmd });
+    this.live = new Map(); // chan -> { from, target, wires, good, planted, at }
+    this.last = new Map();
+  }
+  #p(nick) {
+    const s = this.store.state.bomb;
+    const k = low(nick);
+    s[k] ??= { nick, sent: 0, defused: 0, boom: 0 };
+    s[k].nick = nick;
+    return s[k];
+  }
+  get(chan) { return this.live.get(low(chan)) ?? null; }
+  isWaiting(chan) { const b = this.get(chan); return Boolean(b && b.at == null); }
+  isArmed(chan) { const b = this.get(chan); return Boolean(b && b.at != null); }
+  plant({ chan, from, target, botNick, present }) {
+    const now = this.now();
+    const old = this.get(chan);
+    if (old && (old.at != null || now - old.planted < this.unannouncedMs))
+      return { ok: false, quiet: true, message: `There's already a bomb ticking here, in ${old.target}'s hands.` };
+    const wait = this.cooldownMs - (now - (this.last.get(low(from)) ?? -Infinity));
+    if (wait > 0) return { ok: false, quiet: true, message: `${from}, you're still building the next one. Give it ${Math.ceil(wait / 1000)} seconds.` };
+    let t = cleanNick(target), back = false;
+    if (!t) return { ok: false, quiet: true, message: `Hand it to whom? Say ${this.cmd}bomb and a nick.` };
+    if (/^(me|myself)$/i.test(t)) t = from;
+    if (botNick && low(t) === low(botNick)) { t = from; back = true; }
+    else if (low(t) !== low(from) && present && !present(t))
+      return { ok: false, quiet: true, message: `${t} hasn't said anything here lately, so there's nobody to hand it to.` };
+    this.last.set(low(from), now);
+    const n = this.minWires + Math.floor(this.rand() * (this.maxWires - this.minWires + 1));
+    const wires = shuffle(WIRES, this.rand).slice(0, n);
+    const good = pickOne(wires, this.rand);
+    this.live.set(low(chan), { from, target: t, wires, good, planted: now, at: null });
+    this.#p(from).sent++;
+    this.store.save();
+    const facts = `The wires are ${andList(wires)}. ${t}, you have ${this.seconds} seconds: ${this.cmd}cut a colour.`;
+    return { ok: true, from, target: t, back, self: low(t) === low(from) && !back, wires, facts };
+  }
+  // the announcement is out: the clock starts now
+  arm(chan) {
+    const b = this.get(chan);
+    if (!b || b.at != null) return null;
+    b.at = this.now();
+    return b.at + this.seconds * 1000;
+  }
+  cut({ chan, nick, color }) {
+    const b = this.get(chan);
+    if (!b) return { ok: false, quiet: true, message: "There's no bomb here right now." };
+    if (b.at == null) return { ok: false, quiet: true, message: "Hold on, the bomb isn't ticking yet." };
+    if (low(nick) !== low(b.target)) return { ok: false, quiet: true, message: `Hands off, ${nick}. It's ${b.target}'s bomb.` };
+    const c = low(String(color ?? "").trim().replace(/^the\s+/i, "").replace(/\s+(wire|one)$/i, "").replace(/[.!?]+$/, ""));
+    if (!c) return { ok: false, quiet: true, message: `Which wire? ${andList(b.wires)}.` };
+    if (!b.wires.includes(c)) return { ok: false, quiet: true, message: `There's no ${c} wire. The wires are ${andList(b.wires)}.` };
+    this.live.delete(low(chan));
+    const left = Math.round((b.at + this.seconds * 1000 - this.now()) / 100) / 10;
+    const p = this.#p(b.target);
+    if (left <= 0) { p.boom++; this.store.save(); return this.#boom(b, `${b.target} goes for the ${c} wire, but too late.`); }
+    if (c === b.good) {
+      p.defused++;
+      this.store.save();
+      return { ok: true, defused: true, hint: "The bomb is defused: make it a relief, or a little anticlimactic.",
+        facts: `${b.target} cut the ${c} wire with ${left} seconds to spare. Defused! ${b.target} has defused ${plural(p.defused, "bomb")}.` };
+    }
+    p.boom++;
+    this.store.save();
+    return this.#boom(b, `${b.target} cut the ${c} wire.`);
+  }
+  #boom(b, lead) {
+    const p = this.#p(b.target);
+    return { ok: true, boom: true, hint: "The bomb went off: make the explosion dramatic and silly, nobody really gets hurt.",
+      facts: `${lead} BOOM! It was the ${b.good} one. ${b.target} has been blown up ${plural(p.boom, "time")}.` };
+  }
+  // armed bombs whose time is up (they go off); bombs never announced are quietly dropped
+  expire() {
+    const now = this.now(), out = [];
+    for (const [k, b] of this.live) {
+      if (b.at == null) { if (now - b.planted > this.unannouncedMs) this.live.delete(k); continue; }
+      if (now < b.at + this.seconds * 1000) continue;
+      this.live.delete(k);
+      const p = this.#p(b.target);
+      p.boom++;
+      out.push({ chan: k, ...this.#boom(b, `Time's up! ${b.target} didn't cut a wire.`) });
+    }
+    if (out.length) this.store.save();
+    return out;
+  }
+  stats(nick) {
+    const s = this.store.state.bomb;
+    if (nick) {
+      const p = s[low(cleanNick(nick))];
+      if (!p) return { ok: true, message: `${cleanNick(nick)} hasn't touched a bomb yet.` };
+      return { ok: true, message: `${p.nick}: defused ${plural(p.defused, "bomb")}, blown up ${plural(p.boom, "time")}, handed out ${p.sent}.` };
+    }
+    const ps = Object.values(s).filter((p) => p.defused || p.boom);
+    if (!ps.length) return { ok: true, message: "Nobody has held a bomb yet." };
+    const top = [...ps].sort((a, b) => b.defused - a.defused || a.boom - b.boom).slice(0, 5).map((p, i) => `${i + 1}. ${p.nick} ${p.defused}`).join(", ");
+    const boom = [...ps].sort((a, b) => b.boom - a.boom).slice(0, 3).map((p) => `${p.nick} ${p.boom}`).join(", ");
+    return { ok: true, message: `Bombs defused: ${top}. Blown up most: ${boom}.` };
+  }
+}
+
+// ---------------- Russian roulette ----------------
+// One revolver per channel, one bullet in a random chamber; each pull moves to the next chamber, so
+// the odds get worse as it goes round. After a bang it's reloaded and spun.
+export class Roulette {
+  constructor(store, { rand = Math.random, now = () => Date.now(), chambers = 6, cooldownMs = 5000 } = {}) {
+    Object.assign(this, { store, rand, now, chambers, cooldownMs });
+    this.guns = new Map(); // chan -> { bullet, pos }
+    this.last = new Map();
+  }
+  #p(nick) {
+    const s = this.store.state.roulette;
+    const k = low(nick);
+    s[k] ??= { nick, pulls: 0, deaths: 0, streak: 0, best: 0 };
+    s[k].nick = nick;
+    return s[k];
+  }
+  #gun(chan) {
+    const k = low(chan);
+    if (!this.guns.has(k)) this.guns.set(k, { bullet: Math.floor(this.rand() * this.chambers), pos: 0 });
+    return this.guns.get(k);
+  }
+  spin(chan, nick) {
+    this.guns.delete(low(chan));
+    this.#gun(chan);
+    return { ok: true, facts: `${nick} spins the cylinder. One bullet, ${this.chambers} chambers, nobody knows where.` };
+  }
+  pull({ chan, nick }) {
+    const now = this.now();
+    const wait = this.cooldownMs - (now - (this.last.get(low(nick)) ?? -Infinity));
+    if (wait > 0) return { ok: false, quiet: true, message: `${nick}, your hands are still shaking. Give it ${Math.ceil(wait / 1000)} seconds.` };
+    this.last.set(low(nick), now);
+    const g = this.#gun(chan);
+    const p = this.#p(nick);
+    p.pulls++;
+    const chamber = g.pos + 1;
+    if (g.pos === g.bullet) {
+      p.deaths++;
+      p.streak = 0;
+      this.guns.delete(low(chan));
+      this.store.save();
+      return { ok: true, dead: true, hint: "They lost: make it dramatic and theatrical, never graphic.",
+        facts: `${nick} pulls the trigger. BANG! Chamber ${chamber} was loaded. ${nick} has died ${plural(p.deaths, "time")}. The gun is reloaded and spun.` };
+    }
+    g.pos++;
+    p.streak++;
+    p.best = Math.max(p.best, p.streak);
+    this.store.save();
+    const left = this.chambers - g.pos;
+    const odds = left === 1 ? "The last chamber is the loaded one." : `${left} chambers left, one of them loaded.`;
+    return { ok: true, hint: left <= 2 ? "The odds are getting bad for whoever goes next." : "",
+      facts: `${nick} pulls the trigger. Click. Chamber ${chamber} was empty. ${nick} has survived ${plural(p.streak, "pull")} in a row. ${odds}` };
+  }
+  stats(nick) {
+    const s = this.store.state.roulette;
+    if (nick) {
+      const p = s[low(cleanNick(nick))];
+      if (!p) return { ok: true, message: `${cleanNick(nick)} hasn't played roulette yet.` };
+      return { ok: true, message: `${p.nick}: ${plural(p.pulls, "pull")}, died ${plural(p.deaths, "time")}, ${p.streak} in a row now, best run ${p.best}.` };
+    }
+    const ps = Object.values(s).filter((p) => p.pulls);
+    if (!ps.length) return { ok: true, message: "Nobody has played roulette yet." };
+    const best = [...ps].sort((a, b) => b.best - a.best).slice(0, 5).map((p, i) => `${i + 1}. ${p.nick} ${p.best}`).join(", ");
+    const dead = [...ps].sort((a, b) => b.deaths - a.deaths).slice(0, 3).map((p) => `${p.nick} ${p.deaths}`).join(", ");
+    return { ok: true, message: `Longest runs: ${best}. Most deaths: ${dead}.` };
+  }
+}
+
+// ---------------- 20 Questions ----------------
+// The game picks the secret; the bot sees it only in its own tool results and answers yes or no
+// honestly. Guesses are judged by the game (names and aliases), so the bot can't move the goalposts.
+const THINGS = {
+  animal: ["penguin", "giraffe", "octopus", "moose", "elephant", "kangaroo", "owl", "dolphin", "squirrel", "bat", "camel", "frog", "shark",
+    "honeybee|bee", "polar bear", "raccoon", "horse", "snail", "eagle|bald eagle", "chicken|hen", "cat|house cat", "dog", "salmon", "spider", "turtle|tortoise", "wolf"],
+  food: ["pizza", "banana", "popcorn", "pancake", "taco", "ice cream", "sushi", "watermelon", "coffee", "chocolate", "spaghetti|pasta", "cheese",
+    "egg", "carrot", "hamburger|burger|cheeseburger", "bread", "apple", "peanut butter", "pickle", "doughnut|donut", "soup", "lemon", "potato chips|chips|crisps"],
+  thing: ["toothbrush", "umbrella", "pillow", "candle", "headphones", "scissors", "mirror", "refrigerator|fridge", "toaster", "key", "wallet", "sock",
+    "guitar", "piano", "keyboard|computer keyboard", "cane|white cane", "telephone|phone|cell phone|smartphone", "clock", "chair", "backpack", "spoon", "blanket", "door", "ladder"],
+  vehicle: ["bicycle|bike", "school bus|bus", "submarine", "helicopter", "snowmobile", "canoe|kayak", "train", "skateboard", "rocket", "tractor", "motorcycle", "hot air balloon", "taxi|cab"],
+  place: ["library", "beach", "airport", "hospital", "volcano", "the moon|moon", "desert", "zoo", "bakery", "lighthouse", "cave", "igloo", "museum", "swimming pool|pool"],
+};
+const CAT_WORDS = { animal: "an animal", food: "something to eat or drink", thing: "an everyday thing", vehicle: "a way to get around", place: "a place" };
+const CAT_ALIASES = { animals: "animal", food: "food", foods: "food", drink: "food", object: "thing", objects: "thing", things: "thing", vehicle: "vehicle", vehicles: "vehicle", place: "place", places: "place" };
+const norm = (s) => low(s).replace(/[^a-z0-9 ]+/g, " ")
+  .replace(/^\s*(is it|it's|its|it is|maybe|could it be|i think it's|i guess|my guess is|guess)\b/g, "")
+  .replace(/\b(a|an|the|some)\b/g, " ").replace(/\s+/g, " ").trim();
+const singular = (w) => w.replace(/(?<=..)(es|s)$/, "");
+export class TwentyQ {
+  constructor(store, { rand = Math.random, now = () => Date.now(), maxQuestions = 20, idleMs = 30 * 60_000 } = {}) {
+    Object.assign(this, { store, rand, now, max: maxQuestions, idleMs });
+    this.games = new Map(); // chan -> { secret, names, cat, asked, by, at, final }
+  }
+  #p(nick) {
+    const s = this.store.state.twentyq;
+    const k = low(nick);
+    s[k] ??= { nick, wins: 0 };
+    s[k].nick = nick;
+    return s[k];
+  }
+  game(chan) {
+    const g = this.games.get(low(chan));
+    if (g && this.now() - g.at > this.idleMs) { this.games.delete(low(chan)); return null; }
+    return g ?? null;
+  }
+  // the secret, for keeping it out of the bot's lines while a game runs
+  secretNames(chan) { return this.game(chan)?.names ?? []; }
+  start({ chan, by, category }) {
+    const g0 = this.game(chan);
+    if (g0) return { ok: false, message: this.#status(g0) };
+    const want = CAT_ALIASES[low(category).trim()] ?? (THINGS[low(category).trim()] ? low(category).trim() : "");
+    const cat = want || pickOne(Object.keys(THINGS), this.rand);
+    const names = pickOne(THINGS[cat], this.rand).split("|");
+    this.games.set(low(chan), { secret: names[0], names, cat, asked: 0, by, at: this.now(), final: false });
+    return { ok: true, message: `I'm thinking of ${CAT_WORDS[cat]}. Ask yes or no questions to work out what it is; you have ${this.max}, and guessing counts as one.` };
+  }
+  #status(g) {
+    return `20 Questions is on: ${CAT_WORDS[g.cat]}, ${plural(g.asked, "question")} asked, ${g.final ? "one final guess left" : `${this.max - g.asked} to go`}.`;
+  }
+  status(chan) {
+    const g = this.game(chan);
+    return { ok: Boolean(g), message: g ? this.#status(g) : "No game of 20 Questions is running." };
+  }
+  ask({ chan, nick, question }) {
+    const g = this.game(chan);
+    if (!g) return { ok: false, message: "No game of 20 Questions is running. Start one first." };
+    if (g.final) return { ok: false, message: `That was all ${this.max} questions; only a guess is left. If this was a guess, check it as one.` };
+    g.asked++;
+    g.at = this.now();
+    if (g.asked >= this.max) g.final = true;
+    const count = g.final ? `That was question ${g.asked}, the last one: one final guess for the win.` : `Question ${g.asked} of ${this.max}.`;
+    return { ok: true, secret: g.secret, count,
+      message: `The secret is "${g.secret}" (${CAT_WORDS[g.cat]}). Never say it or spell it out, and don't give hints unless they ask for one. ` +
+        `${nick} asked: "${String(question ?? "").slice(0, 200)}". Answer that honestly, as it's true of the secret: yes, no, sometimes, or "not really", with a few words of your own if you like. ` +
+        `Include this word for word: "${count}" If they were naming one specific thing, that's a guess: check it with twenty_q_guess instead (and don't count it twice).` };
+  }
+  guess({ chan, nick, guess, accept = false }) {
+    const g = this.game(chan);
+    if (!g) return { ok: false, message: "No game of 20 Questions is running." };
+    const said = norm(guess);
+    if (!said) return { ok: false, message: "What's the guess?" };
+    const hit = accept || g.names.some((n) => { const m = norm(n); return said === m || singular(said) === singular(m) || said.endsWith(` ${m}`); });
+    g.at = this.now();
+    if (hit) {
+      this.games.delete(low(chan));
+      const p = this.#p(nick);
+      p.wins++;
+      this.store.save();
+      return { ok: true, won: true, message: `Yes! It was ${g.secret}. ${nick} got it after ${plural(g.asked + 1, "question")}. ${nick} has won ${plural(p.wins, "game")} of 20 Questions.` };
+    }
+    g.asked++;
+    if (g.final || g.asked >= this.max) {
+      this.games.delete(low(chan));
+      return { ok: true, lost: true, message: `No, not ${String(guess).trim().replace(/[?.!]+$/, "")}. That's all ${this.max} questions: it was ${g.secret}. Better luck next time.` };
+    }
+    return { ok: true, message: `No, it's not ${String(guess).trim().replace(/^(is it|it's)\s+/i, "").replace(/[?.!]+$/, "")}. That was question ${g.asked} of ${this.max}.`,
+      note: "If their guess means exactly the secret under another name, call twenty_q_guess again with accept true; otherwise tell them no." };
+  }
+  stop(chan) {
+    const g = this.game(chan);
+    if (!g) return { ok: false, message: "No game of 20 Questions is running." };
+    this.games.delete(low(chan));
+    return { ok: true, message: `20 Questions stopped after ${plural(g.asked, "question")}. It was ${g.secret}.` };
+  }
+  scores() {
+    const ps = Object.values(this.store.state.twentyq).filter((p) => p.wins);
+    if (!ps.length) return { ok: true, message: "Nobody has won 20 Questions yet." };
+    return { ok: true, message: `20 Questions wins: ${ps.sort((a, b) => b.wins - a.wins).slice(0, 5).map((p, i) => `${i + 1}. ${p.nick} ${p.wins}`).join(", ")}.` };
+  }
+}
+
+export function makeParlor({ file, rand, now, bomb = {}, roulette = {}, twentyq = {} } = {}) {
+  const store = new Store(file);
+  const opts = (o) => ({ ...(rand ? { rand } : {}), ...(now ? { now } : {}), ...o });
+  return {
+    store,
+    bomb: new Bombs(store, opts(bomb)),
+    roulette: new Roulette(store, opts(roulette)),
+    twentyq: new TwentyQ(store, opts(twentyq)),
+    forget(nick) {
+      const k = low(nick), s = store.state, parts = [];
+      if (s.bomb[k]) { delete s.bomb[k]; parts.push("bomb stats"); }
+      if (s.roulette[k]) { delete s.roulette[k]; parts.push("roulette stats"); }
+      if (s.twentyq[k]) { delete s.twentyq[k]; parts.push("20 Questions wins"); }
+      if (parts.length) store.save();
+      return parts.join(", ");
+    },
+  };
+}
