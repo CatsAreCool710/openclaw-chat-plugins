@@ -7,14 +7,14 @@ const ok = (c, l) => { console.log(`  ${c ? "OK " : "BAD"} ${l}`); if (!c) fails
 console.log("restore game text");
 const game = "SLEEP: S absent, L correct, E absent, E absent (only one E), P absent. Letters so far: correct L; present none; absent E, P, S. Pattern: blank L blank blank blank. 5 guesses left.";
 // what Juniper actually sent at 13:19
-const reworded = 'Alex, your "sleep" guess in the Wordle game came back with the L in the right spot: _ L _ _ _. The other letters aren\'t in the word, and you\'ve got 5 guesses left. Nice bedtime energy, though.';
+const reworded = 'Sam, your "sleep" guess in the Wordle game came back with the L in the right spot: _ L _ _ _. The other letters aren\'t in the word, and you\'ve got 5 guesses left. Nice bedtime energy, though.';
 ok(restoreGameText(reworded, [game]) === `${game} Nice bedtime energy, though.`, "reworded result: exact game text back, her pure commentary kept");
 ok(restoreGameText(`Bold move. ${game} Beep beep, nerd.`, [game]) === undefined, "passed on intact: left alone");
 ok(restoreGameText(`Bold move.   ${game.replace(/ /g, "  ")}`, [game]) === undefined, "spacing differences don't count as rewording");
-const fixed = restoreGameText("Your E is still the only right letter. Very mature of you, Alex. You've got 4 left.", [game]);
-ok(fixed === `${game} Very mature of you, Alex.`, "sentences with letters, counts or the guess are dropped");
-const trivia = 'Correct, Sam! The answer was C) Insomniac Games. Sam now has 2 points.';
-ok(restoreGameText("Nice one! C was right, Insomniac made it. Sam has two points now.", [trivia]).startsWith(trivia), "works for trivia too");
+const fixed = restoreGameText("Your E is still the only right letter. Very mature of you, Sam. You've got 4 left.", [game]);
+ok(fixed === `${game} Very mature of you, Sam.`, "sentences with letters, counts or the guess are dropped");
+const trivia = 'Correct, Pat! The answer was C) Insomniac Games. Pat now has 2 points.';
+ok(restoreGameText("Nice one! C was right, Insomniac made it. Pat has two points now.", [trivia]).startsWith(trivia), "works for trivia too");
 const two = ["New wordle game! Wordle: guess the 5-letter word, 6 guesses left.", game];
 ok(restoreGameText(`Here we go! ${two[0]} Anyway, sleep guess got an L.`, two) === `${game} Here we go! ${two[0]}`, "only the missing text is added; text she passed on stays where it was");
 

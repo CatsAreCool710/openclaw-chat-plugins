@@ -1,6 +1,6 @@
 ---
 name: trivia
-description: "Host channel trivia with real questions from the Open Trivia Database. The trivia tools keep the answer, check guesses, and keep permanent scores, streaks and weekly leaderboards. Also: The Trivia API as a second question source."
+description: "Host channel trivia with real questions from the Open Trivia Database. The trivia tools keep the answer, check guesses, and keep permanent scores, streaks and weekly leaderboards."
 ---
 
 # Trivia
@@ -24,12 +24,6 @@ Someone wants trivia, a quiz question, a round, the scores or leaderboard, or an
 - "Scores", "leaderboard": call trivia_scores (period "week" for this week). For one person's stats, pass their nick.
 - Scores are permanent; they survive /new and restarts.
 - A "round" is 5 questions in a row; at the end, call trivia_scores with period "week" and crown whoever did best in the round.
-
-
-## Another question source (The Trivia API)
-- https://the-trivia-api.com/v2/questions?limit=1&categories=CATEGORY (music, film_and_tv, science, history, geography, sport_and_leisure,
-  arts_and_literature, food_and_drink, general_knowledge, society_and_culture). Fields: question.text, correctAnswer, incorrectAnswers.
-  The trivia game uses its own questions; use this for a quick one-off question someone asks for outside the game.
 
 ## How to say it
 Plain text for IRC and screen readers: no emoji, symbols, tables or markdown. If trivia_ask says the question machine is jammed, say so instead of making a question up. Trash-talk is welcome, cruelty isn't.

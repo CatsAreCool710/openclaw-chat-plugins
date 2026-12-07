@@ -7,10 +7,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { YouTube, youtubeIds } from "./lib/links.js";
-import { linkNote, urlsIn } from "./lib/linkinfo.js";
+import { linkInfo, linkNote, urlsIn } from "./lib/linkinfo.js";
+import { Whisper } from "./lib/whisper.js";
 import { chanOf, featureOn, nickOf, noteLinkTitle } from "./lib/util.js";
 
 const ID = "chat-links";
+// Lets irc-enhancements' link history look up titles of links nobody asked the bot about.
+const LOOKUP_TITLE = Symbol.for("openclaw.chat-links.lookupTitle");
 
 // The user message of this turn, from the prompt build event (text of the latest user input).
 function latestText(event) {
@@ -27,13 +30,24 @@ function latestText(event) {
 export default definePluginEntry({
   id: ID,
   name: "Chat Links",
-  description: "Page titles and YouTube titles for links people share, and YouTube transcripts.",
+  description: "Page titles and YouTube titles for links people share, YouTube transcripts, and speech-to-text for audio and video links.",
   register(api) {
     const log = api.logger ?? console;
     const cfg = api.pluginConfig ?? {};
     const localSummarize = path.join(os.homedir(), ".local", "bin", "summarize");
     const yt = new YouTube({ summarizeBin: cfg.summarizeBin || (fs.existsSync(localSummarize) ? localSummarize : "summarize"),
       perUserPerHour: cfg.transcriptsPerHour ?? 8 });
+    const wcfg = cfg.whisper ?? {};
+    const whisper = wcfg.enabled === false ? null : new Whisper({ baseUrl: wcfg.baseUrl, model: wcfg.model, ytdlpBin: wcfg.ytdlpBin,
+      maxMinutes: wcfg.maxMinutes, perUserPerHour: wcfg.perUserPerHour });
+
+    // same safe lookups as the prompt notes: YouTube's oEmbed, or a public page's title
+    globalThis[LOOKUP_TITLE] = async (url) => {
+      const id = youtubeIds(String(url ?? ""))[0];
+      if (id) { const i = await yt.info(id).catch(() => null); return i ? `${i.title}, by ${i.channel || "unknown channel"} (YouTube)` : ""; }
+      const i = await linkInfo(String(url ?? "")).catch(() => null);
+      return i?.title ? (i.site && !i.title.includes(i.site) ? `${i.title} (${i.site})` : i.title) : "";
+    };
 
     api.on("before_prompt_build", async (event, ctx) => {
       const chan = chanOf(ctx?.sessionKey) || String(ctx?.sessionKey ?? "");
@@ -53,10 +67,29 @@ export default definePluginEntry({
       description: "Get a YouTube video's description and spoken transcript (captions), to know what's said in a video someone shared. Takes 10-30 seconds.",
       parameters: { type: "object", additionalProperties: false, properties: { url: { type: "string", description: "YouTube link or 11-character video id" } }, required: ["url"] },
       async execute(_id, p) {
-        const r = await yt.transcript(String(p?.url ?? ""), { isAdmin: tctx?.senderIsOwner === true, nick: nickOf(tctx?.requesterSenderId) });
+        const who = { isAdmin: tctx?.senderIsOwner === true, nick: nickOf(tctx?.requesterSenderId) };
+        const r = await yt.transcript(String(p?.url ?? ""), who);
+        if (r.ok && r.noCaptions && whisper) {
+          // no captions: listen to it instead
+          const w = await whisper.transcribe(r.url, who);
+          const desc = r.message.replace(/^No captions on this video; this is only the description\.\n/, "").slice(0, 1500);
+          if (w.ok) return { content: [{ type: "text", text: `${w.message}\n\nVideo description:\n${desc}` }], details: { ok: true, whisper: true } };
+          // say why listening didn't work either, so it isn't reported as just "no captions"
+          return { content: [{ type: "text", text: `No captions, and local Whisper couldn't listen to it either. ${w.message}\nAll there is, the description:\n${desc}` }], details: { ok: true, whisper: false } };
+        }
         return { content: [{ type: "text", text: r.message }], details: { ok: r.ok } };
       },
     }), { names: ["youtube_transcript"] });
+
+    if (whisper) api.registerTool((tctx) => ({
+      name: "transcribe_audio",
+      description: "Transcribe the speech in an audio or video link (podcast episode, SoundCloud, Bandcamp, Vimeo, a direct .mp3/.mp4 file, and most video sites) with local Whisper. Use youtube_transcript for YouTube (it falls back to this when there are no captions). Up to 90 minutes of audio; takes from 30 seconds to a few minutes.",
+      parameters: { type: "object", additionalProperties: false, properties: { url: { type: "string", description: "Link to the audio or video page or file" } }, required: ["url"] },
+      async execute(_id, p) {
+        const r = await whisper.transcribe(String(p?.url ?? ""), { isAdmin: tctx?.senderIsOwner === true, nick: nickOf(tctx?.requesterSenderId) });
+        return { content: [{ type: "text", text: r.message }], details: { ok: r.ok } };
+      },
+    }), { names: ["transcribe_audio"] });
 
     log.info?.(`${ID}: ready`);
   },

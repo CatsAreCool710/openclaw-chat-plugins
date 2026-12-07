@@ -7,7 +7,8 @@
   },
   "contracts": {
     "tools": [
-      "youtube_transcript"
+      "youtube_transcript",
+      "transcribe_audio"
     ]
   },
   "configSchema": {
@@ -40,6 +41,33 @@
           }
         },
         "description": "Per-channel switches, e.g. { \"#chan\": { \"links\": false } }. Keys: links, youtube"
+      },
+      "whisper": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Local Whisper speech-to-text (transcribe_audio, and YouTube without captions)",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "baseUrl": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "ytdlpBin": {
+            "type": "string"
+          },
+          "maxMinutes": {
+            "type": "number",
+            "minimum": 1
+          },
+          "perUserPerHour": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
       }
     }
   }

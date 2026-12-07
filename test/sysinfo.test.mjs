@@ -1,4 +1,4 @@
-import { formatStatus, SystemStatus } from "../packages/chat-utils/lib/sysinfo.js";
+import { formatStatus, SystemStatus, parseNvidiaSmi } from "../packages/chat-utils/lib/sysinfo.js";
 
 let fails = 0;
 const ok = (c, l) => { console.log(`  ${c ? "OK " : "BAD"} ${l}`); if (!c) fails++; };
@@ -25,8 +25,24 @@ ok(s.includes("D: 559 GB of 931 GB used"), "other local disks included");
 ok(s.endsWith("up 1 day 3 hours"), "uptime");
 ok(!formatStatus({ ...sample, disks: sample.disks[0] }).includes("G:"), "single-disk object shape works");
 
+console.log("gpu");
+const g = parseNvidiaSmi("NVIDIA GeForce RTX 4050 Laptop GPU, 1362, 6141, 7\n");
+ok(g && g.name === "RTX 4050 Laptop GPU" && g.usedMiB === 1362 && g.totalMiB === 6141 && g.util === 7, "parses nvidia-smi csv");
+ok(parseNvidiaSmi("") === null && parseNvidiaSmi("garbage") === null, "no GPU or junk output gives null");
+ok(Number.isNaN(parseNvidiaSmi("Some GPU, 100, 2048, [N/A]").util), "missing utilisation is tolerated");
+const sg = formatStatus({ ...sample, gpu: g });
+console.log("   ", sg);
+ok(sg.includes("RAM ") && sg.includes("; GPU (RTX 4050 Laptop GPU) 1.3 of 6.0 GB memory used (22%), 7% busy; C:"), "GPU line sits after RAM, before disks");
+ok(!formatStatus(sample).includes("GPU"), "no GPU line without a GPU");
+const noGpu = await new SystemStatus({ snapshot: async () => ({ ...sample }), gpuSnap: async () => { throw new Error("no nvidia-smi"); } }).get();
+ok(!noGpu.includes("GPU") && noGpu.includes("CPU 19%"), "a failing GPU read doesn't break the status");
+const off = await new SystemStatus({ snapshot: async () => ({ ...sample }), gpu: false, gpuSnap: async () => g }).get();
+ok(!off.includes("GPU"), "gpu: false turns it off");
+const on = await new SystemStatus({ snapshot: async () => ({ ...sample }), gpuSnap: async () => g }).get();
+ok(on.includes("GPU (RTX 4050"), "GPU reading added to the live status");
+
 let runs = 0, t = 0;
-const st = new SystemStatus({ snapshot: async () => { runs++; return sample; }, now: () => t });
+const st = new SystemStatus({ snapshot: async () => { runs++; return sample; }, now: () => t, gpu: false });
 const a = await st.get(); t += 5000; await st.get();
 ok(a.startsWith("Host right now: CPU 19%") && runs === 1, "cached for 15 seconds");
 t += 20000; await st.get();

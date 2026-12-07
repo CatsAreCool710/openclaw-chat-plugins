@@ -45,7 +45,7 @@
         "additionalProperties": {
           "type": "boolean"
         },
-        "description": "Turn features off everywhere: trivia, polls, wordGames, madlibs; or on: colorRows (IRC color tiles for each Wordle guess, sent by the irc-enhancements helper nick)"
+        "description": "Turn features off everywhere: trivia, polls, wordGames, madlibs; or on: colorRows (IRC color tiles for each Wordle guess, sent by the irc-enhancements helper nick); snowball, ducks, fishing (the outdoor games)"
       },
       "channels": {
         "type": "object",
@@ -64,6 +64,29 @@
       "commandVoice": {
         "type": "boolean",
         "description": "Typed game commands are announced by the bot in its own voice (default true; the game text is kept exact). false: answered straight from the game, instantly."
+      },
+      "ducks": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Duck hunt timing (owners switch ducks on per channel with `ducks on).",
+        "properties": {
+          "minMinutes": {
+            "type": "number",
+            "description": "Shortest wait between ducks (default 20)."
+          },
+          "maxMinutes": {
+            "type": "number",
+            "description": "Longest wait between ducks (default 90)."
+          },
+          "stayMinutes": {
+            "type": "number",
+            "description": "A duck nobody deals with flies off after this long (default 8)."
+          },
+          "activeMinutes": {
+            "type": "number",
+            "description": "Ducks only come while someone has spoken this recently (default 30)."
+          }
+        }
       }
     }
   }

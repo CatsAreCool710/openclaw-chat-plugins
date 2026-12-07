@@ -1,6 +1,6 @@
 ---
 name: tech
-description: "Linux and developer lookups: Arch and AUR package versions, GitHub repos and releases, npm and PyPI packages, quick command help (tldr), whether a website is down, and who owns a domain. Also: when software stops getting updates (endoflife.date), latest npm and PyPI versions, ArchWiki, and research papers."
+description: "Linux and developer lookups: Arch and AUR package versions, GitHub repos and releases, npm and PyPI packages, quick command help (tldr), whether a website is down, and who owns a domain."
 ---
 
 # Tech lookups
@@ -26,16 +26,6 @@ Someone asks what version a package is, about a GitHub project or its latest rel
 ## Is it down? Who owns it?
 - Down check: web_fetch the site's homepage. A normal page means it's up for you; a timeout or 5xx means it looks down from here. Say it's from your side only.
 - Domain info: https://rdap.org/domain/DOMAIN (events: registration and expiration dates; entities: registrar). Don't read out personal contact details even if present.
-
-
-## More tech sources
-- End of life / support dates: https://endoflife.date/api/PRODUCT.json (cycle, releaseDate, eol, latest, lts; eol false means still supported).
-  Product names are lowercase with dashes (ubuntu, windows, python, nodejs, android, firefox, debian); the full list is https://endoflife.date/api/all.json.
-- Latest package versions: npm https://registry.npmjs.org/PACKAGE/latest (version, description); PyPI https://pypi.org/pypi/PACKAGE/json (info.version, info.summary).
-- ArchWiki (Linux how-to): search https://wiki.archlinux.org/api.php?action=query&list=search&srsearch=WORDS&format=json&srlimit=3,
-  then read https://wiki.archlinux.org/title/TITLE_WITH_UNDERSCORES and answer briefly in your own words with the link.
-- Research papers (OpenAlex): https://api.openalex.org/works?search=WORDS&per_page=3&sort=cited_by_count:desc (title, publication_year, doi).
-  It runs on a small shared free daily budget, so only for real paper questions, not casually.
 
 ## How to say it
 Plain text, versions and dates first, one or two lines. Code or commands go inline as plain text. No emoji or lists.

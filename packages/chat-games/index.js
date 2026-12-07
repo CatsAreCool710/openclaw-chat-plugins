@@ -8,6 +8,7 @@ import { roll, pick, eightBall, fortune, Trivia } from "./lib/games.js";
 import { WordGames, ircTiles, emojiRow } from "./lib/wordgames.js";
 import { MadLibs } from "./lib/madlibs.js";
 import { Polls } from "./lib/polls.js";
+import { makeOutdoor, ARRIVE_TAIL } from "./lib/outdoor.js";
 import { nickOf, chanFor, isOwner, featureOn, dataDirFor, letThrough, helperSend, helperStay, onForget, onOutgoing } from "./lib/util.js";
 import { restoreGameText } from "./lib/restore.js";
 
@@ -25,6 +26,7 @@ export default definePluginEntry({
     const words = new WordGames({ file: path.join(dir, "wordgames.json") });
     const polls = new Polls({ file: path.join(dir, "polls.json") });
     const madlibs = new MadLibs({ file: path.join(dir, "madlibs.json") });
+    const outdoor = makeOutdoor({ file: path.join(dir, "outdoor.json"), ducks: cfg.ducks ?? {} });
     const owners = cfg.ownerMasks ?? [];
     onForget(ID, (nick) => {
       const n = String(nick).toLowerCase();
@@ -33,6 +35,7 @@ export default definePluginEntry({
       if (words.state.wins[n]) { delete words.state.wins[n]; words.save(); parts.push("word game wins"); }
       if (words.state.tiles?.[n]) { delete words.state.tiles[n]; words.save(); parts.push("squares setting"); }
       const ml = madlibs.forgetNick(n); if (ml) parts.push(ml);
+      const od = outdoor.forget(n); if (od) parts.push(od);
       return parts.join(", ");
     });
 
@@ -140,12 +143,14 @@ export default definePluginEntry({
     // A prefix (default `) keeps them apart from guesses: BOARD, TILES and STOPS are all words.
     const HELP = `Game commands: ${prefix}trivia (or ${prefix}trivia history, ${prefix}trivia hard), ${prefix}skip, ${prefix}reveal; ` +
       `${prefix}wordle, ${prefix}hangman, ${prefix}unscramble, ${prefix}hint, ${prefix}stop, ${prefix}board, ${prefix}tiles on or off; ${prefix}madlib (and ${prefix}skip a blank); ` +
-      `${prefix}status, ${prefix}scores (or ${prefix}scores week), ${prefix}results, ${prefix}close. Or just ask me.`;
+      `${prefix}status, ${prefix}scores (or ${prefix}scores week), ${prefix}results, ${prefix}close; ` +
+      `${prefix}snowball nick, ${prefix}snowstats; ${prefix}ducks on or off, ${prefix}bang, ${prefix}befriend (or ${prefix}bef), ${prefix}duckstats, ${prefix}duckart on or off; ${prefix}fish, ${prefix}fishstats, ${prefix}fishboard. Or just ask me.`;
     const cmdRe = new RegExp(`^\\s*${esc}([a-z]+)(?:\\s+(.*?))?\\s*$`, "i");
-    async function command({ chan, nick, senderId, text }) {
+    async function command({ chan, nick, senderId, text, botNick }) {
       const m = cmdRe.exec(text);
       if (!m) return null;
       const name = m[1].toLowerCase(), arg = String(m[2] ?? "").trim().toLowerCase();
+      const rawArg = String(m[2] ?? "").trim();
       const on = (f) => featureOn(cfg, chan, f);
       const owner = owners.map(low).includes(low(senderId));
       // The command has already run (instantly and exactly). The bot, as host, announces the
@@ -157,6 +162,15 @@ export default definePluginEntry({
         rememberRelay(chan, msg);
         return `[game command] ${nick} typed ${prefix}${name}${arg ? ` ${arg}` : ""}, and it's already done; don't call a game tool for it. ` +
           `Announce it as the host: this game text word for word, plus a short line of your own in your usual voice: "${msg}"`;
+      };
+      // Told in the bot's own words around fixed facts (duck results): it describes what happened.
+      const tell = (r) => {
+        if (r.quiet) return { reply: r.message };
+        if (!r.facts) return say(r);
+        if (cfg.commandVoice === false) return { reply: r.message };
+        rememberRelay(chan, r.facts);
+        return `[game command] ${nick} typed ${prefix}${name}, and it's already done; don't call a game tool for it. ${r.hint ?? ""} ` +
+          `Tell it in your own voice, one or two short lines, and include this word for word: "${r.facts}"`;
       };
       switch (name) {
         case "help": case "games": case "commands": return say(HELP);
@@ -202,6 +216,48 @@ export default definePluginEntry({
         case "tiles": return on("wordGames") ? say(setTiles(chan, nick, ["on", "off"].includes(arg) ? arg : "")) : null;
         case "results": return on("polls") ? say(polls.open(chan) ? polls.results(chan) : "No poll is running.") : null;
         case "close": return on("polls") ? say(polls.close({ chan, nick, isAdmin: owner })) : null;
+        // ---- outdoor games: snowballs and fishing are announced by the bot; ducks are instant ----
+        case "snowball": case "throw": case "snow": {
+          if (!on("snowball")) return null;
+          if (["stats", "scores", "board"].includes(arg)) return say(outdoor.snow.stats());
+          const r = outdoor.snow.throw({ from: nick, target: rawArg, botNick });
+          return r.quiet ? { reply: r.message } : say(r);
+        }
+        case "snowstats": case "snowscores": return on("snowball") ? say(outdoor.snow.stats(rawArg)) : null;
+        case "ducks": case "duck": {
+          if (!on("ducks")) return null;
+          if (arg === "on" || arg === "off") {
+            if (!owner) return { reply: `${nick}: only the channel's owners can switch ducks ${arg}.` };
+            return say(outdoor.ducks.toggle(chan, arg, nick));
+          }
+          if (["stats", "scores", "board"].includes(arg)) return say(outdoor.ducks.stats());
+          if (arg === "release" || arg === "now") {
+            if (!owner) return { reply: `${nick}: only the channel's owners can call a duck in.` };
+            const r = outdoor.ducks.release(chan);
+            if (!r.ok) return { reply: r.message };
+            watchDuck(chan, r);
+            if (cfg.commandVoice === false) { duckFallback(chan); return null; }
+            rememberRelay(chan, ARRIVE_TAIL);
+            return duckNote(chan); // this turn's reply is the announcement
+          }
+          return say(outdoor.ducks.toggle(chan, "", nick));
+        }
+        case "bang": case "shoot": case "befriend": case "bef": case "friend": {
+          if (!on("ducks")) return null;
+          const r = name === "bang" || name === "shoot" ? outdoor.ducks.bang(chan, nick) : outdoor.ducks.befriend(chan, nick);
+          if (r.art) queueArt(chan, r.art);
+          return tell(r);
+        }
+        case "duckart": return say(outdoor.ducks.duckArt(nick, arg === "on" || arg === "off" ? arg : ""));
+        case "duckstats": case "duckscores": return on("ducks") ? say(outdoor.ducks.stats(rawArg)) : null;
+        case "fish": case "cast": {
+          if (!on("fishing")) return null;
+          if (["stats", "board", "scores"].includes(arg)) return say(arg === "stats" ? outdoor.fish.stats(nick) : outdoor.fish.board());
+          const r = outdoor.fish.cast(nick);
+          return r.quiet ? { reply: r.message } : say(r);
+        }
+        case "fishstats": return on("fishing") ? say(outdoor.fish.stats(rawArg || nick)) : null;
+        case "fishboard": case "fishscores": return on("fishing") ? say(outdoor.fish.board()) : null;
         default: return say(`I don't know ${prefix}${name}. ${prefix}help lists the game commands.`);
       }
     }
@@ -210,11 +266,13 @@ export default definePluginEntry({
     // answer typed commands directly.
     letThrough(ID, async (line) => {
       const { chan } = line;
+      if (/^[#&]/.test(String(chan))) outdoor.ducks.heard(chan); // ducks only turn up while people are around
       // "Juniper: p", "juniper p", "b, Juniper": the guess (or command) without the bot's name
       let text = String(line.text ?? "");
       if (line.botNick) {
         const n = String(line.botNick).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        text = text.replace(new RegExp(`^\\s*@?${n}\\s*[:,]?\\s+`, "i"), "").replace(new RegExp(`[\\s,]+@?${n}\\s*[.!?]*\\s*$`, "i"), "");
+        // "Juniper_" too: the fallback nick the bot can be on for a while after a reconnect
+        text = text.replace(new RegExp(`^\\s*@?${n}_*\\s*[:,]?\\s+`, "i"), "").replace(new RegExp(`[\\s,]+@?${n}_*\\s*[.!?]*\\s*$`, "i"), "");
       }
       line = { ...line, text };
       const c = await command(line).catch((e) => ({ reply: `That didn't work: ${e.message}` }));
@@ -223,12 +281,119 @@ export default definePluginEntry({
         return "[trivia] Someone is answering the open trivia question without using your name. Check it with trivia_answer.";
       if (featureOn(cfg, chan, "polls") && polls.looksLikeVote(chan, text))
         return "[poll] Someone is voting in the open poll without using your name. Record it with poll_vote (reply briefly, or NO_REPLY).";
-      if (featureOn(cfg, chan, "wordGames") && words.looksLikeGuess(chan, text))
-        return "[word game] Someone is guessing in the word game without using your name. Check it with word_game_guess.";
+      // A bare guess ("happy", "plaza.") is checked right here, like a typed command: left to the bot,
+      // it sometimes took the word as chat ("glad you're happy") and the guess never counted.
+      if (featureOn(cfg, chan, "wordGames") && words.looksLikeGuess(chan, text)) {
+        const word = text.trim().replace(/[.!?]+$/, "");
+        const r = guessWord(chan, line.nick, word);
+        const msg = String(r.message ?? "");
+        if (cfg.commandVoice === false) return { reply: msg };
+        rememberRelay(chan, msg);
+        return `[word game] ${line.nick} guessed ${word.toUpperCase()} in the word game, and it's already checked; don't call word_game_guess for it. ` +
+          `Announce the result as the host: this game text word for word, plus a short line of your own if you like: "${msg}"`;
+      }
       if (featureOn(cfg, chan, "madlibs") && madlibs.looksLikeWord(chan, text))
         return `[mad lib] A Mad Lib is open (${madlibs.status(chan).message.replace(/^Mad Lib "[^"]*": /, "")}). If this line is a word for it, record it with madlib_word; if it's just chat, answer normally or NO_REPLY.`;
       return false;
     });
+
+    // Ducks arriving and leaving: checked every 10 seconds, posted as the bot (or its helper).
+    // The classic duck art goes only to people who asked for it (`duckart on), as a private notice,
+    // so the channel stays plain words for screen readers.
+    function sendDuckArt(chan, art) {
+      const fans = art ? outdoor.ducks.artFans() : [];
+      const send = fans.length ? helperSend() : null;
+      if (!send) return;
+      Promise.resolve().then(() => send(fans.map((n) => ({ to: n, text: `${chan}: ${art}`, notice: true }))))
+        .catch((e) => log.warn?.(`${ID}: duck art failed: ${e}`));
+    }
+    // Start a turn of the bot's own in a channel (it speaks first, in its own voice): a background run
+    // in the channel's conversation, delivered on its live connection. relay: game text the
+    // reply must carry (restored if it's dropped). fallback: posted plainly if the turn can't start.
+    const sessionFor = (chan) => `agent:${cfg.agentId || "main"}:irc:group:${low(chan)}`;
+    async function speak(chan, note, { relay, fallback, onFail } = {}) {
+      const id = `${ID}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      if (relay) rememberRelay(chan, relay, id);
+      try {
+        if (cfg.commandVoice === false) throw new Error("commandVoice is off");
+        // without irc-enhancements' live-send patch a background turn's reply would go out on a
+        // second connection under a fallback nick, so post the plain text instead
+        if (globalThis[Symbol.for("openclaw.irc.liveSendPatched")] !== true) throw new Error("no live-send patch, so posting it plainly");
+        const r = await api.runtime.subagent.run({ sessionKey: sessionFor(chan), message: note, deliver: true, idempotencyKey: id });
+        log.info?.(`${ID}: asked the bot to speak in ${chan} (run ${r?.runId ?? id})`);
+        return r?.runId ?? id;
+      } catch (e) {
+        log.warn?.(`${ID}: couldn't start a turn in ${chan}: ${e?.message ?? e}`);
+        if (fallback) await Promise.resolve(helperSend()?.([{ to: chan, text: fallback }])).catch((x) => log.warn?.(`${ID}: fallback post failed: ${x}`));
+        onFail?.();
+        return null;
+      }
+    }
+    // A spotted duck goes live (the clock starts, people can shoot or befriend it) when the bot's
+    // announcement is actually sent: seen on the way out below. If none comes within 90 seconds,
+    // it's announced plainly instead.
+    const duckNote = (chan) => `[duck] A duck just turned up in ${chan}, and you're the one who spotted it. ` +
+      "Tell the channel in your own voice: one or two short lines describing how it showed up, however you like (be inventive, and never the same way twice). " +
+      `Start with the duck emoji and end with this, word for word: "${ARRIVE_TAIL}" Don't call any tools. Nobody can shoot or befriend it until your message is out.`;
+    const waitingDucks = new Map(); // chan -> { text, art, timer }
+    function watchDuck(chan, p) {
+      const k = low(chan);
+      clearTimeout(waitingDucks.get(k)?.timer);
+      const timer = setTimeout(() => duckFallback(chan), 90_000);
+      timer.unref?.();
+      waitingDucks.set(k, { text: p.text, art: p.art, timer });
+    }
+    function goLive(chan, how) {
+      const w = waitingDucks.get(low(chan));
+      waitingDucks.delete(low(chan));
+      clearTimeout(w?.timer);
+      if (!outdoor.ducks.announced(chan)) return;
+      log.info?.(`${ID}: duck in ${chan} is live (${how})`);
+      if (w?.art) queueArt(chan, w.art, 1500);
+    }
+    function duckFallback(chan) {
+      const w = waitingDucks.get(low(chan));
+      if (!w || !outdoor.ducks.isWaiting(chan)) return void waitingDucks.delete(low(chan));
+      const send = helperSend();
+      if (!send) { log.info?.(`${ID}: a duck in ${chan}, but nothing can announce it`); return; }
+      Promise.resolve(send([{ to: chan, text: w.text }]))
+        .then(() => goLive(chan, "announced plainly"))
+        .catch((e) => log.warn?.(`${ID}: duck post failed: ${e}`));
+    }
+    // Art for the fans goes out just after the bot's line (or after 20 seconds if no line comes).
+    const pendingArt = new Map(); // chan -> { art, timer }
+    function queueArt(chan, art, ms = 20_000) {
+      if (!art) return;
+      const k = low(chan);
+      const old = pendingArt.get(k);
+      if (old) { clearTimeout(old.timer); sendDuckArt(chan, old.art); }
+      const timer = setTimeout(() => { pendingArt.delete(k); sendDuckArt(chan, art); }, ms);
+      timer.unref?.();
+      pendingArt.set(k, { art, timer });
+    }
+    function artAfterLine(chan) {
+      const p = pendingArt.get(low(chan));
+      if (!p) return;
+      clearTimeout(p.timer);
+      p.timer = setTimeout(() => { pendingArt.delete(low(chan)); sendDuckArt(chan, p.art); }, 1500);
+      p.timer.unref?.();
+    }
+    const duckKey = Symbol.for(`openclaw.${ID}.ducks`);
+    if (globalThis[duckKey]) clearInterval(globalThis[duckKey]);
+    globalThis[duckKey] = setInterval(async () => {
+      for (const p of outdoor.ducks.tick().filter((x) => featureOn(cfg, x.chan, "ducks"))) {
+        if (p.kind === "arrive") {
+          watchDuck(p.chan, p);
+          if (cfg.commandVoice === false) { duckFallback(p.chan); continue; }
+          speak(p.chan, duckNote(p.chan), { relay: ARRIVE_TAIL, onFail: () => duckFallback(p.chan) });
+        } else {
+          queueArt(p.chan, p.art);
+          speak(p.chan, `[duck] The duck in ${p.chan} hung around, but nobody shot it or made friends with it, so it left. ` +
+            "Say so in one short line, in your own words. Don't call any tools.", { fallback: p.text });
+        }
+      }
+    }, 10_000);
+    globalThis[duckKey].unref?.();
 
     // Close polls whose time is up; announce through the irc-enhancements helper nick when there is one.
     const key = Symbol.for(`openclaw.${ID}.timer`);
@@ -236,10 +401,9 @@ export default definePluginEntry({
     globalThis[key] = setInterval(async () => {
       const done = polls.expire().filter((p) => featureOn(cfg, p.chan, "polls"));
       if (!done.length) return;
-      const send = helperSend();
-      if (!send || !done.some((p) => /^[#&]/.test(p.chan))) return log.info?.(`${ID}: ${done.length} poll(s) closed (no helper bot to announce)`);
-      try { await send(done.filter((p) => /^[#&]/.test(p.chan)).map((p) => ({ to: p.chan, text: p.message }))); }
-      catch (e) { log.warn?.(`${ID}: poll announce failed: ${e}`); }
+      for (const p of done.filter((x) => /^[#&]/.test(x.chan)))
+        speak(p.chan, `[poll] The poll in ${p.chan} just closed on its own. Announce the results as the host: this text word for word, ` +
+          `plus a short line of your own in your usual voice. Don't call any tools. "${p.message}"`, { relay: p.message, fallback: p.message });
     }, 15_000);
     globalThis[key].unref?.();
 
@@ -255,7 +419,14 @@ export default definePluginEntry({
       relayed.set(k, [...(relayed.get(k) ?? []).filter((x) => Date.now() - x.at < (x.runId ? 120_000 : 30_000)),
         { text: String(text), at: Date.now(), runId: runId || undefined }]);
     }
-    onOutgoing(ID, ({ chan, text, runId }) => {
+    onOutgoing(ID, (o) => {
+      const out = outgoingFix(o);
+      if (outdoor.ducks.isWaiting(o.chan) && String(out ?? o.text ?? "").includes("`bang"))
+        goLive(o.chan, `the bot's announcement${o.runId ? `, run ${o.runId}` : ""}`);
+      artAfterLine(o.chan);
+      return out;
+    });
+    function outgoingFix({ chan, text, runId }) {
       const k = low(chan);
       const all = (relayed.get(k) ?? []).filter((x) => Date.now() - x.at < 120_000);
       // this message's own turn, plus text with no turn attached (typed commands)
@@ -267,7 +438,7 @@ export default definePluginEntry({
       const fixed = restoreGameText(text, list.map((x) => x.text));
       if (fixed) log.info?.(`${ID}: the reply in ${chan} reworded the game text; restored it`);
       return fixed;
-    });
+    }
 
     api.registerTool((tctx) => {
       const from = nickOf(tctx?.requesterSenderId) || "someone";

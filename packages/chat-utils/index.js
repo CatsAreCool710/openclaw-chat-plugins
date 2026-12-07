@@ -5,6 +5,10 @@ import { calculate, convertUnits, timeIn, convertTime, countdown, moonPhase } fr
 import { SystemStatus } from "./lib/sysinfo.js";
 import { LaterChecks, checkPrompt } from "./lib/later.js";
 import { Godville } from "./lib/godville.js";
+import { Kiwix, docsHint, makeCatalog } from "./lib/kiwix.js";
+import { ArchPackages } from "./lib/arch.js";
+import { ProjectNews } from "./lib/news.js";
+import { Braille } from "./lib/braille.js";
 import { nickOf, isOwner, dataDirFor, onForget, helperSend, helperTrigger } from "./lib/util.js";
 import { randomBytes } from "node:crypto";
 import path from "node:path";
@@ -19,7 +23,8 @@ export default definePluginEntry({
     const log = api.logger ?? console;
     const cfg = api.pluginConfig ?? {};
     const tz = cfg.timeZone || "UTC";
-    const host = new SystemStatus({ mode: cfg.hostMode || "auto", excludeDrives: cfg.excludeDrives ?? [], label: cfg.hostLabel || "Host" });
+    const host = new SystemStatus({ mode: cfg.hostMode || "auto", excludeDrives: cfg.excludeDrives ?? [], label: cfg.hostLabel || "Host",
+      gpu: cfg.gpu !== false, gpuIndex: cfg.gpuIndex ?? 0 });
     const say = (text) => ({ content: [{ type: "text", text }], details: {} });
     const p0 = (props, required) => ({ type: "object", additionalProperties: false, properties: props, ...(required ? { required } : {}) });
     const tools = [
@@ -43,12 +48,89 @@ export default definePluginEntry({
         async execute(_id, p) { return say(moonPhase(p?.date ? Date.parse(p.date) : Date.now()).text); } },
     ];
     if (cfg.hostStatus !== false) tools.push({
-      name: "system_status", description: "The host machine's current CPU load, RAM and local disk use. Answer in one short sentence.",
+      name: "system_status", description: "The host machine's current CPU load, RAM, GPU memory (the GPU your local models run on) and local disk use. Answer in one short sentence.",
       parameters: p0({}),
       async execute() {
         try { return say(await host.get()); } catch (e) { log.warn?.(`${ID}: host status failed: ${e}`); return say("Couldn't read the host's stats right now."); }
       },
     });
+    if (cfg.braille !== false) {
+      const br = new Braille();
+      tools.push({
+        name: "braille",
+        description: "Print to braille or braille back to print (liblouis); use it instead of working braille out yourself. Gives Unicode cells, dot numbers (read those to people without a display) and ASCII braille. " +
+          "Braille cells, or ASCII braille with direction from_braille, are read back as print.",
+        parameters: p0({
+          text: { type: "string" },
+          direction: { type: "string", enum: ["to_braille", "from_braille"] },
+          code: { type: "string", description: "ueb2 (default), ueb1, ebae2, ebae1, computer, or a liblouis table file name." },
+        }, ["text"]),
+        async execute(_id, p) { return say(await br.translate({ text: p?.text, direction: p?.direction, code: p?.code })); },
+      });
+    }
+    // what the bot knows about the docs server's books (aliases, projects, how to describe them)
+    let docsCatalog = makeCatalog(null);
+    if (cfg.docs?.enabled !== false && cfg.docs?.catalogFile) {
+      try { docsCatalog = makeCatalog(cfg.docs.catalogFile); }
+      catch (e) { log.warn?.(`${ID}: ${e.message}; using the built-in docs catalog`); }
+    }
+    if (cfg.docs?.enabled !== false && cfg.docs?.hints !== false) {
+      // the latest user message of this turn
+      const latest = (event) => {
+        if (typeof event?.prompt === "string") return event.prompt.slice(-2000);
+        const msgs = event?.messages ?? [];
+        for (let i = msgs.length - 1; i >= 0; i--) if (msgs[i]?.role === "user") {
+          const c = msgs[i].content;
+          return typeof c === "string" ? c : Array.isArray(c) ? c.map((x) => x?.text ?? "").join(" ") : "";
+        }
+        return "";
+      };
+      api.on("before_prompt_build", async (event) => {
+        const note = docsHint(latest(event), docsCatalog);
+        return note ? { appendContext: note } : undefined;
+      });
+    }
+    if (cfg.docs?.enabled !== false) {
+      const kiwix = new Kiwix({ baseUrl: cfg.docs?.baseUrl, vectorsDir: cfg.docs?.vectorsDir, embedUrl: cfg.docs?.embedUrl, minScore: cfg.docs?.minScore, catalog: docsCatalog });
+      tools.push({
+        name: "docs_lookup",
+        description: docsCatalog.toolDescription,
+        parameters: p0({ query: { type: "string", description: "What to search for" },
+          source: { type: "string", description: docsCatalog.sourceDescription },
+          read: { type: "string", description: "A page path from a search result (/content/...), to read it" },
+          offset: { type: "number", description: "Where to continue a long page" } }),
+        async execute(_id, p) {
+          try {
+            if (p?.read) return say((await kiwix.read(p.read, { offset: p.offset })).message);
+            if (!p?.query) return say(await kiwix.list());
+            return say((await kiwix.search(p.query, p.source)).message);
+          } catch (e) { return say(String(e?.message ?? e)); }
+        },
+      });
+    }
+    if (cfg.arch !== false) {
+      const arch = new ArchPackages();
+      tools.push({
+        name: "arch_package",
+        description: "Look up an Arch Linux package in the official repos and the AUR: version, repo, description, dependencies, last update and out-of-date flag (it also checks the -git version in the AUR). " +
+          "If the name doesn't match exactly, it lists close matches. Use it for 'is X in Arch?', 'what version of X does Arch have?', 'is X in the AUR?'. Answer briefly.",
+        parameters: p0({ name: { type: "string", description: "Package name, e.g. orca, fenrir, espeak-ng" } }, ["name"]),
+        async execute(_id, p) { return say((await arch.lookup(p?.name)).message); },
+      });
+    }
+    if (cfg.news !== false) {
+      const pn = cfg.projectNews ?? {};
+      const news = new ProjectNews({ gitea: pn.gitea, projects: pn.projects, aliases: pn.aliases });
+      tools.push({
+        name: "project_news",
+        description: "What's new in a project: the latest stable release and its changes (channel dev only for betas, RCs, git or what's coming next). " +
+          `Knows ${news.known()}, or owner/repo on GitHub. Summarize in plain words.`,
+        parameters: p0({ project: { type: "string", description: "Project name (nvda, orca...) or owner/repo" },
+          channel: { type: "string", enum: ["stable", "dev"], description: "stable (default): latest stable release. dev: pre-releases and unreleased changes" },
+          count: { type: "number", description: "How many changes to list, 1 to 10 (default 5)" } }, ["project"]),
+        async execute(_id, p) { return say((await news.news(p?.project, p?.count, p?.channel)).message); },
+      });
+    }
     for (const t of tools) api.registerTool(t);
 
     // ---- godville: a god's hero from Godville's public API ----

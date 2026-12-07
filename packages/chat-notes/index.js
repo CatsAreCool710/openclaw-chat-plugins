@@ -3,10 +3,10 @@
 // notes about themselves; and about_me shows a person what the bot knows about them, including
 // what Honcho has learned if Honcho is set up.
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
-import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Notes } from "./lib/notes.js";
+import { Honcho } from "./lib/honcho.js";
 import { nickOf, isOwner, onForget } from "./lib/util.js";
 
 const ID = "chat-notes";
@@ -38,17 +38,7 @@ export default definePluginEntry({
       return block ? { appendContext: block } : undefined;
     });
 
-    async function honchoFacts(senderId) {
-      if (!cfg.honchoUrl) return [];
-      let peer = String(senderId).replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 100);
-      try { peer = JSON.parse(fs.readFileSync(cfg.honchoPeersFile || path.join(os.homedir(), ".honcho", "openclaw-peers.json"), "utf8")).peers?.[senderId] || peer; } catch { /* default id */ }
-      const res = await fetch(`${cfg.honchoUrl.replace(/\/$/, "")}/v3/workspaces/${encodeURIComponent(cfg.honchoWorkspace || "openclaw")}/peers/${encodeURIComponent(peer)}/representation`, {
-        method: "POST", headers: { "content-type": "application/json", ...(cfg.honchoApiKey ? { Authorization: `Bearer ${cfg.honchoApiKey}` } : {}) },
-        body: "{}", signal: AbortSignal.timeout(8000) });
-      if (!res.ok) return [];
-      const rep = String((await res.json())?.representation ?? "");
-      return rep.split("\n").filter((l) => /^\[/.test(l)).map((l) => l.replace(/^\[[^\]]*\]\s*/, "")).slice(-12);
-    }
+    const honcho = new Honcho(cfg);
 
     api.registerTool((tctx) => {
       const senderId = tctx?.requesterSenderId ?? "";
@@ -68,9 +58,21 @@ export default definePluginEntry({
         },
         {
           name: "forget",
-          description: "Remove saved notes containing some words. People can remove notes about themselves or that they added; owners can remove any.",
+          description: "Remove saved notes, and what Honcho has learned, containing some words. People can remove things about themselves or notes they added; owners can remove any.",
           parameters: { type: "object", additionalProperties: false, properties: { match: { type: "string" } }, required: ["match"] },
-          async execute(_id, p) { return out(notes.forget({ match: p?.match, from, isAdmin: owner })); },
+          async execute(_id, p) {
+            const r = notes.forget({ match: p?.match, from, isAdmin: owner });
+            if (!honcho.on) return out(r);
+            let extra = "";
+            try {
+              const h = await honcho.forget({ match: p?.match, senderId, isAdmin: owner });
+              if (h.tooMany) extra = `${h.hits} memories in Honcho contain that, too many to be sure; nothing removed there. Ask with more exact words.`;
+              else if (h.removed) extra = `Also removed from Honcho: ${h.items.join(" | ").slice(0, 600)}`;
+            } catch (e) { extra = `Couldn't reach Honcho to remove it there (${e.message}).`; }
+            if (!extra) return out(r);
+            const ok = r.ok || /removed from Honcho/.test(extra);
+            return out({ ok, message: r.ok ? `${r.message}. ${extra}` : extra });
+          },
         },
         {
           name: "about_me",
@@ -80,7 +82,7 @@ export default definePluginEntry({
             const mine = notes.read().filter((n) => n.about.toLowerCase() === from.toLowerCase());
             const parts = [mine.length ? `Notes: ${mine.map((n) => n.fact).join("; ")}` : "Notes: none saved"];
             try {
-              const facts = await honchoFacts(senderId);
+              const facts = await honcho.facts(senderId);
               if (facts.length) parts.push(`Honcho has noticed: ${facts.join(" ").slice(0, 900)}`);
             } catch { /* Honcho optional */ }
             return { content: [{ type: "text", text: `About ${from}. ${parts.join(". ")}. (They can ask you to forget a note.)` }], details: {} };

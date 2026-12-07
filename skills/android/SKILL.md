@@ -1,6 +1,6 @@
 ---
 name: android
-description: "Android help: versions and updates, TalkBack and other Android screen readers, sideloading and F-Droid/Obtainium, ADB basics, and app lookups. Also: F-Droid app versions."
+description: "Android help: versions and updates, TalkBack and other Android screen readers, sideloading and F-Droid/Obtainium, ADB basics, and app lookups."
 ---
 
 # Android
@@ -19,12 +19,6 @@ Someone asks about Android versions or updates, a phone's software, TalkBack or 
 - GitHub-released apps: use the tech skill's GitHub release URL.
 - Android version facts (what's new in a version, which phones get it, security update dates): web_search, prefer android.com, source.android.com, the phone maker's own pages, or 9to5Google/Android Authority. Say the date of what you found; this changes fast.
 - Play Store apps have no free API: web_search the app name plus "Play Store" for basics.
-
-
-## F-Droid
-- An app's latest version by package id: https://f-droid.org/api/v1/packages/PACKAGE_ID (suggestedVersionCode, packages[].versionName).
-- Don't know the package id? web_fetch https://search.f-droid.org/?q=WORDS&lang=en and pick it from the results.
-- App page to share: https://f-droid.org/packages/PACKAGE_ID/
 
 ## How to say it
 Plain text, practical, step by step only when they ask how. No emoji or lists unless they want steps, then keep them short.

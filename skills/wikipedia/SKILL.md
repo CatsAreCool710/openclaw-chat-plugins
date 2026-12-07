@@ -1,6 +1,6 @@
 ---
 name: wikipedia
-description: "Short, accurate summaries of people, places, things and events from Wikipedia. Also: Wikidata for exact facts (dates, members, populations)."
+description: "Short, accurate summaries of people, places, things and events from Wikipedia."
 ---
 
 # Wikipedia
@@ -16,13 +16,6 @@ description: "Short, accurate summaries of people, places, things and events fro
    https://en.wikipedia.org/w/api.php?action=opensearch&search=SEARCH+TERMS&limit=3&format=json
    and use the best matching title from the second list, then do step 1.
 3. Use the "extract" field. "type": "disambiguation" means the name is ambiguous: ask which one they mean.
-
-
-## Wikidata (exact facts)
-- Find the item: https://www.wikidata.org/w/api.php?action=wbsearchentities&search=NAME&language=en&type=item&format=json&limit=3
-  (read each result's description to pick the right one, e.g. the band, not the film).
-- Its facts: https://www.wikidata.org/wiki/Special:EntityData/QID.json (claims are coded; P569 birth date, P570 death date, P571 founded,
-  P527 members, P1082 population, P856 website). When it gets fiddly, the Wikipedia summary is usually enough.
 
 ## How to say it
 - Plain text for IRC and screen readers: no emoji, symbols, tables, markdown or raw links unless asked.

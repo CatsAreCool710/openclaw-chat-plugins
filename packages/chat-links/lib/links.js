@@ -103,6 +103,8 @@ export class YouTube {
           const hasTranscript = /Transcript:/i.test(text);
           resolve({
             ok: true,
+            noCaptions: !hasTranscript,
+            url: canonicalUrl(id),
             message:
               (hasTranscript ? "" : "No captions on this video; this is only the description.\n") +
               clipped +

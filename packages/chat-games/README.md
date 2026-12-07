@@ -12,7 +12,11 @@ Part of [openclaw-chat-plugins](../../README.md). Works on its own; pairs well w
 - For sighted players: `` `board `` (the prefix is `commandPrefix`, a backtick by default, so commands never collide with guesses like BOARD) shows the board. With [irc-enhancements](https://github.com/CatsAreCool710/openclaw-irc-enhancements)' helper nick it comes as IRC color tiles (screen readers skip the color codes and just hear the words); otherwise as emoji squares. Set `colorRows: true` for a channel and the helper joins when a Wordle starts, posts each guess as colored tiles right after the bot's spoken result, and leaves as soon as the game ends. For clients that strip IRC colors (gamja and many web clients), anyone can type `` `tiles on `` (or `` `tiles off ``) at any time: the helper then sends them each guess, and `` `board ``, privately as emoji squares, so screen reader users in the channel never hear them.
 - Typed commands (IRC, with [irc-enhancements](https://github.com/CatsAreCool710/openclaw-irc-enhancements)), answered straight from the games with no model run, so they're instant and exact: `` `help ``, `` `trivia `` (optionally a category and/or easy, medium, hard), `` `skip ``, `` `reveal ``, `` `wordle ``, `` `hangman ``, `` `unscramble ``, `` `hint ``, `` `stop ``, `` `board ``, `` `tiles on `` / `` `tiles off ``, `` `status ``, `` `scores `` (or `` `scores week ``), `` `results ``, `` `close ``. The prefix keeps commands apart from guesses (BOARD, TILES and STOPS are all words). Asking the bot in plain words still works, in its own voice; game text always reaches it as a quote to pass on intact.
 - `madlib_start`, `madlib_word`, `madlib_status`: Mad Libs. The game keeps a story with blanks hidden (12 original stories, or the bot's own template for any theme), the bot asks the room for one word at a time, and the finished story is revealed at the end, crediting who gave what. Plain words in the channel reach the bot while one is open. Commands: `` `madlib `` (optionally a story title), `` `skip `` a blank, `` `stop ``, `` `status ``.
-- `poll_start`, `poll_vote`, `poll_results`, `poll_close`: polls with 2 to 8 options; vote by number; one vote each (changeable). With an irc-enhancements helper nick, results are announced when a poll closes.
+- `poll_start`, `poll_vote`, `poll_results`, `poll_close`: polls with 2 to 8 options; vote by number; one vote each (changeable). When a poll closes on its own, the bot announces the results in its own words.
+- Outdoor games (typed commands), all in plain words for screen readers:
+  - Snowballs: `` `snowball nick `` (hits, misses and the odd critical hit; throwing at the bot gets it thrown back), `` `snowstats `` for a person or the weekly board.
+  - Duck hunt: an owner turns ducks on per channel with `` `ducks on `` (`` `ducks off ``). Every 20 to 90 minutes, while people are talking, the bot spots a duck and announces it in its own words; the duck can only be shot (`` `bang ``) or befriended (`` `befriend `` or `` `bef ``) once that announcement is actually sent, and the reaction time counts from then. The bot tells each result its own way around the fixed facts (time, tally). `` `duckstats ``. The classic ASCII duck art goes only to people who ask for it with `` `duckart on ``, as a private notice. An owner can call one in with `` `ducks release ``.
+  - Fishing: `` `fish `` (a 30-second cooldown, junk, records per species and a rare legend), `` `fishstats ``, `` `fishboard ``.
 
 ## Install
 
@@ -30,11 +34,15 @@ Under `plugins.entries.chat-games.config`:
 - `dataDir`: where scores and games are kept (default `~/.openclaw/plugin-data/chat-games`).
 - `defaultChannel`: used when a tool call doesn't come from a channel.
 - `ownerMasks`: extra owners (`nick!user@host`) who can close anyone's poll.
-- `features` / `channels`: turn `trivia`, `polls` or `wordGames` pass-through off everywhere or per channel, e.g. `{ "#quiet": { "wordGames": false } }`.
+- `features` / `channels`: turn `trivia`, `polls`, `wordGames`, `madlibs`, `snowball`, `ducks` or `fishing` off everywhere or per channel, e.g. `{ "#quiet": { "wordGames": false } }`.
+- `ducks`: `{ minMinutes, maxMinutes, stayMinutes, activeMinutes }` (defaults 20, 90, 8, 30).
+- `commandVoice` (default true): the bot announces typed-command results and its own game news in its voice. `false` answers straight from the games, and posts duck and poll news as plain text.
 
 ## Notes
 
 With [openclaw-irc-enhancements](https://github.com/CatsAreCool710/openclaw-irc-enhancements) on IRC, a plain `b`, a word guess or a vote reaches the bot while a game or poll is open, with a note telling it to check the tool. Ordinary chat doesn't.
+
+Duck and poll news the bot starts itself (a background turn in the channel's conversation) needs irc-enhancements' `scripts/irc-live-send.mjs` patch so the reply comes from the bot's own connection. Without it, that news is posted as plain text by the helper nick instead.
 
 ## License
 

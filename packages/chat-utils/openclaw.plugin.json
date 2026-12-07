@@ -14,8 +14,12 @@
       "countdown",
       "moon_phase",
       "system_status",
+      "braille",
       "check_later",
-      "godville"
+      "godville",
+      "docs_lookup",
+      "arch_package",
+      "project_news"
     ]
   },
   "configSchema": {
@@ -38,6 +42,23 @@
       },
       "hostLabel": {
         "type": "string"
+      },
+      "arch": {
+        "type": "boolean",
+        "description": "The arch_package tool: Arch Linux and AUR package lookups (default true)."
+      },
+      "news": {
+        "type": "boolean",
+        "description": "The project_news tool: a project's latest stable release and its changes, or pre-releases and unreleased changes (default true)."
+      },
+      "gpu": {
+        "type": "boolean",
+        "description": "Add the NVIDIA GPU's memory use to system_status (default true; left out when there's no NVIDIA GPU)."
+      },
+      "gpuIndex": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Which NVIDIA GPU to report, as nvidia-smi numbers them (default 0)."
       },
       "excludeDrives": {
         "type": "array",
@@ -73,6 +94,97 @@
       "godville": {
         "type": "boolean",
         "description": "The godville tool: Godville heroes by god name, and people's saved god names (default true)."
+      },
+      "docs": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Offline docs through a local kiwix-serve (docs_lookup)",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "baseUrl": {
+            "type": "string"
+          },
+          "vectorsDir": {
+            "type": "string"
+          },
+          "embedUrl": {
+            "type": "string"
+          },
+          "minScore": {
+            "type": "number"
+          },
+          "hints": {
+            "type": "boolean"
+          },
+          "catalogFile": {
+            "type": "string",
+            "description": "A JSON catalog of your books: short names (aliases), projects to steer questions to (named, hints, show), and the tool's descriptions (toolDescription, sourceDescription). See README."
+          }
+        }
+      },
+      "braille": {
+        "type": "boolean",
+        "description": "The braille tool (needs liblouis installed). On by default."
+      },
+      "projectNews": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "More projects for project_news on top of the built-in ones (NVDA, Orca, eSpeak NG, BRLTTY...).",
+        "properties": {
+          "gitea": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "A Gitea or Forgejo server: any repo of this owner is found by name.",
+            "properties": {
+              "url": {
+                "type": "string"
+              },
+              "owner": {
+                "type": "string"
+              }
+            }
+          },
+          "projects": {
+            "type": "object",
+            "description": "name -> { host: github | gitlab | gitea, repo: owner/name, title, base (GitLab or Gitea URL) }",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "host",
+                "repo"
+              ],
+              "properties": {
+                "host": {
+                  "type": "string",
+                  "enum": [
+                    "github",
+                    "gitlab",
+                    "gitea"
+                  ]
+                },
+                "repo": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "base": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "aliases": {
+            "type": "object",
+            "description": "other name -> project name",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
       }
     }
   }

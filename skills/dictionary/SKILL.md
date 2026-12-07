@@ -1,6 +1,6 @@
 ---
 name: dictionary
-description: "English word definitions, part of speech, synonyms and pronunciation via dictionaryapi.dev. Also: Wiktionary for slang, word origins and other languages."
+description: "English word definitions, part of speech, synonyms and pronunciation via dictionaryapi.dev."
 ---
 
 # Dictionary
@@ -13,11 +13,6 @@ Someone asks what a word means, how to say it, or for synonyms of a word.
 1. Call web_fetch on https://api.dictionaryapi.dev/api/v2/entries/en/WORD (lowercase, one word or a hyphenated word).
 2. Read meanings[].partOfSpeech, definitions[].definition, and synonyms.
 3. A "No Definitions Found" response means the word isn't in it. Say so, and offer your best explanation, clearly labelled as your own.
-
-
-## Wiktionary (slang, origins, other languages)
-- Definitions: https://en.wiktionary.org/api/rest_v1/page/definition/WORD (definitions come with a little HTML; read past the tags).
-- Word origins and everything else: web_fetch https://en.wiktionary.org/wiki/WORD and look for the Etymology section.
 
 ## How to say it
 - Plain text for IRC and screen readers: no emoji, symbols, tables, markdown or raw links unless asked.

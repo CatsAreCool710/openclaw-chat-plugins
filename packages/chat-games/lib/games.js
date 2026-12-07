@@ -216,9 +216,19 @@ export class Trivia {
     if (idx !== o.answerIndex) {
       o.guesses[k] = used + 1;
       o.ruledOut.push(idx);
-      this.#save();
       const left = this.guessesPerPerson - o.guesses[k];
-      const remaining = [0, 1, 2, 3].filter((i) => !o.ruledOut.includes(i)).map((i) => "ABCD"[i]).join(", ");
+      const open = o.choices.map((_, i) => i).filter((i) => !o.ruledOut.includes(i));
+      if (open.length === 1) {
+        // only the answer is left: no point in making someone "guess" it
+        this.open = null;
+        this.#save();
+        return {
+          ok: true, correct: false, revealed: true,
+          message: `Wrong, ${nick}: it isn't ${"ABCD"[idx]}. That leaves only ${"ABCD"[open[0]]}) ${o.choices[open[0]]}, so that's the answer. No point this round.`,
+        };
+      }
+      this.#save();
+      const remaining = open.map((i) => "ABCD"[i]).join(", ");
       return {
         ok: true, correct: false,
         message: `Wrong, ${nick}: it isn't ${"ABCD"[idx]}. Still in play: ${remaining}. ` +

@@ -37,7 +37,7 @@ export function isPublicIp(ip) {
   return false;
 }
 
-async function checkedAddress(host) {
+export async function checkedAddress(host) {
   if (net.isIP(host)) { if (!isPublicIp(host)) throw new Error("blocked address"); return { address: host, family: net.isIP(host) }; }
   if (/^(localhost|.*\.local|.*\.internal|.*\.localhost|.*\.lan|.*\.home)$/i.test(host)) throw new Error("blocked host");
   const addrs = await dns.lookup(host, { all: true });

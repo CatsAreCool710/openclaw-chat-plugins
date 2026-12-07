@@ -64,7 +64,7 @@ W.start({ chan: "#c", kind: "wordle" });
 const five = W.game("#c").word;
 ok(W.guess({ chan: "#c", nick: "carol", guess: five === "crane" ? "slate" : "crane" }).message.includes("guesses left"), "wordle wrong guess gives feedback");
 ok(W.guess({ chan: "#c", nick: "carol", guess: five }).won, "wordle solved");
-// the game Alex played: answer PLAZA
+// the game Sam played: answer PLAZA
 ok(describeGuess("happy", wordleFeedback("happy", "plaza")) === "HAPPY: H absent, A present, P present, P absent (only one P), Y absent", "letter by letter; repeated letter explained");
 ok(describeGuess("pizza", wordleFeedback("pizza", "plaza")) === "PIZZA: P correct, I absent, Z absent (only one Z), Z correct, A correct", "correct, present, absent in the order typed");
 ok(describeGuess("eerie", wordleFeedback("eerie", "there")).includes("(only two Es)"), "plural");

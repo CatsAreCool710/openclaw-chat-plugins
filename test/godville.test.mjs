@@ -22,16 +22,16 @@ console.log("godville");
 ok(describeHero(zeus) === "Zeus's hero is Zeus, level 32, neutral, with 224 max health. Motto: \"For Godville!\". Pet: Sandy, a talking donkey. Temple: 197 of 1000 bricks. Arena: 1 won, 0 lost. (Public profile only: Godville doesn't share his current health, quest or diary.)", "hero described in a sentence");
 ok(describeHero({ ...zeus, bricks_cnt: 1000, motto: "", pet: null, arena_won: 0, ark_completed_at: "2025-03-01T10:00:00Z", clan: "Pigeons", clan_position: "leader" })
   .includes("Temple: built. Ark: finished 2025-03-01. Clan: Pigeons (leader)."), "temple, ark and clan; empty fields left out");
-// a made-up god, shaped like the API's answer
-const jt = { name: "Heron", godname: "Alex Tester", gender: "male", level: 42, max_health: 372, motto: "Onward and upward!", clan: "Test Clan",
-  clan_position: "follower", alignment: "neutral", bricks_cnt: 1000, wood_cnt: 512, temple_completed_at: "2023-01-15T04:05:29-08:00",
-  pet: { pet_name: "Biscuit ", pet_class: "Sun dog", pet_level: "" }, ark_completed_at: null, arena_won: 1, arena_lost: 0, savings: "1M, 250k" };
-ok(describeHero(jt).startsWith("Alex Tester's hero is Heron, level 42, neutral, with 372 max health. Motto: \"Onward and upward!\". Pet: Biscuit, a sun dog. Temple: built 2023-01-15. Ark: 512 of 1000 wood. Savings: 1M, 250k gold. Arena: 1 won, 0 lost. Clan: Test Clan (follower)."), "temple date, ark wood and savings");
+// Sam's god, as the API returned it
+const jt = { name: "Brightwing", godname: "Sam Example", gender: "male", level: 69, max_health: 372, motto: "Beep bop boop bop!", clan: "Musicians of Godville",
+  clan_position: "follower", alignment: "neutral", bricks_cnt: 1000, wood_cnt: 609, temple_completed_at: "2023-03-29T04:05:29-08:00",
+  pet: { pet_name: "Sneezy ", pet_class: "Sun dog", pet_level: "" }, ark_completed_at: null, arena_won: 1, arena_lost: 0, savings: "2M, 507k" };
+ok(describeHero(jt).startsWith("Sam Example's hero is Brightwing, level 69, neutral, with 372 max health. Motto: \"Beep bop boop bop!\". Pet: Sneezy, a sun dog. Temple: built 2023-03-29. Ark: 609 of 1000 wood. Savings: 2M, 507k gold. Arena: 1 won, 0 lost. Clan: Musicians of Godville (follower)."), "temple date, ark wood and savings");
 const G = new Godville({ file: path.join(dir, "gv.json"), fetchImpl: fakeFetch });
 ok((await G.lookup("zeus")).ok && (await G.lookup("Zeus")).ok && calls === 1, "lookups are cached (case doesn't matter)");
 ok((await G.lookup("NoSuchGod")).message.startsWith("Godville has no god called NoSuchGod."), "unknown god");
-ok(G.setGod("Alex", "Zeus").ok && new Godville({ file: path.join(dir, "gv.json") }).godOf("ALEX") === "Zeus", "saved god names persist");
-ok(G.forgetNick("alex") === "Godville god name" && !G.godOf("Alex"), "forget me");
+ok(G.setGod("Sam", "Zeus").ok && new Godville({ file: path.join(dir, "gv.json") }).godOf("SAM") === "Zeus", "saved god names persist");
+ok(G.forgetNick("sam") === "Godville god name" && !G.godOf("Sam"), "forget me");
 let t = 0;
 const L = new Godville({ fetchImpl: fakeFetch, now: () => t, maxRequests: 3 });
 for (const g of ["Zeus", "a", "b"]) await L.lookup(g);

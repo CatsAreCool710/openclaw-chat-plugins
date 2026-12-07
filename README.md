@@ -4,12 +4,12 @@ Plugins and skills that make an [OpenClaw](https://openclaw.ai) bot good company
 
 | Plugin | What it adds | Channels |
 | --- | --- | --- |
-| [chat-games](packages/chat-games) | Dice and random picks, magic 8-ball, fortunes, trivia with lasting scores and streaks, hangman, wordle, unscramble, polls | Any (best on IRC) |
-| [chat-utils](packages/chat-utils) | Calculator, unit and time-zone conversion, countdowns, moon phase, host CPU/RAM/disk | Any |
+| [chat-games](packages/chat-games) | Dice and random picks, magic 8-ball, fortunes, trivia with lasting scores and streaks, hangman, wordle, unscramble, Mad Libs, polls, snowball fights, a duck hunt and fishing | Any (best on IRC) |
+| [chat-utils](packages/chat-utils) | Calculator, unit and time-zone conversion, countdowns, moon phase, host CPU/RAM/disk, offline docs (kiwix-serve), braille (liblouis), Arch packages, project release news, Godville, "check back later" | Any |
 | [chat-links](packages/chat-links) | Page titles and YouTube titles for links people share (fetched safely), YouTube transcripts | Any |
 | [chat-notes](packages/chat-notes) | Remember and forget facts about people, shown to the model every turn; "what do you know about me" | Any |
 
-Plus [skills](skills): weather; aurora, earthquakes and US weather alerts; sun, moon, air quality and tides; space; news; Wikipedia; dictionary and Urban Dictionary; wordplay and jokes; funny real-life stories (FML, Not Always Right); party questions (would you rather, never have I ever, truth or dare, FMK), riddles and boredom busters; dad jokes, xkcd, quotes, advice and animal facts; video games (Steam, deals, Pokémon); places and driving distances; internet radio, iTunes and free Gutenberg books; Linux and Android extras (end-of-life dates, F-Droid, ArchWiki, package versions); rocket launches; packaged food; Wiktionary and Wikidata; accessibility news (NVDA, Orca, JAWS, app accessibility); Android; Linux and developer lookups; music, TV and books; recipes and drinks; public holidays; stocks; sports; crypto; currency; on this day; Hacker News; trivia; summarize.
+Plus [skills](skills): weather; aurora, earthquakes and US weather alerts; sun, moon, air quality and tides; space; news; Wikipedia; dictionary and Urban Dictionary; wordplay and jokes; accessibility news (NVDA, Orca, JAWS, app accessibility); Android; Linux and developer lookups; music, TV and books; recipes and drinks; public holidays; stocks; sports; crypto; currency; on this day; Hacker News; trivia; summarize; quick laughs (dad jokes, xkcd, quotes); party questions (would you rather, truth or dare); short true stories; places and driving distances; and video games (Steam, CheapShark, Pokémon).
 
 All free services, no API keys.
 

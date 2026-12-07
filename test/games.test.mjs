@@ -74,6 +74,15 @@ ok(T.open !== null, "a category typo doesn't drop the open question");
 ok(unknownCat.message.startsWith('There\'s no "knitting" trivia category. Pick one of: general,'), "an unknown category lists the real ones instead of a random question");
 T.check({ nick: "solo", guess: "ABCD"[(T.open.answerIndex + 1) % 4] });
 ok(T.check({ nick: "solo", guess: "ABCD"[T.open.answerIndex] }).correct, "solo player can win on the second guess");
+await T.ask({});
+{
+  const a = T.open.answerIndex, w = (n) => "ABCD"[(a + n) % 4];
+  T.check({ nick: "x1", guess: w(1) });
+  T.check({ nick: "x1", guess: w(2) });
+  r = T.check({ nick: "x2", guess: w(3) });
+  ok(r.revealed && !r.correct && r.message.includes(`That leaves only ${"ABCD"[a]})`) && r.message.includes("No point") && !T.open, "three wrong: the last choice is revealed and the question closes, no point");
+  ok(!T.check({ nick: "x3", guess: "ABCD"[a] }).ok, "nobody can then score the leftover answer");
+}
 const T2 = new Trivia({ file, fetchImpl, now: () => t, rand: fixed(0) });
 ok(T2.scores({}).message === "All-time: Carol 4, dave 1, solo 1.", "scores persist across reload (like /new)");
 ok(T2.scores({ nick: "carol" }).message === "Carol: 4 all-time, 4 this week, best streak 4.", "personal stats");

@@ -1,4 +1,4 @@
-// Host status for a chat bot: CPU load, RAM and local disk use.
+// Host status for a chat bot: CPU load, RAM, NVIDIA GPU memory (when there is one) and local disk use.
 // Modes: "linux" reads /proc and df; "windows-host" asks Windows through PowerShell (for a bot
 // running in WSL that should report the Windows machine); "auto" picks windows-host under WSL
 // when PowerShell is reachable, otherwise linux. Fixed commands only, no user input.
@@ -45,8 +45,36 @@ export function formatStatus(j, { excludeDrives = [] } = {}) {
     const used = d.Size - d.FreeSpace;
     parts.push(`${d.DeviceID} ${size(used)} of ${size(d.Size)} used (${Math.round((used / d.Size) * 100)}%, ${size(d.FreeSpace)} free)`);
   }
+  if (j.gpu) {
+    const { name, usedMiB, totalMiB, util } = j.gpu;
+    const gib = (m) => (m / 1024).toFixed(1);
+    parts.splice(2, 0, `GPU${name ? ` (${name})` : ""} ${gib(usedMiB)} of ${gib(totalMiB)} GB memory used (${Math.round((usedMiB / totalMiB) * 100)}%)`
+      + (Number.isFinite(util) ? `, ${Math.round(util)}% busy` : ""));
+  }
   if (j.uptimeSec) parts.push(`up ${uptime(Number(j.uptimeSec))}`);
   return parts.join("; ");
+}
+
+// One NVIDIA GPU from `nvidia-smi --query-gpu=name,memory.used,memory.total,utilization.gpu --format=csv,noheader,nounits`
+export function parseNvidiaSmi(text) {
+  const line = String(text ?? "").split("\n").map((l) => l.trim()).find(Boolean);
+  if (!line) return null;
+  const [name, used, total, util] = line.split(",").map((x) => x.trim());
+  const usedMiB = Number(used), totalMiB = Number(total);
+  if (!Number.isFinite(usedMiB) || !(totalMiB > 0)) return null;
+  return { name: name.replace(/^NVIDIA\s+/i, "").replace(/^GeForce\s+/i, ""), usedMiB, totalMiB, util: util === "" || util === "[N/A]" ? NaN : Number(util) };
+}
+
+// WSL keeps nvidia-smi outside the usual PATH, and a systemd service may not have it on PATH at all.
+const NVIDIA_SMI = ["/usr/lib/wsl/lib/nvidia-smi", "/usr/bin/nvidia-smi", "nvidia-smi"];
+export async function gpuSnapshot({ index = 0, paths = NVIDIA_SMI } = {}) {
+  for (const bin of paths) {
+    if (bin.startsWith("/") && !fs.existsSync(bin)) continue;
+    const out = await run(bin, ["-i", String(index), "--query-gpu=name,memory.used,memory.total,utilization.gpu", "--format=csv,noheader,nounits"], { timeout: 10_000 }).catch(() => "");
+    const gpu = parseNvidiaSmi(out);
+    if (gpu) return gpu;
+  }
+  return null;
 }
 
 const run = (cmd, args, opts = {}) => new Promise((resolve, reject) =>
@@ -87,8 +115,10 @@ export function detectMode() {
 }
 
 export class SystemStatus {
-  constructor({ mode = "auto", psPath = PS_PATH, excludeDrives = [], cacheMs = 15_000, now = () => Date.now(), snapshot, label = "Host" } = {}) {
+  constructor({ mode = "auto", psPath = PS_PATH, excludeDrives = [], cacheMs = 15_000, now = () => Date.now(), snapshot, label = "Host",
+    gpu = true, gpuIndex = 0, gpuSnap } = {}) {
     this.mode = mode === "auto" ? detectMode() : mode;
+    this.gpuSnap = gpu ? (gpuSnap ?? (() => gpuSnapshot({ index: gpuIndex }))) : null;
     this.excludeDrives = excludeDrives;
     this.cacheMs = cacheMs;
     this.now = now;
@@ -105,7 +135,8 @@ export class SystemStatus {
   }
   async get() {
     if (this.last && this.now() - this.last.t < this.cacheMs) return this.last.text;
-    const j = await this.snapshot();
+    const [j, gpu] = await Promise.all([this.snapshot(), this.gpuSnap ? this.gpuSnap().catch(() => null) : null]);
+    if (gpu) j.gpu = gpu;
     const text = `${this.label} right now: ${formatStatus(j, { excludeDrives: this.excludeDrives })}.`;
     this.last = { t: this.now(), text };
     return text;
