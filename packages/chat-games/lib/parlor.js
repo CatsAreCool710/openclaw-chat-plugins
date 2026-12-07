@@ -73,7 +73,7 @@ export class Bombs {
     this.live.set(low(chan), { from, target: t, wires, good, planted: now, at: null });
     this.#p(from).sent++;
     this.store.save();
-    const facts = `The wires are ${andList(wires)}. ${t}, you have ${this.seconds} seconds: ${this.cmd}cut a colour.`;
+    const facts = `The wires are ${andList(wires)}. ${t}, you have ${this.seconds} seconds to cut one: just say the colour.`;
     return { ok: true, from, target: t, back, self: low(t) === low(from) && !back, wires, facts };
   }
   // the announcement is out: the clock starts now

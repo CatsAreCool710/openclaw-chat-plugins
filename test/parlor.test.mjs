@@ -20,7 +20,7 @@ x = P.bomb.plant({ chan: "#c", from: "amy", target: "", present });
 ok(!x.ok && /`bomb/.test(x.message), "needs a nick");
 r = 0; // 3 wires; shuffle with rand 0 and the first wire is the live one
 x = P.bomb.plant({ chan: "#c", from: "amy", target: "bob", botNick: "Juniper", present });
-ok(x.ok && x.wires.length === 3 && /^The wires are \w+, \w+ and \w+\. bob, you have 30 seconds: `cut a colour\.$/.test(x.facts), "planted: " + x.facts);
+ok(x.ok && x.wires.length === 3 && /^The wires are \w+, \w+ and \w+\. bob, you have 30 seconds to cut one: just say the colour\.$/.test(x.facts), "planted: " + x.facts);
 const b = P.bomb.get("#c");
 ok(P.bomb.isWaiting("#c") && /Hold on/.test(P.bomb.cut({ chan: "#c", nick: "bob", color: b.good }).message), "not ticking until announced");
 ok(/already a bomb/.test(P.bomb.plant({ chan: "#c", from: "bob", target: "amy", present }).message), "one bomb at a time");

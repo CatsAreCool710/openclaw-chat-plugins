@@ -160,8 +160,8 @@ export default definePluginEntry({
       snowball: `${p_}snowball nick throws one. ${p_}snowstats for the weekly board, or ${p_}snowstats nick.`,
       ducks: `When a duck shows up: ${p_}bang to shoot it, ${p_}befriend to make friends. ${p_}duckstats; ${p_}duckart on gets you the ASCII duck privately. Owners: ${p_}ducks on or off, ${p_}ducks release.`,
       fish: `${p_}fish casts a line (once every 30 seconds). ${p_}fishstats, ${p_}fishboard.`,
-      bomb: `${p_}bomb nick hands someone a bomb; they ${p_}cut a colour (or just say it) before time runs out. ${p_}bombstats.`,
-      roulette: `${p_}roulette (or ${p_}rr) pulls the trigger; ${p_}roulette spin respins it. ${p_}roulettestats.`,
+      bomb: `${p_}bomb nick hands someone a bomb; they just say a wire's colour (or ${p_}cut red) before time runs out. ${p_}bombstats.`,
+      roulette: `${p_}roulette (or ${p_}rr) pulls the trigger; ${p_}rspin (or ${p_}roulette spin) respins it. ${p_}roulettestats.`,
       "20q": `${p_}20q starts 20 Questions (or ${p_}20q animal, food, thing, vehicle or place); ask yes or no questions, then guess. ${p_}20q stop reveals it, ${p_}20q scores.`,
     };
     const HELP_ALIAS = { wordle: "words", hangman: "words", unscramble: "words", word: "words", wordgames: "words", madlibs: "madlib", poll: "polls",
@@ -187,23 +187,22 @@ export default definePluginEntry({
         if (cfg.commandVoice === false) return { reply: msg };
         rememberRelay(chan, msg);
         return `[game command] ${nick} typed ${prefix}${name}${arg ? ` ${arg}` : ""}, and it's already done; don't call a game tool for it. ` +
-          `Announce it as the host, all in one message under 350 characters: set the scene in one short sentence of your own (or land a punchline after it), ` +
-          `plus this game text word for word; ${HOST_STYLE}: "${msg}"`;
+          `Announce it as the host: this game text word for word, plus one short sentence of your own in your usual voice, all in one message under 350 characters: "${msg}"`;
       };
       // Told in the bot's own words around fixed facts (duck results): it describes what happened.
-      // How the bot hosts: the moment first, then the game text, then at most a punchline.
-      const HOST_STYLE = "don't repeat the result in your own words, skip compliments, and don't end on a question";
       const tell = (r, lines = "all in one message under 350 characters") => {
         if (r.quiet) return { reply: r.message };
         if (!r.facts) return say(r);
         if (cfg.commandVoice === false) return { reply: r.message };
         rememberRelay(chan, r.facts);
         return `[game command] ${nick} typed ${prefix}${name}, and it's already done; don't call a game tool for it. ${r.hint ?? ""} ` +
-          `Tell it like a storyteller, in your own voice, ${lines}: open with a short, vivid beat that builds up to the moment (what it looks and sounds like) ` +
-          `but stops just before it, giving nothing away and not describing what the game text describes, so the game text lands as the reveal; ` +
-          `then this game text word for word, then at most a short punchline; ${HOST_STYLE}: "${r.facts}"`;
+          `Tell it in your own voice, ${lines}, and include this word for word: "${r.facts}"`;
       };
+      const held = parlor.bomb.isArmed(chan) ? parlor.bomb.get(chan) : null;
+      if (held && held.wires.includes(name) && low(held.target) === low(nick) && on("bomb"))
+        return tell(parlor.bomb.cut({ chan, nick, color: name }));
       switch (name) {
+        case "rspin": return on("roulette") ? tell(parlor.roulette.spin(chan, nick)) : null;
         case "help": case "games": case "commands": return say(helpFor(arg));
         case "trivia": {
           if (!on("trivia")) return say("Trivia is off here.");
@@ -256,11 +255,7 @@ export default definePluginEntry({
           if (!on("snowball")) return null;
           if (["stats", "scores", "board"].includes(arg)) return say(outdoor.snow.stats());
           const r = outdoor.snow.throw({ from: nick, target: rawArg, botNick });
-          if (r.quiet) return { reply: r.message };
-          // told like the other outdoor results: the throw first, then the game text, then a punchline
-          const hint = r.atBot ? "They threw it at you and you sent it straight back: gloat a little."
-            : /CRITICAL HIT/.test(r.message) ? "A critical hit: make it big." : / but /.test(r.message) ? "It missed." : "";
-          return tell({ ...r, facts: r.message, hint });
+          return r.quiet ? { reply: r.message } : say(r);
         }
         case "snowstats": case "snowscores": return on("snowball") ? say(outdoor.snow.stats(rawArg)) : null;
         case "ducks": case "duck": {
@@ -293,9 +288,7 @@ export default definePluginEntry({
           if (!on("fishing")) return null;
           if (["stats", "board", "scores"].includes(arg)) return say(arg === "stats" ? outdoor.fish.stats(nick) : outdoor.fish.board());
           const r = outdoor.fish.cast(nick);
-          if (r.quiet) return { reply: r.message };
-          const hint = r.legend ? "The legendary catch: make it a huge moment." : r.big ? "A big one: make the fight on the line dramatic." : "";
-          return tell({ ...r, facts: r.message, hint });
+          return r.quiet ? { reply: r.message } : say(r);
         }
         case "fishstats": return on("fishing") ? say(outdoor.fish.stats(rawArg || nick)) : null;
         case "fishboard": case "fishscores": return on("fishing") ? say(outdoor.fish.board()) : null;
@@ -372,8 +365,7 @@ export default definePluginEntry({
         if (cfg.commandVoice === false) return { reply: msg };
         rememberRelay(chan, msg);
         return `[word game] ${line.nick} guessed ${word.toUpperCase()} in the word game, and it's already checked; don't call word_game_guess for it. ` +
-          `Announce the result as the host: this game text word for word, plus one short sentence of your own if you like (a beat before it or a punchline after), ` +
-          `all in one message under 350 characters; don't repeat the result in your own words: "${msg}"`;
+          `Announce the result as the host: this game text word for word, plus one short sentence of your own if you like, all in one message under 350 characters: "${msg}"`;
       }
       if (featureOn(cfg, chan, "twentyQuestions") && parlor.twentyq.game(chan) && looksLikeQuestion(text))
         return "[20 questions] A game of 20 Questions is open. If this line is a yes or no question for it, check it with twenty_q_ask; " +
@@ -555,7 +547,7 @@ export default definePluginEntry({
         game = true;
         goLive(o.chan, `the bot's announcement${o.runId ? `, run ${o.runId}` : ""}`);
       }
-      if (parlor.bomb.isWaiting(o.chan) && String(out ?? o.text ?? "").includes(`${prefix}cut`)) {
+      if (parlor.bomb.isWaiting(o.chan) && String(out ?? o.text ?? "").includes("The wires are ")) {
         game = true;
         armBomb(o.chan, `the bot's announcement${o.runId ? `, run ${o.runId}` : ""}`);
       }
@@ -615,7 +607,7 @@ export default definePluginEntry({
       // anything it works out itself is a guess; its voice goes around the facts.
       const relay = (r) => (rememberRelay(chan, r.message, tctx?.runId), { content: [{ type: "text", text:
         `Game text: "${r.message}" ` +
-        "You're the host: put this game text in your reply word for word, and add one short sentence of your own in your usual voice, every time: set the scene before it or land a punchline after it, never a restatement of what it says, all in one message under 350 characters. " +
+        "You're the host: put this game text in your reply word for word, and add one short sentence of your own in your usual voice before or after it (a reaction, a tease, encouragement), every time, all in one message under 350 characters. " +
         "Only the game text is fixed: don't reword it or restate its letters, numbers or patterns in your own words, don't work anything out yourself (you can't see the answer), and never mention tool names. If it says the game is over, it's over." }],
         details: { ok: r.ok } });
       const p0 = (props, required) => ({ type: "object", additionalProperties: false, properties: props, ...(required ? { required } : {}) });
