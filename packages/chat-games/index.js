@@ -255,7 +255,11 @@ export default definePluginEntry({
           if (!on("snowball")) return null;
           if (["stats", "scores", "board"].includes(arg)) return say(outdoor.snow.stats());
           const r = outdoor.snow.throw({ from: nick, target: rawArg, botNick });
-          return r.quiet ? { reply: r.message } : say(r);
+          if (r.quiet) return { reply: r.message };
+          // told like the other outdoor results: the throw first, then the game text, then a punchline
+          const hint = r.atBot ? "They threw it at you and you sent it straight back: gloat a little."
+            : /CRITICAL HIT/.test(r.message) ? "A critical hit: make it big." : / but /.test(r.message) ? "It missed." : "";
+          return tell({ ...r, facts: r.message, hint });
         }
         case "snowstats": case "snowscores": return on("snowball") ? say(outdoor.snow.stats(rawArg)) : null;
         case "ducks": case "duck": {
@@ -288,7 +292,9 @@ export default definePluginEntry({
           if (!on("fishing")) return null;
           if (["stats", "board", "scores"].includes(arg)) return say(arg === "stats" ? outdoor.fish.stats(nick) : outdoor.fish.board());
           const r = outdoor.fish.cast(nick);
-          return r.quiet ? { reply: r.message } : say(r);
+          if (r.quiet) return { reply: r.message };
+          const hint = r.legend ? "The legendary catch: make it a huge moment." : r.big ? "A big one: make the fight on the line dramatic." : "";
+          return tell({ ...r, facts: r.message, hint });
         }
         case "fishstats": return on("fishing") ? say(outdoor.fish.stats(rawArg || nick)) : null;
         case "fishboard": case "fishscores": return on("fishing") ? say(outdoor.fish.board()) : null;
