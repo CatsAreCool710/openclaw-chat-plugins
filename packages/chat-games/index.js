@@ -187,10 +187,10 @@ export default definePluginEntry({
         if (cfg.commandVoice === false) return { reply: msg };
         rememberRelay(chan, msg);
         return `[game command] ${nick} typed ${prefix}${name}${arg ? ` ${arg}` : ""}, and it's already done; don't call a game tool for it. ` +
-          `Announce it as the host: this game text word for word, plus a short line of your own in your usual voice: "${msg}"`;
+          `Announce it as the host: this game text word for word, plus one short sentence of your own in your usual voice, all in one message under 350 characters: "${msg}"`;
       };
       // Told in the bot's own words around fixed facts (duck results): it describes what happened.
-      const tell = (r, lines = "one or two short lines") => {
+      const tell = (r, lines = "all in one message under 350 characters") => {
         if (r.quiet) return { reply: r.message };
         if (!r.facts) return say(r);
         if (cfg.commandVoice === false) return { reply: r.message };
@@ -276,7 +276,7 @@ export default definePluginEntry({
           if (!on("ducks")) return null;
           const r = name === "bang" || name === "shoot" ? outdoor.ducks.bang(chan, nick) : outdoor.ducks.befriend(chan, nick);
           if (r.art) queueArt(chan, r.art);
-          return tell(r, "in one short line");
+          return tell(r, "all in one message under 250 characters");
         }
         case "duckart": return say(outdoor.ducks.duckArt(nick, arg === "on" || arg === "off" ? arg : ""));
         case "duckstats": case "duckscores": return on("ducks") ? say(outdoor.ducks.stats(rawArg)) : null;
@@ -299,7 +299,7 @@ export default definePluginEntry({
           if (cfg.commandVoice === false) return { reply: plain };
           rememberRelay(chan, r.facts);
           const how = r.back ? `${nick} tried to hand YOU a bomb, so you hand it straight back to ${nick}` : r.self ? `${nick} picked up a bomb themself` : `${nick} just handed ${r.target} a bomb`;
-          return `[bomb] ${how}. Tell the channel in your own voice: one or two short lines that build the tension (be inventive, never the same way twice), ` +
+          return `[bomb] ${how}. Tell the channel in your own voice, all in one message under 350 characters, building the tension (be inventive, never the same way twice), ` +
             `and end with this, word for word: "${r.facts}" Don't call any tools. The clock only starts once your message is out.`;
         }
         case "cut": {
@@ -361,7 +361,7 @@ export default definePluginEntry({
         if (cfg.commandVoice === false) return { reply: msg };
         rememberRelay(chan, msg);
         return `[word game] ${line.nick} guessed ${word.toUpperCase()} in the word game, and it's already checked; don't call word_game_guess for it. ` +
-          `Announce the result as the host: this game text word for word, plus a short line of your own if you like: "${msg}"`;
+          `Announce the result as the host: this game text word for word, plus one short sentence of your own if you like, all in one message under 350 characters: "${msg}"`;
       }
       if (featureOn(cfg, chan, "twentyQuestions") && parlor.twentyq.game(chan) && looksLikeQuestion(text))
         return "[20 questions] A game of 20 Questions is open. If this line is a yes or no question for it, check it with twenty_q_ask; " +
@@ -408,7 +408,7 @@ export default definePluginEntry({
     if (globalThis[bombKey]) clearInterval(globalThis[bombKey]);
     globalThis[bombKey] = setInterval(() => {
       for (const b of parlor.bomb.expire().filter((x) => featureOn(cfg, x.chan, "bomb")))
-        speak(b.chan, `[bomb] Time ran out and the bomb in ${b.chan} went off. Tell it in your own voice, one or two short lines (${b.hint}), ` +
+        speak(b.chan, `[bomb] Time ran out and the bomb in ${b.chan} went off. Tell it in your own voice, all in one message under 350 characters (${b.hint}), ` +
           `and include this word for word: "${b.facts}" Don't call any tools.`, { relay: b.facts, fallback: b.facts });
     }, 1000);
     globalThis[bombKey].unref?.();
@@ -449,7 +449,7 @@ export default definePluginEntry({
     // announcement is actually sent: seen on the way out below. If none comes within 90 seconds,
     // it's announced plainly instead.
     const duckNote = (chan) => `[duck] A duck just turned up in ${chan}, and you're the one who spotted it. ` +
-      "Tell the channel in your own voice, in one short line, how it showed up, however you like (be inventive, and never the same way twice). " +
+      "Tell the channel in your own voice, in one message under 250 characters, how it showed up, however you like (be inventive, and never the same way twice). " +
       `Start with the duck emoji and end with this, word for word: "${ARRIVE_TAIL}" Don't call any tools. Nobody can shoot or befriend it until your message is out.`;
     const waitingDucks = new Map(); // chan -> { text, art, timer }
     function watchDuck(chan, p) {
@@ -519,7 +519,7 @@ export default definePluginEntry({
       if (!done.length) return;
       for (const p of done.filter((x) => /^[#&]/.test(x.chan)))
         speak(p.chan, `[poll] The poll in ${p.chan} just closed on its own. Announce the results as the host: this text word for word, ` +
-          `plus a short line of your own in your usual voice. Don't call any tools. "${p.message}"`, { relay: p.message, fallback: p.message });
+          `plus one short sentence of your own in your usual voice, all in one message under 350 characters. Don't call any tools. "${p.message}"`, { relay: p.message, fallback: p.message });
     }, 15_000);
     globalThis[key].unref?.();
 
@@ -569,9 +569,29 @@ export default definePluginEntry({
       if (rest.length) relayed.set(k, rest); else relayed.delete(k);
       const list = mine;
       if (!list.length) return { fixed: undefined, game: false };
-      const fixed = restoreGameText(text, list.map((x) => x.text));
+      let fixed = restoreGameText(text, list.map((x) => x.text));
       if (fixed) log.info?.(`${ID}: the reply in ${chan} reworded the game text; restored it`);
+      const fit = fitLine(fixed ?? text, list.map((x) => x.text));
+      if (fit) { fixed = fit; log.info?.(`${ID}: trimmed a game reply in ${chan} to fit one IRC line`); }
       return { fixed, game: true };
+    }
+    // A game reply must fit one IRC line (about 400 bytes once the server adds the nick and target),
+    // or it's broken in two mid-sentence. Too long: drop the bot's own sentences after the game text,
+    // then before it. The game text itself is never cut. Returns the new text, or undefined.
+    function fitLine(text, gameTexts, max = 400) {
+      const bytes = (x) => Buffer.byteLength(x, "utf8");
+      const t = String(text ?? "");
+      if (bytes(t) <= max) return undefined;
+      const g = gameTexts.map(String).filter((x) => t.includes(x)).sort((a, b) => b.length - a.length)[0];
+      if (!g) return undefined;
+      const at = t.indexOf(g);
+      const SENT = /(?<=[.!?…]["'”’)\]]*)\s+(?=\S)/u;
+      let pre = t.slice(0, at).trim().split(SENT).filter(Boolean);
+      let post = t.slice(at + g.length).trim().split(SENT).filter(Boolean);
+      const join = () => [...pre, g, ...post].join(" ").replace(/\s+([.,!?])/g, "$1").trim();
+      while (bytes(join()) > max && post.length) post.pop();
+      while (bytes(join()) > max && pre.length) pre.shift();
+      return join() === t ? undefined : join();
     }
 
     api.registerTool((tctx) => {
@@ -583,7 +603,7 @@ export default definePluginEntry({
       // anything it works out itself is a guess; its voice goes around the facts.
       const relay = (r) => (rememberRelay(chan, r.message, tctx?.runId), { content: [{ type: "text", text:
         `Game text: "${r.message}" ` +
-        "You're the host: put this game text in your reply word for word, and add a short line of your own in your usual voice before or after it (a reaction, a tease, encouragement), every time. " +
+        "You're the host: put this game text in your reply word for word, and add one short sentence of your own in your usual voice before or after it (a reaction, a tease, encouragement), every time, all in one message under 350 characters. " +
         "Only the game text is fixed: don't reword it or restate its letters, numbers or patterns in your own words, don't work anything out yourself (you can't see the answer), and never mention tool names. If it says the game is over, it's over." }],
         details: { ok: r.ok } });
       const p0 = (props, required) => ({ type: "object", additionalProperties: false, properties: props, ...(required ? { required } : {}) });
