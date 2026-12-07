@@ -341,7 +341,10 @@ export default definePluginEntry({
       if (line.botNick) {
         const n = String(line.botNick).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         // "Juniper_" too: the fallback nick the bot can be on for a while after a reconnect
-        text = text.replace(new RegExp(`^\\s*@?${n}_*\\s*[:,]?\\s+`, "i"), "").replace(new RegExp(`[\\s,]+@?${n}_*\\s*[.!?]*\\s*$`, "i"), "");
+        text = text.replace(new RegExp(`^\\s*@?${n}_*\\s*[:,]?\\s+`, "i"), "");
+        // the name at the end ("b, Juniper") goes too, but not from a typed command, where it's the
+        // target (`bomb Juniper, `snowball Juniper)
+        if (!text.trimStart().startsWith(prefix)) text = text.replace(new RegExp(`[\\s,]+@?${n}_*\\s*[.!?]*\\s*$`, "i"), "");
       }
       // the bomb's holder can just say the colour ("red", "cut the blue one")
       const bo = parlor.bomb.isArmed(chan) ? parlor.bomb.get(chan) : null;
