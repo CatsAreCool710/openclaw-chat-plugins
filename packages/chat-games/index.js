@@ -199,7 +199,8 @@ export default definePluginEntry({
         if (cfg.commandVoice === false) return { reply: r.message };
         rememberRelay(chan, r.facts);
         return `[game command] ${nick} typed ${prefix}${name}, and it's already done; don't call a game tool for it. ${r.hint ?? ""} ` +
-          `Tell it like a storyteller, in your own voice, ${lines}: open with a vivid beat of the moment itself (what it looks and sounds like), ` +
+          `Tell it like a storyteller, in your own voice, ${lines}: open with a short, vivid beat that builds up to the moment (what it looks and sounds like) ` +
+          `but stops just before it, giving nothing away and not describing what the game text describes, so the game text lands as the reveal; ` +
           `then this game text word for word, then at most a short punchline; ${HOST_STYLE}: "${r.facts}"`;
       };
       switch (name) {
