@@ -35,12 +35,16 @@ class Store {
 
 // ---------------- the bomb ----------------
 // Someone hands a bomb to someone who's around. It starts ticking when the bot's announcement is
-// actually sent (armed); the holder has `seconds` to cut the one right wire.
+// actually sent (armed), with a random 30 to 90 seconds on the clock. One wire defuses it and one
+// sets it off; any others are tricks: a dud, one that speeds the clock up, one that knocks time off
+// (or another live one). After a trick the bomb keeps ticking and the holder cuts again.
 const WIRES = ["red", "blue", "green", "yellow", "white", "black", "orange", "purple"];
+const TRICKS = ["dud", "faster", "lose", "boom"];
 export class Bombs {
-  constructor(store, { rand = Math.random, now = () => Date.now(), seconds = 30, minWires = 3, maxWires = 5, cooldownMs = 60_000, unannouncedMs = 120_000, cmd = "`" } = {}) {
-    Object.assign(this, { store, rand, now, seconds, minWires, maxWires, cooldownMs, unannouncedMs, cmd });
-    this.live = new Map(); // chan -> { from, target, wires, good, planted, at }
+  constructor(store, { rand = Math.random, now = () => Date.now(), minSeconds = 30, maxSeconds = 90, minWires = 3, maxWires = 5, cooldownMs = 60_000, unannouncedMs = 120_000, cmd = "`" } = {}) {
+    if (maxSeconds < minSeconds) maxSeconds = minSeconds;
+    Object.assign(this, { store, rand, now, minSeconds, maxSeconds, minWires, maxWires, cooldownMs, unannouncedMs, cmd });
+    this.live = new Map(); // chan -> { from, target, wires, roles, good, seconds, cut, planted, at, deadline }
     this.last = new Map();
   }
   #p(nick) {
@@ -53,6 +57,8 @@ export class Bombs {
   get(chan) { return this.live.get(low(chan)) ?? null; }
   isWaiting(chan) { const b = this.get(chan); return Boolean(b && b.at == null); }
   isArmed(chan) { const b = this.get(chan); return Boolean(b && b.at != null); }
+  // the wires still uncut
+  left(chan) { const b = this.get(chan); return b ? b.wires.filter((w) => !b.cut.includes(w)) : []; }
   plant({ chan, from, target, botNick, present }) {
     const now = this.now();
     const old = this.get(chan);
@@ -69,19 +75,23 @@ export class Bombs {
     this.last.set(low(from), now);
     const n = this.minWires + Math.floor(this.rand() * (this.maxWires - this.minWires + 1));
     const wires = shuffle(WIRES, this.rand).slice(0, n);
-    const good = pickOne(wires, this.rand);
-    this.live.set(low(chan), { from, target: t, wires, good, planted: now, at: null });
+    const order = shuffle(wires, this.rand);
+    const roles = { [order[0]]: "defuse", [order[1]]: "boom" };
+    for (const w of order.slice(2)) roles[w] = pickOne(TRICKS, this.rand);
+    const seconds = this.minSeconds + Math.floor(this.rand() * (this.maxSeconds - this.minSeconds + 1));
+    this.live.set(low(chan), { from, target: t, wires, roles, good: order[0], seconds, cut: [], planted: now, at: null, deadline: null });
     this.#p(from).sent++;
     this.store.save();
-    const facts = `The wires are ${andList(wires)}. ${t}, you have ${this.seconds} seconds to cut one: just say the colour.`;
-    return { ok: true, from, target: t, back, self: low(t) === low(from) && !back, wires, facts };
+    const facts = `The wires are ${andList(wires)}. ${t}, the timer says ${seconds} seconds: cut one by saying its colour.`;
+    return { ok: true, from, target: t, back, self: low(t) === low(from) && !back, wires, seconds, facts };
   }
   // the announcement is out: the clock starts now
   arm(chan) {
     const b = this.get(chan);
     if (!b || b.at != null) return null;
     b.at = this.now();
-    return b.at + this.seconds * 1000;
+    b.deadline = b.at + b.seconds * 1000;
+    return b.deadline;
   }
   cut({ chan, nick, color }) {
     const b = this.get(chan);
@@ -89,21 +99,42 @@ export class Bombs {
     if (b.at == null) return { ok: false, quiet: true, message: "Hold on, the bomb isn't ticking yet." };
     if (low(nick) !== low(b.target)) return { ok: false, quiet: true, message: `Hands off, ${nick}. It's ${b.target}'s bomb.` };
     const c = low(String(color ?? "").trim().replace(/^the\s+/i, "").replace(/\s+(wire|one)$/i, "").replace(/[.!?]+$/, ""));
-    if (!c) return { ok: false, quiet: true, message: `Which wire? ${andList(b.wires)}.` };
-    if (!b.wires.includes(c)) return { ok: false, quiet: true, message: `There's no ${c} wire. The wires are ${andList(b.wires)}.` };
-    this.live.delete(low(chan));
-    const left = Math.round((b.at + this.seconds * 1000 - this.now()) / 100) / 10;
+    const rest = this.left(chan);
+    if (!c) return { ok: false, quiet: true, message: `Which wire? ${andList(rest)}.` };
+    if (b.cut.includes(c)) return { ok: false, quiet: true, message: `The ${c} wire is already cut. Still there: ${andList(rest)}.` };
+    if (!b.wires.includes(c)) return { ok: false, quiet: true, message: `There's no ${c} wire. The wires are ${andList(rest)}.` };
+    const now = this.now();
     const p = this.#p(b.target);
-    if (left <= 0) { p.boom++; this.store.save(); return this.#boom(b, `${b.target} goes for the ${c} wire, but too late.`); }
-    if (c === b.good) {
+    const end = (lead) => { this.live.delete(low(chan)); p.boom++; this.store.save(); return this.#boom(b, lead); };
+    if (b.deadline - now <= 0) return end(`${b.target} goes for the ${c} wire, but too late.`);
+    b.cut.push(c);
+    const secs = () => Math.max(1, Math.round((b.deadline - now) / 1000));
+    const still = () => this.left(chan);
+    const role = b.roles[c];
+    if (role === "defuse") {
+      this.live.delete(low(chan));
       p.defused++;
       this.store.save();
       return { ok: true, defused: true, hint: "The bomb is defused: make it a relief, or a little anticlimactic.",
-        facts: `${b.target} cut the ${c} wire with ${left} seconds to spare. Defused! ${b.target} has defused ${plural(p.defused, "bomb")}.` };
+        facts: `${b.target} cut the ${c} wire with ${secs()} seconds to spare. Defused! ${b.target} has defused ${plural(p.defused, "bomb")}.` };
     }
-    p.boom++;
-    this.store.save();
-    return this.#boom(b, `${b.target} cut the ${c} wire.`);
+    if (role === "boom") return end(`${b.target} cut the ${c} wire.`);
+    const keepGoing = "It's still ticking: keep the pressure on, and keep it short.";
+    if (role === "faster") {
+      b.deadline = now + (b.deadline - now) / 2;
+      return { ok: true, trick: role, hint: keepGoing,
+        facts: `${b.target} cut the ${c} wire, and the ticking speeds up: half the time is gone, ${secs()} seconds left. Still there: ${andList(still())}.` };
+    }
+    if (role === "lose") {
+      const k = 10 + Math.floor(this.rand() * 11);
+      b.deadline -= k * 1000;
+      if (b.deadline - now <= 0) return end(`${b.target} cut the ${c} wire, and the timer drops ${k} seconds, straight to zero.`);
+      return { ok: true, trick: role, hint: keepGoing,
+        facts: `${b.target} cut the ${c} wire, and the timer jumps: ${k} seconds gone, ${secs()} left. Still there: ${andList(still())}.` };
+    }
+    // a dud
+    return { ok: true, trick: role, hint: keepGoing,
+      facts: `${b.target} cut the ${c} wire. Nothing happens, and it's still ticking: ${secs()} seconds left. Still there: ${andList(still())}.` };
   }
   #boom(b, lead) {
     const p = this.#p(b.target);
@@ -115,11 +146,11 @@ export class Bombs {
     const now = this.now(), out = [];
     for (const [k, b] of this.live) {
       if (b.at == null) { if (now - b.planted > this.unannouncedMs) this.live.delete(k); continue; }
-      if (now < b.at + this.seconds * 1000) continue;
+      if (now < b.deadline) continue;
       this.live.delete(k);
       const p = this.#p(b.target);
       p.boom++;
-      out.push({ chan: k, ...this.#boom(b, `Time's up! ${b.target} didn't cut a wire.`) });
+      out.push({ chan: k, ...this.#boom(b, `Time's up! ${b.target} ${b.cut.length ? "didn't find the right wire in time" : "didn't cut a wire"}.`) });
     }
     if (out.length) this.store.save();
     return out;

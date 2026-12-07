@@ -30,7 +30,7 @@ export default definePluginEntry({
     const outdoor = makeOutdoor({ file: path.join(dir, "outdoor.json"), ducks: cfg.ducks ?? {} });
     const secs = (n) => (typeof n === "number" && n >= 0 ? n * 1000 : undefined);
     const parlor = makeParlor({ file: path.join(dir, "parlor.json"),
-      bomb: { seconds: cfg.bomb?.seconds, cooldownMs: secs(cfg.bomb?.cooldownSeconds), cmd: String(cfg.commandPrefix ?? "`") },
+      bomb: { minSeconds: cfg.bomb?.minSeconds, maxSeconds: cfg.bomb?.maxSeconds, cooldownMs: secs(cfg.bomb?.cooldownSeconds), cmd: String(cfg.commandPrefix ?? "`") },
       roulette: { cooldownMs: secs(cfg.roulette?.cooldownSeconds) },
       twentyq: { maxQuestions: cfg.twentyQuestions?.maxQuestions } });
     const owners = cfg.ownerMasks ?? [];
@@ -160,7 +160,7 @@ export default definePluginEntry({
       snowball: `${p_}snowball nick throws one. ${p_}snowstats for the weekly board, or ${p_}snowstats nick.`,
       ducks: `When a duck shows up: ${p_}bang to shoot it, ${p_}befriend to make friends. ${p_}duckstats; ${p_}duckart on gets you the ASCII duck privately. Owners: ${p_}ducks on or off, ${p_}ducks release.`,
       fish: `${p_}fish casts a line (once every 30 seconds). ${p_}fishstats, ${p_}fishboard.`,
-      bomb: `${p_}bomb nick hands someone a bomb; they just say a wire's colour (or ${p_}cut red) before time runs out. ${p_}bombstats.`,
+      bomb: `${p_}bomb nick hands someone a bomb with 30 to 90 seconds on the clock; they cut wires by saying a colour (or ${p_}cut red). One wire defuses it, one sets it off, and the rest are tricks: duds, or ones that speed the clock up or knock time off. ${p_}bombstats.`,
       roulette: `${p_}roulette (or ${p_}rr) pulls the trigger; ${p_}rspin (or ${p_}roulette spin) respins it. ${p_}roulettestats.`,
       "20q": `${p_}20q starts 20 Questions (or ${p_}20q animal, food, thing, vehicle or place); ask yes or no questions, then guess. ${p_}20q stop reveals it, ${p_}20q scores.`,
     };

@@ -97,9 +97,13 @@
         "additionalProperties": false,
         "description": "The bomb game (`bomb nick).",
         "properties": {
-          "seconds": {
+          "minSeconds": {
             "type": "number",
-            "description": "Time to cut a wire, counted from when the bot's announcement is sent (default 30)."
+            "description": "Shortest time on a bomb's clock, counted from when the bot's announcement is sent (default 30)."
+          },
+          "maxSeconds": {
+            "type": "number",
+            "description": "Longest time on a bomb's clock (default 90)."
           },
           "cooldownSeconds": {
             "type": "number",
