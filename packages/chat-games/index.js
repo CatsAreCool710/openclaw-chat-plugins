@@ -187,16 +187,20 @@ export default definePluginEntry({
         if (cfg.commandVoice === false) return { reply: msg };
         rememberRelay(chan, msg);
         return `[game command] ${nick} typed ${prefix}${name}${arg ? ` ${arg}` : ""}, and it's already done; don't call a game tool for it. ` +
-          `Announce it as the host: this game text word for word, plus one short sentence of your own in your usual voice, all in one message under 350 characters: "${msg}"`;
+          `Announce it as the host, all in one message under 350 characters: set the scene in one short sentence of your own (or land a punchline after it), ` +
+          `plus this game text word for word; ${HOST_STYLE}: "${msg}"`;
       };
       // Told in the bot's own words around fixed facts (duck results): it describes what happened.
+      // How the bot hosts: the moment first, then the game text, then at most a punchline.
+      const HOST_STYLE = "don't repeat the result in your own words, skip compliments, and don't end on a question";
       const tell = (r, lines = "all in one message under 350 characters") => {
         if (r.quiet) return { reply: r.message };
         if (!r.facts) return say(r);
         if (cfg.commandVoice === false) return { reply: r.message };
         rememberRelay(chan, r.facts);
         return `[game command] ${nick} typed ${prefix}${name}, and it's already done; don't call a game tool for it. ${r.hint ?? ""} ` +
-          `Tell it in your own voice, ${lines}, and include this word for word: "${r.facts}"`;
+          `Tell it like a storyteller, in your own voice, ${lines}: open with a vivid beat of the moment itself (what it looks and sounds like), ` +
+          `then this game text word for word, then at most a short punchline; ${HOST_STYLE}: "${r.facts}"`;
       };
       switch (name) {
         case "help": case "games": case "commands": return say(helpFor(arg));
@@ -361,7 +365,8 @@ export default definePluginEntry({
         if (cfg.commandVoice === false) return { reply: msg };
         rememberRelay(chan, msg);
         return `[word game] ${line.nick} guessed ${word.toUpperCase()} in the word game, and it's already checked; don't call word_game_guess for it. ` +
-          `Announce the result as the host: this game text word for word, plus one short sentence of your own if you like, all in one message under 350 characters: "${msg}"`;
+          `Announce the result as the host: this game text word for word, plus one short sentence of your own if you like (a beat before it or a punchline after), ` +
+          `all in one message under 350 characters; don't repeat the result in your own words: "${msg}"`;
       }
       if (featureOn(cfg, chan, "twentyQuestions") && parlor.twentyq.game(chan) && looksLikeQuestion(text))
         return "[20 questions] A game of 20 Questions is open. If this line is a yes or no question for it, check it with twenty_q_ask; " +
@@ -603,7 +608,7 @@ export default definePluginEntry({
       // anything it works out itself is a guess; its voice goes around the facts.
       const relay = (r) => (rememberRelay(chan, r.message, tctx?.runId), { content: [{ type: "text", text:
         `Game text: "${r.message}" ` +
-        "You're the host: put this game text in your reply word for word, and add one short sentence of your own in your usual voice before or after it (a reaction, a tease, encouragement), every time, all in one message under 350 characters. " +
+        "You're the host: put this game text in your reply word for word, and add one short sentence of your own in your usual voice, every time: set the scene before it or land a punchline after it, never a restatement of what it says, all in one message under 350 characters. " +
         "Only the game text is fixed: don't reword it or restate its letters, numbers or patterns in your own words, don't work anything out yourself (you can't see the answer), and never mention tool names. If it says the game is over, it's over." }],
         details: { ok: r.ok } });
       const p0 = (props, required) => ({ type: "object", additionalProperties: false, properties: props, ...(required ? { required } : {}) });
