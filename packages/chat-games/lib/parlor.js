@@ -107,7 +107,7 @@ export class Bombs {
   }
   #boom(b, lead) {
     const p = this.#p(b.target);
-    return { ok: true, boom: true, hint: "The bomb went off: make the explosion dramatic and silly, nobody really gets hurt.",
+    return { ok: true, boom: true, hint: "The bomb went off: make the explosion big.",
       facts: `${lead} BOOM! It was the ${b.good} one. ${b.target} has been blown up ${plural(p.boom, "time")}.` };
   }
   // armed bombs whose time is up (they go off); bombs never announced are quietly dropped
@@ -179,7 +179,7 @@ export class Roulette {
       p.streak = 0;
       this.guns.delete(low(chan));
       this.store.save();
-      return { ok: true, dead: true, hint: "They lost: make it dramatic and theatrical, never graphic.",
+      return { ok: true, dead: true, hint: "They lost: make it dramatic.",
         facts: `${nick} pulls the trigger. BANG! Chamber ${chamber} was loaded. ${nick} has died ${plural(p.deaths, "time")}. The gun is reloaded and spun.` };
     }
     g.pos++;
