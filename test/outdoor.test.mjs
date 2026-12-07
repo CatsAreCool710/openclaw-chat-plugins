@@ -83,7 +83,7 @@ ok(O.ducks.tick().length === 0, "no ducks when off");
 console.log("fishing");
 r = 0.999; // past the "nothing" chance; the last item in the weighted list (the legend)
 x = O.fish.cast("amy");
-ok(x.ok && x.legend && /legendary golden halibut, \d+(\.\d)? pounds! The legend is real! That's the channel record/.test(x.message), "the legend");
+ok(x.ok && x.legend && /legendary golden halibut, \d+(\.\d)? pounds! The legend is real! That's the first legendary golden halibut caught in here\./.test(x.message) && !/record/.test(x.message), "the legend; a first is not a record");
 ok(O.fish.cast("amy").quiet, "cooldown between casts");
 t += 31_000; r = 0.05;
 x = O.fish.cast("amy");
@@ -92,7 +92,16 @@ t += 31_000;
 let seq = [0.5, 0.01, 0.5], i = 0; r = 0; // nothing-check 0.5 (bite), pick 0.01 (first: sockeye), weight
 const O2 = makeOutdoor({ file: path.join(dir, "o2.json"), now: () => t, rand: () => seq[i++ % seq.length] });
 x = O2.fish.cast("bob");
-ok(/lands a sockeye salmon, \d+(\.\d)? pounds!/.test(x.message), "an ordinary fish");
+ok(/lands a sockeye salmon, \d+(\.\d)? pounds! That's the first sockeye salmon/.test(x.message), "an ordinary fish");
+t += 31_000; seq = [0.5, 0.01, 0.9]; i = 0; // same species, heavier
+x = O2.fish.cast("cal");
+ok(/That's a new channel record for sockeye salmon, beating bob's \d+(\.\d)? pounds!/.test(x.message), "a record beats an earlier catch");
+t += 31_000; seq = [0.5, 0.01, 0.0]; i = 0; // same species, lighter
+x = O2.fish.cast("cal");
+ok(!/record|first|personal best/.test(x.message), "a smaller one is just a fish");
+t += 31_000; seq = [0.5, 0.01, 0.99]; i = 0;
+x = O2.fish.cast("cal");
+ok(/beating cal's own/.test(x.message), "beating your own record");
 ok(O.fish.stats("amy").message.includes("biggest a") && O.fish.board().message.startsWith("Biggest catches: 1. amy"), "stats and board");
 
 console.log("forget");

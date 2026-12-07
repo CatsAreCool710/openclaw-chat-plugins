@@ -341,10 +341,18 @@ export class Fishing {
     const pb = !p.best || lbs > p.best.lbs;
     if (pb) p.best = { name: c.name, lbs };
     const rec = this.store.state.fish.records;
-    const record = !rec[c.name] || lbs > rec[c.name].lbs;
-    if (record) rec[c.name] = { nick, lbs, at: now };
+    // the first of a species only sets the mark; a record has to beat someone's earlier catch
+    const prev = rec[c.name];
+    const first = !prev;
+    const record = Boolean(prev) && lbs > prev.lbs;
+    if (first || record) rec[c.name] = { nick, lbs, at: now };
     this.store.save();
-    const extra = [record ? `That's the channel record for ${c.name}!` : "", pb && !record && p.fish > 1 ? "A new personal best!" : ""].filter(Boolean).join(" ");
+    const beat = !record ? "" : low(prev.nick) === low(nick) ? `beating ${nick}'s own ${prev.lbs} pounds` : `beating ${prev.nick}'s ${prev.lbs} pounds`;
+    const extra = [
+      first ? `That's the first ${c.name} caught in here.` : "",
+      record ? `That's a new channel record for ${c.name}, ${beat}!` : "",
+      pb && !record && p.fish > 1 ? "A new personal best!" : "",
+    ].filter(Boolean).join(" ");
     const a = /^[aeiou]/i.test(c.name) ? "an" : "a";
     return { ok: true, big: Boolean(c.big), legend: Boolean(c.legend), message: `${nick} casts a line and lands ${a} ${c.name}, ${lbs} pounds!${c.legend ? " The legend is real!" : ""}${extra ? ` ${extra}` : ""}` };
   }
