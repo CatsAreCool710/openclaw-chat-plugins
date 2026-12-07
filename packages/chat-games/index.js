@@ -536,11 +536,17 @@ export default definePluginEntry({
         { text: String(text), at: Date.now(), runId: runId || undefined }]);
     }
     onOutgoing(ID, (o) => {
-      let out = outgoingFix(o);
-      if (outdoor.ducks.isWaiting(o.chan) && String(out ?? o.text ?? "").includes("`bang"))
+      const fx = outgoingFix(o);
+      let out = fx.fixed;
+      let game = fx.game; // this line carries game text: keep it in one line
+      if (outdoor.ducks.isWaiting(o.chan) && String(out ?? o.text ?? "").includes("`bang")) {
+        game = true;
         goLive(o.chan, `the bot's announcement${o.runId ? `, run ${o.runId}` : ""}`);
-      if (parlor.bomb.isWaiting(o.chan) && String(out ?? o.text ?? "").includes(`${prefix}cut`))
+      }
+      if (parlor.bomb.isWaiting(o.chan) && String(out ?? o.text ?? "").includes(`${prefix}cut`)) {
+        game = true;
         armBomb(o.chan, `the bot's announcement${o.runId ? `, run ${o.runId}` : ""}`);
+      }
       // 20 Questions: the secret never goes out while the game is on
       const names = parlor.twentyq.secretNames(o.chan);
       if (names.length) {
@@ -550,6 +556,8 @@ export default definePluginEntry({
         if (t !== before) { log.info?.(`${ID}: kept the 20 Questions secret out of a reply in ${o.chan}`); out = t; }
       }
       artAfterLine(o.chan);
+      // irc-enhancements splits chatty replies into several lines; game lines stay whole
+      if (game && globalThis[Symbol.for("openclaw.irc-enhancements.outgoingWhole")] === true) return { text: out, whole: true };
       return out;
     });
     function outgoingFix({ chan, text, runId }) {
@@ -560,10 +568,10 @@ export default definePluginEntry({
       const rest = all.filter((x) => !mine.includes(x));
       if (rest.length) relayed.set(k, rest); else relayed.delete(k);
       const list = mine;
-      if (!list.length) return undefined;
+      if (!list.length) return { fixed: undefined, game: false };
       const fixed = restoreGameText(text, list.map((x) => x.text));
       if (fixed) log.info?.(`${ID}: the reply in ${chan} reworded the game text; restored it`);
-      return fixed;
+      return { fixed, game: true };
     }
 
     api.registerTool((tctx) => {
