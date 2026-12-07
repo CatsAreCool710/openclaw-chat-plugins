@@ -148,11 +148,29 @@ export default definePluginEntry({
 
     // ---- Typed commands: answered straight from the games, no model run ----
     // A prefix (default `) keeps them apart from guesses: BOARD, TILES and STOPS are all words.
-    const HELP = `Game commands: ${prefix}trivia (or ${prefix}trivia history, ${prefix}trivia hard), ${prefix}skip, ${prefix}reveal; ` +
-      `${prefix}wordle, ${prefix}hangman, ${prefix}unscramble, ${prefix}hint, ${prefix}stop, ${prefix}board, ${prefix}tiles on or off; ${prefix}madlib (and ${prefix}skip a blank); ` +
-      `${prefix}status, ${prefix}scores (or ${prefix}scores week), ${prefix}results, ${prefix}close; ` +
-      `${prefix}snowball nick, ${prefix}snowstats; ${prefix}ducks on or off, ${prefix}bang, ${prefix}befriend (or ${prefix}bef), ${prefix}duckstats, ${prefix}duckart on or off; ${prefix}fish, ${prefix}fishstats, ${prefix}fishboard; ` +
-      `${prefix}bomb nick, ${prefix}cut a colour, ${prefix}bombstats; ${prefix}roulette (or ${prefix}rr), ${prefix}roulette spin, ${prefix}roulettestats; ${prefix}20q (or ${prefix}20q animal, food, thing, vehicle, place), ${prefix}20q stop, ${prefix}20q scores. Or just ask me.`;
+    // `help is one short line; `help <game> gives that game's commands.
+    const HELP = `Games: trivia, words (wordle, hangman, unscramble), madlib, polls, snowball, ducks, fish, bomb, roulette, 20q. ` +
+      `Say ${prefix}help and a game for its commands, like ${prefix}help ducks. Also ${prefix}status and ${prefix}scores, or just ask me.`;
+    const p_ = prefix;
+    const HELP_FOR = {
+      trivia: `${p_}trivia starts a question (add a category and/or easy, medium or hard, like ${p_}trivia history hard); answer with the letter. ${p_}skip for the next one, ${p_}reveal for the answer, ${p_}stop to end it, ${p_}scores (or ${p_}scores week).`,
+      words: `${p_}wordle, ${p_}hangman or ${p_}unscramble starts one; just type your guess. ${p_}hint, ${p_}stop, ${p_}status. For Wordle, ${p_}board shows the board, and ${p_}tiles on sends you each guess privately as coloured squares.`,
+      madlib: `${p_}madlib starts one (optionally a story title); give a word when I ask. ${p_}skip a blank, ${p_}stop, ${p_}status.`,
+      polls: `Ask me to start a poll; vote by number. ${p_}results, ${p_}close.`,
+      snowball: `${p_}snowball nick throws one. ${p_}snowstats for the weekly board, or ${p_}snowstats nick.`,
+      ducks: `When a duck shows up: ${p_}bang to shoot it, ${p_}befriend to make friends. ${p_}duckstats; ${p_}duckart on gets you the ASCII duck privately. Owners: ${p_}ducks on or off, ${p_}ducks release.`,
+      fish: `${p_}fish casts a line (once every 30 seconds). ${p_}fishstats, ${p_}fishboard.`,
+      bomb: `${p_}bomb nick hands someone a bomb; they ${p_}cut a colour (or just say it) before time runs out. ${p_}bombstats.`,
+      roulette: `${p_}roulette (or ${p_}rr) pulls the trigger; ${p_}roulette spin respins it. ${p_}roulettestats.`,
+      "20q": `${p_}20q starts 20 Questions (or ${p_}20q animal, food, thing, vehicle or place); ask yes or no questions, then guess. ${p_}20q stop reveals it, ${p_}20q scores.`,
+    };
+    const HELP_ALIAS = { wordle: "words", hangman: "words", unscramble: "words", word: "words", wordgames: "words", madlibs: "madlib", poll: "polls",
+      snow: "snowball", snowballs: "snowball", duck: "ducks", bang: "ducks", befriend: "ducks", fishing: "fish", bombs: "bomb", cut: "bomb",
+      rr: "roulette", "20": "20q", twentyq: "20q", twenty: "20q", questions: "20q" };
+    const helpFor = (topic) => {
+      const k = String(topic ?? "").toLowerCase().replace(/^\W+/, "").split(/\s+/)[0];
+      return HELP_FOR[HELP_ALIAS[k] ?? k] ?? HELP;
+    };
     const cmdRe = new RegExp(`^\\s*${esc}([a-z0-9]+)(?:\\s+(.*?))?\\s*$`, "i");
     async function command({ chan, nick, senderId, text, botNick }) {
       const m = cmdRe.exec(text);
@@ -172,16 +190,16 @@ export default definePluginEntry({
           `Announce it as the host: this game text word for word, plus a short line of your own in your usual voice: "${msg}"`;
       };
       // Told in the bot's own words around fixed facts (duck results): it describes what happened.
-      const tell = (r) => {
+      const tell = (r, lines = "one or two short lines") => {
         if (r.quiet) return { reply: r.message };
         if (!r.facts) return say(r);
         if (cfg.commandVoice === false) return { reply: r.message };
         rememberRelay(chan, r.facts);
         return `[game command] ${nick} typed ${prefix}${name}, and it's already done; don't call a game tool for it. ${r.hint ?? ""} ` +
-          `Tell it in your own voice, one or two short lines, and include this word for word: "${r.facts}"`;
+          `Tell it in your own voice, ${lines}, and include this word for word: "${r.facts}"`;
       };
       switch (name) {
-        case "help": case "games": case "commands": return say(HELP);
+        case "help": case "games": case "commands": return say(helpFor(arg));
         case "trivia": {
           if (!on("trivia")) return say("Trivia is off here.");
           const difficulty = ["easy", "medium", "hard"].find((d) => arg.split(/\s+/).includes(d));
@@ -258,7 +276,7 @@ export default definePluginEntry({
           if (!on("ducks")) return null;
           const r = name === "bang" || name === "shoot" ? outdoor.ducks.bang(chan, nick) : outdoor.ducks.befriend(chan, nick);
           if (r.art) queueArt(chan, r.art);
-          return tell(r);
+          return tell(r, "in one short line");
         }
         case "duckart": return say(outdoor.ducks.duckArt(nick, arg === "on" || arg === "off" ? arg : ""));
         case "duckstats": case "duckscores": return on("ducks") ? say(outdoor.ducks.stats(rawArg)) : null;
@@ -431,7 +449,7 @@ export default definePluginEntry({
     // announcement is actually sent: seen on the way out below. If none comes within 90 seconds,
     // it's announced plainly instead.
     const duckNote = (chan) => `[duck] A duck just turned up in ${chan}, and you're the one who spotted it. ` +
-      "Tell the channel in your own voice: one or two short lines describing how it showed up, however you like (be inventive, and never the same way twice). " +
+      "Tell the channel in your own voice, in one short line, how it showed up, however you like (be inventive, and never the same way twice). " +
       `Start with the duck emoji and end with this, word for word: "${ARRIVE_TAIL}" Don't call any tools. Nobody can shoot or befriend it until your message is out.`;
     const waitingDucks = new Map(); // chan -> { text, art, timer }
     function watchDuck(chan, p) {

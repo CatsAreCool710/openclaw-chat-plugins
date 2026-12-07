@@ -141,7 +141,7 @@ const ART_IN = ["・゜゜・。。・゜゜\\_o< QUACK!", "・゜゜・。。�
 const ART_OUT = ["\\_o> ·°'`'°-.,¸¸.·°'` flap flap", "\\_o> ~~ waddles off ~~"];
 const ART_SHOT = "💥 \\_X< *BANG*";
 const ART_FRIEND = "🍞 \\_o< ♥";
-export const ARRIVE_TAIL = "Say `bang to shoot it, or `befriend (or `bef) to make friends.";
+export const ARRIVE_TAIL = "`bang to shoot it, `befriend to make friends.";
 const SHOT = ["shot the duck", "bagged the duck", "got the duck"];
 const MISSED = [
   "missed! The duck is still here, and now it's laughing.",
@@ -189,7 +189,7 @@ export class Ducks {
     if (want === "on") {
       if (c.on) return { ok: true, message: `Ducks are already on in ${chan}.` };
       c.on = true; this.#schedule(c); this.store.save();
-      return { ok: true, message: `Ducks are on in ${chan}${by ? `, thanks to ${by}` : ""}. Every so often one will show up. Say \`bang to shoot it, or \`befriend (or \`bef) to make friends.` };
+      return { ok: true, message: `Ducks are on in ${chan}${by ? `, thanks to ${by}` : ""}. Every so often one will show up: \`bang to shoot it, \`befriend to make friends.` };
     }
     if (!c.on && !c.duck) return { ok: true, message: `Ducks are already off in ${chan}.` };
     c.on = false; c.duck = null; this.store.save();
