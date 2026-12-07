@@ -119,6 +119,18 @@
           "cooldownSeconds": {
             "type": "number",
             "description": "Wait between one person's pulls (default 5)."
+          },
+          "jamChance": {
+            "type": "number",
+            "description": "Chance a pull jams: nothing happens, same chamber (default 0.07)."
+          },
+          "misfireChance": {
+            "type": "number",
+            "description": "Chance the loaded chamber misfires and the player lives (default 0.15)."
+          },
+          "slipChance": {
+            "type": "number",
+            "description": "Chance the cylinder slips and respins itself after a click (default 0.05)."
           }
         }
       },

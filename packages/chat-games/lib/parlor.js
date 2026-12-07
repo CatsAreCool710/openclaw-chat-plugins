@@ -172,10 +172,12 @@ export class Bombs {
 
 // ---------------- Russian roulette ----------------
 // One revolver per channel, one bullet in a random chamber; each pull moves to the next chamber, so
-// the odds get worse as it goes round. After a bang it's reloaded and spun.
+// the odds get worse as it goes round. After a bang it's reloaded and spun. Now and then the gun
+// jams (nothing happens, the same chamber stays up), the loaded chamber misfires (a dud round: you
+// live, and it's reloaded), or the cylinder slips after a click and spins itself.
 export class Roulette {
-  constructor(store, { rand = Math.random, now = () => Date.now(), chambers = 6, cooldownMs = 5000 } = {}) {
-    Object.assign(this, { store, rand, now, chambers, cooldownMs });
+  constructor(store, { rand = Math.random, now = () => Date.now(), chambers = 6, cooldownMs = 5000, jamChance = 0.07, misfireChance = 0.15, slipChance = 0.05 } = {}) {
+    Object.assign(this, { store, rand, now, chambers, cooldownMs, jamChance, misfireChance, slipChance });
     this.guns = new Map(); // chan -> { bullet, pos }
     this.last = new Map();
   }
@@ -205,6 +207,21 @@ export class Roulette {
     const p = this.#p(nick);
     p.pulls++;
     const chamber = g.pos + 1;
+    const odds = (n) => n === 1 ? "The last chamber is the loaded one." : `${n} chambers left, one of them loaded.`;
+    if (this.rand() < this.jamChance) {
+      this.store.save();
+      return { ok: true, jammed: true, hint: "The gun jammed: milk the suspense.",
+        facts: `${nick} pulls the trigger, and the gun jams. Nothing happens, and chamber ${chamber} is still lined up. ${odds(this.chambers - g.pos)}` };
+    }
+    if (g.pos === g.bullet && this.rand() < this.misfireChance) {
+      p.streak++;
+      p.best = Math.max(p.best, p.streak);
+      p.misfires = (p.misfires ?? 0) + 1;
+      this.guns.delete(low(chan));
+      this.store.save();
+      return { ok: true, misfire: true, hint: "They should be dead and aren't: make the near miss huge.",
+        facts: `${nick} pulls the trigger on chamber ${chamber}, the loaded one, and it misfires! A dud round. ${nick} cheats death: ${plural(p.streak, "pull")} in a row. The gun is reloaded and spun.` };
+    }
     if (g.pos === g.bullet) {
       p.deaths++;
       p.streak = 0;
@@ -218,16 +235,22 @@ export class Roulette {
     p.best = Math.max(p.best, p.streak);
     this.store.save();
     const left = this.chambers - g.pos;
-    const odds = left === 1 ? "The last chamber is the loaded one." : `${left} chambers left, one of them loaded.`;
+    const click = `${nick} pulls the trigger. Click. Chamber ${chamber} was empty. ${nick} has survived ${plural(p.streak, "pull")} in a row.`;
+    if (this.rand() < this.slipChance) {
+      this.guns.delete(low(chan));
+      this.#gun(chan);
+      return { ok: true, slipped: true, hint: "The odds just reset: nobody knows anything now.",
+        facts: `${click} Then the cylinder slips and spins on its own: one bullet, ${this.chambers} chambers, nobody knows where.` };
+    }
     return { ok: true, hint: left <= 2 ? "The odds are getting bad for whoever goes next." : "",
-      facts: `${nick} pulls the trigger. Click. Chamber ${chamber} was empty. ${nick} has survived ${plural(p.streak, "pull")} in a row. ${odds}` };
+      facts: `${click} ${odds(left)}` };
   }
   stats(nick) {
     const s = this.store.state.roulette;
     if (nick) {
       const p = s[low(cleanNick(nick))];
       if (!p) return { ok: true, message: `${cleanNick(nick)} hasn't played roulette yet.` };
-      return { ok: true, message: `${p.nick}: ${plural(p.pulls, "pull")}, died ${plural(p.deaths, "time")}, ${p.streak} in a row now, best run ${p.best}.` };
+      return { ok: true, message: `${p.nick}: ${plural(p.pulls, "pull")}, died ${plural(p.deaths, "time")}, ${p.streak} in a row now, best run ${p.best}${p.misfires ? `, saved by ${plural(p.misfires, "misfire")}` : ""}.` };
     }
     const ps = Object.values(s).filter((p) => p.pulls);
     if (!ps.length) return { ok: true, message: "Nobody has played roulette yet." };

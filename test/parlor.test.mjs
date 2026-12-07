@@ -98,6 +98,20 @@ t += 6000;
 ok(/The last chamber is the loaded one/.test(P.roulette.pull({ chan: "#c", nick: "bob" }).facts), "the last one is certain");
 ok(/amy: 2 pulls, died 1 time, 0 in a row now, best run 1/.test(P.roulette.stats("amy").message), "stats");
 ok(/^Longest runs: 1\. bob/.test(P.roulette.stats().message), "board");
+let rs = [], ri = 0;
+const G = makeParlor({ now: () => t, rand: () => rs[ri++] });
+rs = [0.5, 0.01]; ri = 0; // bullet in chamber 4, then jam
+x = G.roulette.pull({ chan: "#c", nick: "amy" });
+ok(x.jammed && x.facts === "amy pulls the trigger, and the gun jams. Nothing happens, and chamber 1 is still lined up. 6 chambers left, one of them loaded.", "a jam: " + x.facts);
+t += 6000; rs = [0.5, 0.5]; ri = 0;
+ok(/Chamber 1 was empty/.test(G.roulette.pull({ chan: "#c", nick: "amy" }).facts), "after a jam, the same chamber");
+t += 6000; rs = [0.0, 0.5, 0.01]; ri = 0; G.roulette.spin("#c", "amy"); ri = 1; // bullet in chamber 1; no jam; misfire
+x = G.roulette.pull({ chan: "#c", nick: "amy" });
+ok(x.misfire && /chamber 1, the loaded one, and it misfires! A dud round\. amy cheats death: 2 pulls in a row\. The gun is reloaded and spun\.$/.test(x.facts), "a misfire: " + x.facts);
+ok(/saved by 1 misfire/.test(G.roulette.stats("amy").message), "misfires are counted");
+t += 6000; rs = [0.5, 0.5, 0.01, 0.5]; ri = 0; // new gun (chamber 4), no jam, click, slip, respun
+x = G.roulette.pull({ chan: "#c", nick: "amy" });
+ok(x.slipped && /Then the cylinder slips and spins on its own/.test(x.facts), "a slip: " + x.facts);
 
 console.log("20 questions");
 r = 0; // animal: penguin
