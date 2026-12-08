@@ -86,9 +86,9 @@ console.log("machine tricks, kicks and dirty tricks");
   // trick roll (0 = yes), then which: hot is first in TRICKS
   cq = [0, 0];
   let r = go("lemon", "bell", "fish");
-  ok(r.trick === "hot" && /your next spin pays double winnings\.$/.test(r.message), `a trick is said at once: ${r.message}`);
+  ok(r.trick === "hot" && /whatever your next spin pays, it pays double\. It holds your bet at 10 for that spin\.$/.test(r.message), `a trick is said at once: ${r.message}`);
   r = go("lemon", "lemon", "lemon");
-  ok(r.used === "hot" && r.win === 90 && /Double winnings!/.test(r.message), `double winnings, not a doubled stake (${r.win}): ${r.message}`);
+  ok(r.used === "hot" && r.win === 100 && /pay double!/.test(r.message), `double pay (${r.win}): ${r.message}`);
   cq = [0, 1]; go("lemon", "bell", "fish"); // free (weights: hot 1, free 2)
   const before = T.player("tia").credits;
   r = go("lemon", "bell", "fish");
@@ -99,9 +99,19 @@ console.log("machine tricks, kicks and dirty tricks");
   cq = [0, 3]; go("lemon", "bell", "fish");
   r = go("bomb", "bomb", "bell");
   ok(!r.boom && /nothing to nudge toward/.test(r.message), "but never into three bombs");
-  cq = [0, 5]; go("gem", "bell", "fish"); // sticky, on gem
-  r = go("gem", "gem"); // only two reels are drawn
-  ok(r.used === "sticky" && r.jackpot, "a sticky first reel stays put");
+  cq = [0, 3]; go("lemon", "bell", "fish");
+  r = go("gem", "gem", "bell");
+  ok(!r.jackpot && /nothing to nudge toward/.test(r.message), "or into a jackpot");
+  cq = [0, 5]; go("duck", "bell", "fish"); // sticky, on duck
+  r = go("duck", "duck"); // only two reels are drawn
+  ok(r.used === "sticky" && r.reels.join() === "duck,duck,duck", "a sticky first reel stays put");
+  cq = [0, 5]; r = go("gem", "bell", "fish");
+  ok(r.trick !== "sticky", `a gem never sticks (got ${r.trick})`);
+  go("lemon", "bell", "fish");
+  // a trick holds the bet it was set at: no betting small and then big
+  cq = [0, 0]; T.spin({ nick: "tia", bet: "1" }); reels("lemon", "lemon", "lemon");
+  r = T.spin({ nick: "tia", bet: "50" });
+  ok(r.bet === 1 && r.win === 10 && /^The machine holds the bet at 1\./.test(r.message), `the bet is held (${r.bet}): ${r.message}`);
   cq = [0, 7]; go("lemon", "bell", "fish"); // cold
   r = go("lemon", "lemon", "lemon");
   ok(r.used === "cold" && r.win === 30 && /pays half/.test(r.message), `a cold machine halves the winnings (${r.win})`);
@@ -123,9 +133,18 @@ console.log("machine tricks, kicks and dirty tricks");
   const u0 = T2.player("uma").credits;
   r = T2.rig("uma");
   ok(r.ok && /security guard/.test(r.message) && T2.player("uma").credits === u0 - 10 && T2.player("uma").next.kind === "cold" && T2.player("uma").rigCaught === 1, r.message);
+  // someone who's never spun can't wipe their record to rig again
+  const T3 = new Slots({ cooldownMs: 0, chance: () => 2 });
+  T3.rig("vic"); T3.kick("vic"); T3.kick("vic");
+  ok(/photo pinned up/.test(T3.rig("vic").message) && T3.player("vic")?.rigCaught === 1, "kicking twice doesn't reset the rig");
+  // a pending trick isn't replaced by a kick
+  const T4 = new Slots({ cooldownMs: 0, chance: (n) => n - 1 });
+  T4.spin({ nick: "wes", bet: "5" }); T4.player("wes").next = { kind: "hot", bet: 5 };
+  r = T4.kick("wes");
+  ok(T4.player("wes").next.kind === "hot" && /already up to something/.test(r.message), "a kick keeps a pending trick");
   // the easter egg
   reels("lemon", "bell", "fish");
-  ok(/^There are no sevens on this machine/.test(T.spin({ nick: "tia", bet: "777" }).message), "777");
+  { const s7 = T.spin({ nick: "tia", bet: "777" }); ok(/^There are no sevens on this machine. 5 credits it is/.test(s7.message) && s7.bet === 5, "777: an easter egg, and an ordinary bet"); }
 }
 // over many spins with tricks on, the house still keeps a little
 {
@@ -134,6 +153,19 @@ console.log("machine tricks, kicks and dirty tricks");
   for (let i = 0; i < 200000; i++) { const p = H.player("x"); if (p) p.credits = 1e6; const x = H.spin({ nick: "x", bet: "10" }); H.state.pot = 100; spent += 10; back += 10 - x.lost + (x.win ? x.win - 10 : 0); }
   const rtp = back / spent;
   ok(rtp > 0.9 && rtp < 0.995, `with tricks it pays back about ${(rtp * 100).toFixed(1)}%`);
+}
+// and betting small until a good trick turns up, then big, doesn't beat it
+{
+  const H = new Slots({ cooldownMs: 0 });
+  let spent = 0, back = 0;
+  for (let i = 0; i < 200000; i++) {
+    const p = H.player("x"); if (p) p.credits = 1e6;
+    const good = ["hot", "nudge", "free", "sticky"].includes(p?.next?.kind);
+    const x = H.spin({ nick: "x", bet: good ? "50" : "1" }); H.state.pot = 100;
+    spent += x.bet; back += x.bet - x.lost + (x.win ? x.win - x.bet : 0);
+  }
+  const rtp = back / spent;
+  ok(rtp < 1, `bet-small-then-big pays back ${(rtp * 100).toFixed(1)}%`);
 }
 
 // an add-on's symbol that pays like a cherry

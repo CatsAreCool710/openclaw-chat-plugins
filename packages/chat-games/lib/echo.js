@@ -1,0 +1,72 @@
+// The bot is asked to pass game text on word for word and add a sentence of its own. Sometimes its
+// own sentence just says the result again ("put it down in 7.6 seconds" right before "amy:
+// 7.6 seconds."), so a screen reader reads the same thing twice. dropEchoes takes out the bot's own
+// sentences that repeat a game sentence or one of its amounts, and leaves the game text alone.
+
+const WORDS = { ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18,
+  nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, hundred: 100 };
+const norm = (s) => String(s ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+// amounts worth matching: two digits or more, or a decimal (a lone "5" turns up everywhere)
+const amounts = (s) => {
+  const out = new Set();
+  for (const m of String(s).matchAll(/\d+(?:\.\d+)?/g)) if (m[0].length >= 2) out.add(String(Number(m[0])));
+  for (const w of String(s).toLowerCase().match(/[a-z]+/g) ?? []) if (WORDS[w]) out.add(String(WORDS[w]));
+  return out;
+};
+const sentences = (s) => String(s).split(/(?<=[.!?])\s+/).filter((x) => x.trim());
+
+export function dropEchoes(text, gameTexts = []) {
+  const cur = String(text ?? "");
+  const low = cur.toLowerCase();
+  // where each game text sits in the message
+  const spans = [];
+  for (const g of gameTexts) {
+    const core = String(g ?? "").trim().replace(/[.!?]+$/, "");
+    if (core.length < 12) continue;
+    const at = low.indexOf(core.toLowerCase());
+    if (at >= 0) spans.push({ at, end: at + core.length, g: String(g) });
+  }
+  if (!spans.length) return cur;
+  spans.sort((a, b) => a.at - b.at);
+  const game = spans.map((x) => x.g).join(" ");
+  const nums = amounts(game);
+  const said = new Set(sentences(game).map(norm).filter((x) => x.length >= 10));
+  // five words in a row from the game text ("your next spin pays double") is saying it again
+  const gw = norm(game).split(" ");
+  const runs = new Set(gw.slice(0, Math.max(0, gw.length - 4)).map((_, i) => gw.slice(i, i + 5).join(" ")));
+  const echo = (s) => {
+    const n = norm(s);
+    if (!n) return false;
+    if (said.has(n)) return true;
+    const w = n.split(" ");
+    for (let i = 0; i + 5 <= w.length; i++) if (runs.has(w.slice(i, i + 5).join(" "))) return true;
+    for (const a of amounts(s)) if (nums.has(a)) return true;
+    return false;
+  };
+  // the bot's own pieces, between the game texts
+  const pieces = [];
+  let i = 0;
+  for (const sp of spans) {
+    if (sp.at < i) continue; // overlapping: the earlier one covers it
+    pieces.push({ own: true, t: cur.slice(i, sp.at) }, { own: false, t: cur.slice(sp.at, sp.end) });
+    i = sp.end;
+  }
+  pieces.push({ own: true, t: cur.slice(i) });
+  let changed = false;
+  const kept = pieces.map((p, idx) => {
+    if (!p.own || !p.t.trim()) return p.t;
+    // a trailing "." left over from a game text whose full stop was matched off
+    const lead = /^[.!?]*/.exec(p.t)[0];
+    const body = p.t.slice(lead.length);
+    const parts = sentences(body);
+    const keep = parts.filter((s) => !echo(s));
+    if (keep.length === parts.length) return p.t;
+    changed = true;
+    // an opening emoji or two stays when the sentence it started goes
+    const emoji = idx === 0 ? (/^\s*((?:[^\p{L}\p{N}\s"'`(]\s*)+)/u.exec(body)?.[1] ?? "") : "";
+    const startsWithEmoji = emoji && !echo(emoji) && !keep.some((s) => s.startsWith(emoji.trim()));
+    return `${lead}${idx === 0 ? "" : " "}${startsWithEmoji ? `${emoji.trim()} ` : ""}${keep.join(" ")}${idx === pieces.length - 1 || !keep.length ? "" : " "}`;
+  });
+  if (!changed) return cur;
+  return kept.join("").replace(/\s{2,}/g, " ").trim();
+}

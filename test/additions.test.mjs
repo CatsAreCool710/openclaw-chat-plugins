@@ -56,7 +56,9 @@ console.log("counters, stats labels, lists add-ons can add to");
   const ex = GAMES.find((g) => g.key === "extras").fields.map(([k]) => k);
   ok(["weather", "fortunes", "earlyBirds", "octoberGames"].every((f) => ex.includes(f)), "and shown");
   ok(CATCHES.some((c) => /FINAL2/.test(c.name) && c.junk) && CATCHES.some((c) => /eSpeak/.test(c.name)), "new fishing junk");
-  ok(EIGHT_BALL.includes("Good ol' yes.") && MOODS.wet.quips.includes("Good ol' rain."), "8-ball and weather");
+  ok(EIGHT_BALL.includes("Reply hazy. Reboot and ask again.") && !EIGHT_BALL.some((x) => /good ol/i.test(x)) && Array.isArray(MOODS.wet.quips), "8-ball (no channel in-jokes in the public lists)");
+  c.addOnce("amy", "earlyBirds", "2026-12-08"); c.addOnce("amy", "earlyBirds", "2026-12-08"); c.addOnce("amy", "earlyBirds", "2026-12-09");
+  ok(c.get("amy", "earlyBirds") === 3, "once a day each, kept with the player");
 }
 
 console.log("bingo: other spellings, and finds by phrase");
@@ -67,7 +69,12 @@ console.log("bingo: other spellings, and finds by phrase");
   r.cells[0].phrase = "dammit"; r.cells[1].phrase = "y'all"; r.cells[2].phrase = "Raspberry Pi"; r.cells[3].phrase = "mate";
   ok(B.heard({ chan: "#c", nick: "amy", text: "oh damn it" })?.found?.phrase === "dammit", "damn it turns over dammit");
   ok(B.heard({ chan: "#c", nick: "amy", text: "hey y’all" })?.found?.phrase === "y'all", "a curly apostrophe works");
-  ok(B.heard({ chan: "#c", nick: "bob", text: "the pi is up" })?.found?.phrase === "Raspberry Pi", "the pi");
+  ALSO["raspberry pi"] = ["the rpi"];
+  ok(B.heard({ chan: "#c", nick: "bob", text: "the rpi is up" })?.found?.phrase === "Raspberry Pi", "an add-on's other spelling");
+  delete ALSO["raspberry pi"];
+  ALSO.mate = "mt"; // not a list: ignored, not split into letters
+  ok(B.heard({ chan: "#c", nick: "cy", text: "m t" }) === null, "a bad spelling list is ignored");
+  delete ALSO.mate;
   ok(B.heard({ chan: "#c", nick: "bob", text: "checkmate, mates" }) === null, "whole words only");
   ok(B.state.players.amy.said.dammit === 1 && B.state.players.amy.said["y'all"] === 1 && B.state.players.bob.said["raspberry pi"] === 1, "finds kept by phrase");
   ok(ALSO["holy cow"].includes("holy crap"), "aliases are a list add-ons can add to");
@@ -80,10 +87,14 @@ console.log("lore trivia");
   const T = new Trivia({ file: path.join(tmp, "trivia.json"), rand: (a) => a, fetchImpl: async () => { throw new Error("no network in tests"); } });
   let r = await T.ask({ category: "lore" });
   ok(!r.ok && /no channel lore/.test(r.message), "none yet");
-  LORE_TRIVIA.push({ question: "What is a group of hedgehogs called?", answer: "a prickle", wrong: ["a herd", "a bundle", "a spike"] });
-  r = await T.ask({ category: "lore" });
-  ok(r.ok && /^A channel lore question: .*group of hedgehogs/.test(r.message) && T.open?.category === "Channel lore", r.message);
-  LORE_TRIVIA.pop();
+  LORE_TRIVIA.push({ question: "What is a group of hedgehogs called?", answer: "a prickle", wrong: ["a herd", "a bundle", "a spike"], feature: "hedgies" },
+    { question: "Broken?", answer: "yes" }, { question: "Too many?", answer: "a", wrong: ["b", "c", "d", "e"] });
+  const T2 = new Trivia({ file: path.join(tmp, "t2.json"), rand: (a) => a, featureOn: (chan, f) => chan === "#home" && f === "hedgies" });
+  r = await T2.ask({ category: "lore", chan: "#elsewhere" });
+  ok(!r.ok && /no channel lore/.test(r.message), "an add-on's lore stays where the add-on is on, and broken ones are skipped");
+  r = await T2.ask({ category: "lore", chan: "#home" });
+  ok(r.ok && /^A channel lore question: .*group of hedgehogs/.test(r.message) && T2.open?.category === "Channel lore", r.message);
+  LORE_TRIVIA.length = 0;
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 

@@ -17,7 +17,7 @@
 //     titles, fishing specials and baits, swear jar guards, bingo phrases and their other spellings
 //     (bingoAlso: { phrase: ["another way to say it"] }), 8-ball answers, slot machine symbols,
 //     fishCatches (push { name, w, junk: true } for junk of your own), weatherMoods (push onto a mood's
-//     quips), loreTrivia (push { question, answer, wrong: [three] }) and helpers
+//     quips: a string, or { text, feature } for one said only where that feature is on), loreTrivia (push { question, answer, wrong: [three] }) and helpers
 //     (kickSwitches for opt-in hardcore kicks),
 //   chat: what the running plugin offers, filled in by the time any hook is called (see index.js,
 //     "the add-on host"): speak, postPlain, ensureSent, aroundFor, present, featureOn, channelBusy,

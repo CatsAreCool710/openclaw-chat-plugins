@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { Wtfw } from "../packages/chat-games/lib/wtfw.js";
+import { Wtfw, MOODS } from "../packages/chat-games/lib/wtfw.js";
 
 let fails = 0;
 const ok = (c, l) => { console.log(`  ${c ? "OK " : "BAD"} ${l}`); if (!c) fails++; };
@@ -92,6 +92,14 @@ ok(!(await W.report({ nick: "eve", query: "Nowhereville" })).ok, "no results");
 down = true; t += 11 * 60_000;
 r = await W.report({ nick: "amy" });
 ok(!r.ok && /look out a damn window/.test(r.message) && /ECONNREFUSED/.test(r.error), r.message);
+console.log("an add-on quip for one feature");
+down = false;
+for (const m of Object.values(MOODS)) m.quips.unshift({ text: "Only where it's on.", feature: "extra" }, { text: 7 });
+r = await W.report({ nick: "amy", featureOn: (f) => f === "extra" });
+ok(r.quip === "Only where it's on.", `on: ${r.quip}`);
+r = await W.report({ nick: "amy", featureOn: () => false });
+ok(r.ok && r.quip === MOODS[r.mood].quips[2], `off, and a broken one skipped: ${r.quip}`);
+for (const m of Object.values(MOODS)) m.quips.splice(0, 2);
 ok(W.forget("AMY") === "weather place" && !W.state.places.amy && W.forget("amy") === "", "forget");
 
 fs.rmSync(dir, { recursive: true, force: true });

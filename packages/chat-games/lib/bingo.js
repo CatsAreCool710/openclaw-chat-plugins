@@ -25,7 +25,7 @@ export const PHRASES = [
 ];
 // other ways of saying a phrase that turn its square over too (add-ons may add their own)
 export const ALSO = {
-  "dammit": ["damn it"], "holy cow": ["holy crap", "holy shit"], "raspberry pi": ["the pi"], "y'all": ["yall"], "good night": ["goodnight"],
+  "dammit": ["damn it"], "holy cow": ["holy crap", "holy shit"], "y'all": ["yall"], "good night": ["goodnight"],
 };
 const SIZE = 4, CELLS = SIZE * SIZE;
 const LINES = (() => {
@@ -38,7 +38,9 @@ const LINES = (() => {
 })();
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const one = (p) => esc(low(p)).replace(/\s+/g, "[\\s-]+").replace(/'/g, "['\u2019]?");
-const matcher = (p) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${[p, ...(ALSO[low(p)] ?? [])].map(one).join("|")})(?![\\p{L}\\p{N}])`, "iu");
+// (an add-on's spellings that aren't a list of strings are left out, not split into letters)
+const also = (p) => { const a = ALSO[low(p)]; return Array.isArray(a) ? a.filter((x) => typeof x === "string" && x.trim().length >= 2) : []; };
+const matcher = (p) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${[p, ...also(p)].map(one).join("|")})(?![\\p{L}\\p{N}])`, "iu");
 export function cleanPhrase(raw) {
   const t = String(raw ?? "").replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().replace(/^["']|["']$/g, "");
   if (t.length < 2 || t.length > 30) return { ok: false, message: "A bingo phrase is 2 to 30 characters." };

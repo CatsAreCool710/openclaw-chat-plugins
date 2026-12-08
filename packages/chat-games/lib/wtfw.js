@@ -27,7 +27,7 @@ const fromDir = (deg) => COMPASS[Math.round(((Number(deg) % 360) + 360) % 360 / 
 export const MOODS = {
   thunder: { emoji: "⛈️", heads: ["THUNDER. STAY INSIDE.", "THE SKY IS YELLING AGAIN."], quips: ["Unplug something.", "Zeus is in a mood."] },
   snow: { emoji: "❄️", heads: ["IT'S SNOWING. AGAIN.", "MORE DAMN SNOW."], quips: ["Shovel's by the door.", "Pretty for about four minutes."] },
-  wet: { emoji: "🌧️", heads: ["IT'S WET OUT.", "GRAB A DAMN UMBRELLA."], quips: ["Your socks are already doomed.", "Ducks are thrilled. Nobody else is.", "Good ol' rain."] },
+  wet: { emoji: "🌧️", heads: ["IT'S WET OUT.", "GRAB A DAMN UMBRELLA."], quips: ["Your socks are already doomed.", "Ducks are thrilled. Nobody else is."] },
   fog: { emoji: "🌫️", heads: ["WHERE DID EVERYTHING GO?", "IT'S SOUP OUT THERE."], quips: ["Headlights on.", "Somewhere out there is a road."] },
   arctic: { emoji: "🥶", heads: ["IT'S COLD AS HELL.", "YOUR FACE WILL FALL OFF."], quips: ["Your nose hairs just froze together.", "Even the ravens filed a complaint."] },
   freezing: { emoji: "🥶", heads: ["IT'S FREEZING.", "COLD AS HECK."], quips: ["Wear the ugly hat.", "Plug the car in."] },
@@ -132,7 +132,8 @@ export class Wtfw {
     return data;
   }
   // the report: { ok, facts, headline, emoji, quip, place } or { ok: false, message }
-  async report({ nick, query = "", remember = true, explicit = false } = {}) {
+  // featureOn(f): whether an add-on's quip tagged { text, feature } may be used here
+  async report({ nick, query = "", remember = true, explicit = false, featureOn = () => true } = {}) {
     const k = low(nick);
     let place = null;
     const q = String(query ?? "").replace(/[\u0000-\u001f]/g, "").trim().replace(/^set\s+/i, "").slice(0, 80);
@@ -159,7 +160,8 @@ export class Wtfw {
         `Today high ${r(day.temperature_2m_max?.[0])}, low ${r(day.temperature_2m_min?.[0])}${deg}${pp(0)}. ` +
         `Tomorrow ${SKY(Number(day.weather_code?.[1]))}, high ${r(day.temperature_2m_max?.[1])}, low ${r(day.temperature_2m_min?.[1])}${deg}${pp(1)}.`;
       const lines = explicit ? RUDE[mood] : m;
-      return { ok: true, explicit, place: place.name, mood, emoji: m.emoji, headline: pick(lines.heads, this.rand), quip: pick(lines.quips, this.rand), facts };
+      const quips = lines.quips.map((q) => (typeof q === "string" ? q : typeof q?.text === "string" && (!q.feature || featureOn(q.feature)) ? q.text : null)).filter(Boolean);
+      return { ok: true, explicit, place: place.name, mood, emoji: m.emoji, headline: pick(lines.heads, this.rand), quip: quips.length ? pick(quips, this.rand) : "", facts };
     } catch (e) {
       return { ok: false, error: String(e?.message ?? e), message: `${nick}: the weather service is down. Go look out a ${explicit ? "fucking" : "damn"} window.` };
     }

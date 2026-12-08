@@ -16,7 +16,7 @@ import { Rps, moveOf, nearMove } from "./lib/rps.js";
 import { NumberGame } from "./lib/numbers.js";
 import { Bingo } from "./lib/bingo.js";
 import { WordChain, wordListLookup } from "./lib/chain.js";
-import { Streaks } from "./lib/streaks.js";
+import { Streaks, dayKey } from "./lib/streaks.js";
 import { Counters, diceFeats, hourIn } from "./lib/extras.js";
 import { CustomTitles, TITLE_LEVEL } from "./lib/levels.js";
 import { SwearJar, GUARDS } from "./lib/swearjar.js";
@@ -35,6 +35,7 @@ import { nickOf, chanFor, privateWith, isOwner, featureOn, dataDirFor, letThroug
 import { restoreGameText } from "./lib/restore.js";
 import { Campaigns } from "./lib/campaigns.js";
 import { Wtfw, MOODS as WEATHER_MOODS } from "./lib/wtfw.js";
+import { dropEchoes } from "./lib/echo.js";
 import { Slots, SYMBOLS as SLOT_SYMBOLS, payRules as slotPayRules } from "./lib/slots.js";
 import { Blackjack } from "./lib/blackjack.js";
 
@@ -49,7 +50,7 @@ export default definePluginEntry({
     const cfg = api.pluginConfig ?? {};
     const dir = dataDirFor(cfg, ID);
     const achievements = new Achievements({ file: path.join(dir, "achievements.json") });
-    const trivia = new Trivia({ file: path.join(dir, "trivia.json"), defaultChan: cfg.defaultChannel || "#default" });
+    const trivia = new Trivia({ file: path.join(dir, "trivia.json"), defaultChan: cfg.defaultChannel || "#default", featureOn: (chan, f) => featureOn(cfg, chan, f) });
     const words = new WordGames({ file: path.join(dir, "wordgames.json") });
     const polls = new Polls({ file: path.join(dir, "polls.json") });
     const madlibs = new MadLibs({ file: path.join(dir, "madlibs.json") });
@@ -127,6 +128,9 @@ export default definePluginEntry({
     const prefix = String(cfg.commandPrefix ?? "`");
     // Announcements end on the game text, which is where the game itself is named. Without this the
     // bot opens "It gave Mysterytrain one sniff..." and the start reads as if it were cut off.
+    // a running tally (ducks shot tonight, fish caught) gets dragged into every line if it's left to
+    // the model, so each game prompt says to keep it for now and then
+    const STAY = " Mention earlier rounds or tonight's tallies (like how many ducks someone has shot) only now and then, not every time, and don't say again in your own words what the game text already says (its times, amounts or results).";
     const OPEN_FIRST = "open by naming what's happening (a bomb, a duck, a bite) so the first words make sense on their own, never starting with \"It\" or \"They\", without naming any move, command, word to say or time limit that isn't in the game text (the game text says what to do), ";
     const esc = prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     words.boardHint = `Say ${prefix}board to see the board, or ${prefix}tiles on to get each guess privately as colored squares (${prefix}tiles off to stop).`;
@@ -231,7 +235,7 @@ export default definePluginEntry({
     const HELP_FOR = {
       trivia: `${p_}trivia starts a question (add a category and/or easy, medium or hard, like ${p_}trivia history hard); answer with the letter. ` +
         `Add a time for a timed question, like ${p_}trivia 30 or ${p_}trivia history hard 2m: the clock starts once the question is out (no time, no clock). ${p_}hint for a 50/50 (once a question), ${p_}skip for the next one, ${p_}reveal for the answer, ${p_}stop to end it, ${p_}scores (or ${p_}scores week). ` +
-        `Write your own, in a private message to me: ${p_}trivia add question | right answer | wrong | wrong | wrong. ${p_}trivia players asks one people wrote; ${p_}trivia mine, ${p_}trivia remove 3, ${p_}trivia writers.`,
+        `Write your own, in a private message to me: ${p_}trivia add question | right answer | wrong | wrong | wrong. ${p_}trivia players asks one people wrote; ${p_}trivia lore asks one about the channel itself (when there are some); ${p_}trivia mine, ${p_}trivia remove 3, ${p_}trivia writers.`,
       words: `${p_}wordle, ${p_}hangman or ${p_}unscramble starts one; just type your guess. ${p_}hint, ${p_}stop, ${p_}status. For Wordle, ${p_}board shows the board, and ${p_}tiles on sends you each guess privately as coloured squares.`,
       madlib: `${p_}madlib starts one (optionally a story title); give a word when I ask. ${p_}skip a blank, ${p_}stop, ${p_}status.`,
       polls: `Ask me to start a poll; vote by number. ${p_}results, ${p_}close.`,
@@ -255,8 +259,8 @@ export default definePluginEntry({
       set slots(v) { Object.defineProperty(this, "slots", { value: v, writable: true, enumerable: true, configurable: true }); },
       get slots() {
         return `${p_}slots pulls the lever for 5 credits (${p_}slots 20 bets 20, up to 50; ${p_}slots max). Credits are just for fun: everyone starts with 100, and if you go broke the house tops you up to 100 once a day. ` +
-          `${slotPayRules()} Now and then the machine plays a trick that changes your next spin (double winnings, a free spin, a sticky or wobbly reel, or a cold machine that pays half), and it says so right away. ` +
-          `${p_}slots kick gives it a kick, once a day: sometimes it coughs up a few credits. Feeling crooked? ${p_}slots rig, once a day: get away with it and your next spin pays double winnings; get caught and it's a fine and a cold machine. ${p_}slots credits (or ${p_}slots credits nick), ${p_}slots board.`;
+          `${slotPayRules()} Now and then the machine plays a trick that changes your next spin (it pays double, a free spin, a sticky or wobbly reel, or a cold machine that halves the winnings), and it says so right away. ` +
+          `${p_}slots kick gives it a kick, once a day: sometimes it coughs up a few credits. Feeling crooked? ${p_}slots rig, once a day: get away with it and your next spin pays double; get caught and it's a fine and a cold machine. ${p_}slots credits (or ${p_}slots credits nick), ${p_}slots board.`;
       },
       blackjack: `${p_}bj deals a blackjack hand for 5 credits (${p_}bj 10 bets 10, up to 50; ${p_}bj max), from the same credits as ${p_}slots. ` +
         `Then ${p_}hit for another card, ${p_}stand to stop, or ${p_}double on a hard 9, 10 or 11 to double the bet for exactly one more card. ` +
@@ -840,7 +844,7 @@ export default definePluginEntry({
           const rude = name === "wtffw";
           const how = rude ? "Go full explicit: f-words welcome, crude and filthy about the weather, but never aimed at anyone and no slurs."
             : "Emoji welcome, and at most a mild swear (damn, hell), never an f-word pile-up.";
-          const r = await wtfw.report({ nick, query: rawArg, remember: !optedOut(nick), explicit: rude });
+          const r = await wtfw.report({ nick, query: rawArg, remember: !optedOut(nick), explicit: rude, featureOn: (f) => featureOn(cfg, chan, f) });
           // no saved place: she may already know where they are; otherwise she asks
           if (r.needsPlace && cfg.commandVoice !== false)
             return `[wtfw] ${nick} typed ${prefix}${name} with no place, and hasn't saved one with me. If you already know where ${nick} lives (they've told you, or it's in what you know about them), ` +
@@ -880,7 +884,7 @@ export default definePluginEntry({
           if (/^(?:help|rules|how)$/.test(sub)) return say(helpFor("blackjack"));
           if (!inChan) return { reply: `Blackjack is played in a channel, ${nick}: ${prefix}bj there deals you a hand.` };
           if (/^(?:hand|cards|show)$/.test(sub)) return { reply: blackjack.show(nick).message };
-          if (/^(?:peek|cheat|look)$/.test(sub)) return step(blackjack.peek({ nick }));
+          if (/^(?:peek|cheat)$/.test(sub)) return step(blackjack.peek({ nick }));
           if (sub === "hit" || sub === "h") return step(blackjack.hit({ nick }));
           if (sub === "stand" || sub === "stay" || sub === "s") return step(blackjack.stand({ nick }));
           if (sub === "double" || sub === "dd") return step(blackjack.double({ nick }));
@@ -1224,6 +1228,7 @@ export default definePluginEntry({
         if (t && prefix !== "~" && (KNOWN.has(low(t[1])) || ALIASES[low(t[1])])) text = text.replace(/^\s*~/, prefix); }
       line = { ...line, text };
       const c = await command(line).catch((e) => ({ reply: `That didn't work: ${e.message}` }));
+      if (typeof c === "string") return `${c}${STAY}`;
       if (c) return c;
       if (featureOn(cfg, chan, "trivia") && trivia.looksLikeAnswer(text, chan) && triviaClocks.has(low(chan))) {
         // a timed question: checked right here, on the line's own time, not when the bot gets to it
@@ -1394,11 +1399,15 @@ export default definePluginEntry({
     // While a game is going on they wait (checked each minute, up to 5 minutes), so they don't land
     // in the middle of someone's bomb or bite.
     const heldNews = { lines: [], since: 0 };
+    const startedAt = Date.now();
     function voiceAnnounce(chan, fresh) {
       if (!chan) return;
       if (fresh.length && !heldNews.lines.length) heldNews.since = Date.now();
       heldNews.lines.push(...fresh);
       if (!heldNews.lines.length) return;
+      // just after a restart the bot can't take a turn yet (it would go out through the plain
+      // fallback): news waits for the next minute's check
+      if (Date.now() - startedAt < 120_000) return;
       if (channelBusy(chan) && Date.now() - heldNews.since < 5 * 60_000) return;
       const lines = heldNews.lines.splice(0);
       const facts = lines.join(" ");
@@ -1532,17 +1541,15 @@ export default definePluginEntry({
         .then((run) => { if (run) ensureSent(x.chan, x.text, 20_000); });
     }
     // A day's play for the streaks: a round-number streak waits with the other news for a quiet moment
-    const lateNight = new Map(); // nick -> the night already counted
-    const earlyBird = new Map(), october = new Map();
     function played(nick) {
       const m = streaks.played(nick);
       // a game played between 2 and 5 in the morning, counted once per night
-      const h = hourIn(Date.now(), streaks.timeZone), night = new Date().toDateString();
-      if (nick && h >= 2 && h < 5 && lateNight.get(low(nick)) !== night) { lateNight.set(low(nick), night); extras.add(nick, "lateNights"); }
+      // (once a day each, in the channel's own time zone, remembered across restarts)
+      const h = hourIn(Date.now(), streaks.timeZone), day = dayKey(Date.now(), streaks.timeZone);
+      if (nick && h >= 2 && h < 5) extras.addOnce(nick, "lateNights", day);
       // and between 5 and 8, once a morning; and every day played in October, once a day
-      if (nick && h >= 5 && h < 8 && earlyBird.get(low(nick)) !== night) { earlyBird.set(low(nick), night); extras.add(nick, "earlyBirds"); }
-      const md = new Intl.DateTimeFormat("en-US", { timeZone: streaks.timeZone, month: "numeric", day: "numeric" }).format(new Date());
-      if (nick && md.startsWith("10/") && october.get(low(nick)) !== md) { october.set(low(nick), md); extras.add(nick, "octoberGames"); }
+      if (nick && h >= 5 && h < 8) extras.addOnce(nick, "earlyBirds", day);
+      if (nick && day.slice(5, 7) === "10") extras.addOnce(nick, "octoberGames", day);
       if (m && cfg.defaultChannel && featureOn(cfg, cfg.defaultChannel, "achievements")) voiceAnnounce(cfg.defaultChannel, [m]);
     }
     // the channel completed a line on the bingo card: told in the bot's voice
@@ -1663,7 +1670,7 @@ export default definePluginEntry({
         // without irc-enhancements' live-send patch a background turn's reply would go out on a
         // second connection under a fallback nick, so post the plain text instead
         if (globalThis[Symbol.for("openclaw.irc.liveSendPatched")] !== true) throw new Error("no live-send patch, so posting it plainly");
-        const r = await api.runtime.subagent.run({ sessionKey: sessionFor(chan), message: note, deliver: true, idempotencyKey: id });
+        const r = await api.runtime.subagent.run({ sessionKey: sessionFor(chan), message: `${note}${STAY}`, deliver: true, idempotencyKey: id });
         log.info?.(`${ID}: asked the bot to speak in ${chan} (run ${r?.runId ?? id})`);
         return r?.runId ?? id;
       } catch (e) {
@@ -1921,6 +1928,13 @@ This is a private message with ${dm}.` } : undefined;
         const cur = String(out ?? o.text ?? "");
         if (re.test(cur)) out = cur.replace(re, "$1");
       }
+      // the bot's own sentence saying the result again ("got it in 7.6 seconds" right before
+      // "amy: 7.6 seconds."): it goes, and the game text stays
+      {
+        const cur = String(out ?? o.text ?? "");
+        const cut = dropEchoes(cur, [...(fx.texts ?? []), ...(outdoor.ducks.isWaiting(o.chan) ? [ARRIVE_TAIL] : [])]);
+        if (cut !== cur) { out = cut; log.info?.(`${ID}: took a sentence repeating the game text out of a reply in ${o.chan}`); }
+      }
       if (outdoor.ducks.isWaiting(o.chan) && carries(squash(out ?? o.text), ARRIVE_TAIL)) {
         game = true;
         goLive(o.chan, `the bot's announcement${o.runId ? `, run ${o.runId}` : ""}`);
@@ -2017,7 +2031,7 @@ This is a private message with ${dm}.` } : undefined;
       const relay = (r) => (rememberRelay(chan, r.message, tctx?.runId), { content: [{ type: "text", text:
         `Game text: "${r.message}" ` +
         "You're the host: put this game text in your reply word for word, and add one short sentence of your own in your usual voice before or after it (a reaction, a tease, encouragement), every time, all in one message under 350 characters. " +
-        "Only the game text is fixed: don't reword it or restate its letters, numbers or patterns in your own words, don't work anything out yourself (you can't see the answer), and never mention tool names. If it says the game is over, it's over." }],
+        "Only the game text is fixed: don't reword it or restate its letters, numbers or patterns in your own words, don't work anything out yourself (you can't see the answer), and never mention tool names. If it says the game is over, it's over." + STAY }],
         details: { ok: r.ok } });
       const p0 = (props, required) => ({ type: "object", additionalProperties: false, properties: props, ...(required ? { required } : {}) });
       // Saved story games: a character and an adventure that carry on across sessions. The bot tells

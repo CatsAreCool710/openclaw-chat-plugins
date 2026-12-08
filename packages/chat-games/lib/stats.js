@@ -45,7 +45,8 @@ export const GAMES = [
     fields: [["wins", "Won"], ["losses", "Lost"], ["wires", "Wires cut"]] },
   { key: "rps", title: "Rock paper scissors", file: "rps.json", rows: (d) => d.players, rank: "wins",
     fields: [["wins", "Won"], ["losses", "Lost"], ["ties", "Tied"], ["best", "Best run"]] },
-  { key: "slots", title: "Slots", file: "slots.json", rows: (d) => d.players, rank: "credits",
+  // only people who've played (a kick alone doesn't put anyone on the board)
+  { key: "slots", title: "Slots", file: "slots.json", rows: (d) => Object.fromEntries(Object.entries(d.players ?? {}).filter(([, p]) => p?.spins || p?.bj?.hands)), rank: "credits",
     fields: [["credits", "Credits (shared with blackjack)"], ["spins", "Spins"], ["wins", "Winning spins"], ["biggest", "Biggest win"], ["jackpots", "Jackpots"], ["booms", "Machines blown up"], ["peak", "Most credits ever"], ["tricks", "Machine tricks"], ["kickWins", "Kicks that paid"], ["rigWins", "Rigged and got away with it"], ["rigCaught", "Caught rigging it"]] },
   // blackjack's numbers live on the same player records as the slots credits
   { key: "blackjack", title: "Blackjack", file: "slots.json", rank: "wins",
@@ -160,7 +161,9 @@ export function gameCsv(game) {
 export function writeStats(dir, opts) {
   const s = buildStats(dir, opts);
   const f = path.join(dir, "stats.json");
-  fs.writeFileSync(`${f}.tmp`, JSON.stringify(s), { mode: 0o600 });
+  // what's only for working out achievements stays out of the file (who said which bingo phrase)
+  const { bingoSaid, ...shown } = s;
+  fs.writeFileSync(`${f}.tmp`, JSON.stringify(shown), { mode: 0o600 });
   fs.renameSync(`${f}.tmp`, f);
   return s;
 }

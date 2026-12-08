@@ -91,7 +91,8 @@ export const CATEGORIES = {
 export const CATEGORY_NAMES = "general, books, film, music, tv, games, science, computers, gadgets, math, mythology, sports, geography, history, politics, art, celebrities, animals, cars, comics, anime, cartoons, musicals, board games";
 
 export class Trivia {
-  constructor({ file, fetchImpl = globalThis.fetch, now = () => Date.now(), rand = randomInt, openMinutes = 30, guessesPerPerson = 2, defaultChan = "#default" } = {}) {
+  constructor({ file, fetchImpl = globalThis.fetch, now = () => Date.now(), rand = randomInt, openMinutes = 30, guessesPerPerson = 2, defaultChan = "#default", featureOn = () => true } = {}) {
+    this.featureOn = featureOn;
     this.defaultChan = low(defaultChan);
     this.cur = this.defaultChan;
     this.guessesPerPerson = guessesPerPerson;
@@ -155,7 +156,8 @@ export class Trivia {
       return { ok: false, message: `There's already an open question: ${this.#questionText(this.open)} (Say ${this.cmd ?? "`"}skip for a new one.)` };
     if (stale) this.#stumped(stale);
     // the channel's own lore: when asked for, otherwise now and then (1 in 10)
-    if (LORE_TRIVIA.length && !this.open && (fromLore || (!cat && !difficulty && this.rand(0, 100) < 10))) return this.#askLore(skipped, stale);
+    const lore = this.#lore(chan);
+    if (lore.length && !this.open && (fromLore || (!cat && !difficulty && this.rand(0, 100) < 10))) return this.#askLore(lore, skipped, stale);
     if (fromLore) return { ok: false, message: "There's no channel lore trivia yet." };
     // a question people here wrote: always when asked for, otherwise now and then (1 in 5)
     if (this.state.bank.length && (fromPlayers || (!cat && !difficulty && this.rand(0, 100) < 20))) {
@@ -348,10 +350,15 @@ export class Trivia {
     return { ok: true, id, message: `Thanks, ${nick}! Question ${id} is in the bank (${this.state.bank.length} in all). It'll come up now and then, or when someone asks for ${this.cmd ?? "`"}trivia players. You can't answer your own, and you get credit whenever it stumps everyone.` };
   }
   #author(nick) { const k = low(nick); const a = (this.state.authors[k] ??= { nick, written: 0, asked: 0, stumped: 0 }); a.nick = nick; return a; }
-  #askLore(skipped, stale) {
+  // the lore questions that may be asked here: well formed, and their add-on on in this channel
+  #lore(chan) {
+    return LORE_TRIVIA.filter((x) => x && typeof x.question === "string" && typeof x.answer === "string" && Array.isArray(x.wrong) && x.wrong.length === 3 &&
+      x.wrong.every((w) => typeof w === "string") && (!x.feature || this.featureOn(chan ?? this.cur, x.feature)));
+  }
+  #askLore(list, skipped, stale) {
     this.loreAsked ??= new Map();
-    const fewest = Math.min(...LORE_TRIVIA.map((x) => this.loreAsked.get(x.question) ?? 0));
-    const pool = LORE_TRIVIA.filter((x) => (this.loreAsked.get(x.question) ?? 0) === fewest);
+    const fewest = Math.min(...list.map((x) => this.loreAsked.get(x.question) ?? 0));
+    const pool = list.filter((x) => (this.loreAsked.get(x.question) ?? 0) === fewest);
     const q = pool[this.rand(0, pool.length)];
     this.loreAsked.set(q.question, fewest + 1);
     const choices = [q.answer, ...q.wrong];
@@ -445,10 +452,10 @@ export const EIGHT_BALL = [
   // and a few of the channel's own
   "The cat nods. That's a yes.", "A duck just shook its head. No.", "The swear jar says no, and it would know.",
   "The fish aren't biting on that one. No.", "Yes, but bring snacks.", "The bomb says ask again after you cut the red wire.",
-  "Good ol' yes.", "Reply hazy. Reboot and ask again.", "Ask again after the endpoint wakes up.",
+  "Reply hazy. Reboot and ask again.", "Ask again after the endpoint wakes up.",
 ];
 // Trivia about the channel itself, asked now and then (or with `trivia lore). Add-ons add their own:
-// { question, answer, wrong: [three wrong answers] }
+// { question, answer, wrong: [three wrong answers], feature: "their-id" } (feature: only where it's on)
 export const LORE_TRIVIA = [];
 const FORTUNES = [
   "A pleasant surprise is waiting for you.", "Your next typo will be legendary.", "Today is a good day to finally read the manual.",

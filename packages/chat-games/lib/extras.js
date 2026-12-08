@@ -40,6 +40,15 @@ export class Counters {
     p[field] = (p[field] ?? 0) + n;
     this.save();
   }
+  // counted at most once per key (a day, say): the last key for each field is kept with the player
+  addOnce(nick, field, key) {
+    if (!nick || !FIELD_NAME.test(String(field)) || field === "nick") return;
+    const p = (this.state.players[low(nick)] ??= { nick });
+    p.once ??= {};
+    if (p.once[field] === key) return;
+    p.once[field] = key;
+    this.add(nick, field);
+  }
   get(nick, field) { return this.state.players[low(nick)]?.[field] ?? 0; }
   forget(nick) {
     if (!this.state.players[low(nick)]) return "";

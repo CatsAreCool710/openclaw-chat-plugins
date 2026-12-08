@@ -38,9 +38,10 @@ export function payRules() {
 export const MIN_BET = 1, MAX_BET = 50, DEFAULT_BET = 5;
 // Machine tricks: now and then a spin leaves something behind for that player's next spin (said
 // at once, so nobody is caught out). Some help, some don't; the payback stays under 100%.
-export const TRICK_CHANCE = 0.08;
+export const TRICK_CHANCE = 0.07;
+const NO_REPEAT = "Don't repeat the numbers or what the machine does next in your own sentence.";
 export const TRICKS = [
-  { kind: "hot", w: 1, set: () => "The lights start flashing: your next spin pays double winnings.", now: "The lights are still flashing" },
+  { kind: "hot", w: 1, set: () => "The lights start flashing: whatever your next spin pays, it pays double.", now: "The lights are still flashing" },
   { kind: "free", w: 2, set: () => "A token rattles into the tray: if your next spin loses, it's on the house.", now: "The token's in the slot" },
   { kind: "nudge", w: 2, set: () => "The third reel has gone wobbly: next spin, if two reels match, it nudges to make three.", now: "The wobbly reel is ready" },
   { kind: "sticky", w: 2, set: (s) => `The first reel sticks on ${s.name}: it stays put for your next spin.`, now: "The first reel stuck" },
@@ -121,36 +122,38 @@ export class Slots {
     const now = this.now();
     const wait = this.cooldownMs - (now - (this.last.get(low(nick)) ?? -Infinity));
     if (wait > 0) return { ok: false, quiet: true, message: `The reels are still spinning, ${nick}. Give it ${plural(Math.ceil(wait / 1000), "second")}.` };
-    const want = parseBet(raw);
+    // an easter egg: there are no sevens on this machine (an ordinary bet, not an all-in)
+    const sevens = /^\s*777\s*$/.test(String(raw)) ? `There are no sevens on this machine. ${DEFAULT_BET} credits it is. ` : "";
+    const want = sevens ? DEFAULT_BET : parseBet(raw);
     if (want == null) return { ok: false, quiet: true, message: `Bet ${MIN_BET} to ${MAX_BET} credits, like ${this.cmd}slots 20 (just ${this.cmd}slots bets ${DEFAULT_BET}).` };
-    // an easter egg: there are no sevens on this machine
-    const sevens = /^\s*777\s*$/.test(String(raw)) ? "There are no sevens on this machine, but the house admires the spirit: that's a max bet. " : "";
     // only now is there a player (a bad bet or a wait leaves no record behind)
     const f = this.fund(nick);
     if (f.broke) return { ok: false, quiet: true, message: f.message };
     const p = f.p;
     const first = p.spins === 0;
     const note = f.note;
-    const bet = Math.min(want, p.credits);
-    this.last.set(low(nick), now);
-    // a trick left over from their last spin
+    // a trick left over from their last spin; it holds the bet it was set at, so nobody can bet
+    // small until a good one turns up and then bet big
     const nx = p.next ?? null;
     delete p.next;
+    const bet = Math.min(nx?.bet ?? want, p.credits);
+    const held = nx?.bet != null && nx.bet !== want ? `The machine holds the bet at ${nx.bet}. ` : "";
+    this.last.set(low(nick), now);
     const reels = [nx?.kind === "sticky" ? SYMBOLS.find((s) => s.name === nx.name) ?? this.#reel() : this.#reel(), this.#reel(), this.#reel()];
     let pre = "";
     if (nx?.kind === "nudge") {
-      const pair = SYMBOLS.find((s) => !s.boom && reels.filter((x) => x === s).length === 2);
+      const pair = SYMBOLS.find((s) => !s.boom && !s.jackpot && reels.filter((x) => x === s).length === 2);
       if (pair) { reels[reels.findIndex((x) => x !== pair)] = pair; pre = "The wobbly reel nudges over to match. "; }
       else pre = "The wobbly reel had nothing to nudge toward. ";
     }
     const r = this.#pays(reels);
     p.spins++;
     let win = 0, lost = bet;
-    const gain = (base) => (nx?.kind === "hot" && base > bet ? bet + (base - bet) * 2 : nx?.kind === "cold" && base > bet ? bet + Math.floor((base - bet) / 2) : base);
+    const gain = (base) => (nx?.kind === "hot" && base > 0 ? base * 2 : nx?.kind === "cold" && base > bet ? bet + Math.floor((base - bet) / 2) : base);
     if (r.boom) { lost = Math.min(p.credits, bet * 2); p.booms++; }
     else if (r.jackpot) { win = gain(bet * r.mult) + Math.floor(this.state.pot); lost = 0; p.jackpots++; }
     else if (r.mult) { win = gain(bet * r.mult); lost = 0; }
-    if (nx?.kind === "hot") pre += win > bet ? "Double winnings! " : "The flashing lights fizzle out. ";
+    if (nx?.kind === "hot") pre += win ? "The flashing lights pay double! " : "The flashing lights fizzle out: nothing to double. ";
     if (nx?.kind === "cold") pre += win > bet ? "The cold machine pays half. " : "";
     if (nx?.kind === "free" && !win) { lost = 0; pre += "The token covers it. "; }
     else if (nx?.kind === "free") pre += "Didn't need the token. ";
@@ -158,30 +161,32 @@ export class Slots {
     if (r.jackpot) this.state.pot = POT_START;
     else if (lost) this.state.pot = Math.round((this.state.pot + lost * POT_CUT) * 10) / 10; // a tenth of every loss, kept to a tenth; shown whole
     p.credits += win - (win ? bet : lost);
-    const net = win - bet;
+    const net = win ? win - bet : -lost;
     if (net > 0) { p.wins++; p.won += net; p.biggest = Math.max(p.biggest, net); }
     p.peak = Math.max(p.peak ?? START, p.credits);
     // maybe a trick for next time (not on a first spin: there's enough to take in)
     let trick = "";
     if (!first && !r.jackpot && this.chance(1000) < TRICK_CHANCE * 1000) {
-      const tw = TRICKS.reduce((a, t) => a + t.w, 0);
-      let x = this.chance(tw), t = TRICKS[0];
-      for (const c of TRICKS) { if (x < c.w) { t = c; break; } x -= c.w; }
-      p.next = t.kind === "sticky" ? { kind: t.kind, name: reels[0].name } : { kind: t.kind };
+      // a gem never sticks (that would be a jackpot on a plate)
+      const pool = TRICKS.filter((c) => !(c.kind === "sticky" && reels[0].jackpot));
+      const tw = pool.reduce((a, t) => a + t.w, 0);
+      let x = this.chance(tw), t = pool[0];
+      for (const c of pool) { if (x < c.w) { t = c; break; } x -= c.w; }
+      p.next = { kind: t.kind, bet, ...(t.kind === "sticky" ? { name: reels[0].name } : {}) };
       p.tricks = (p.tricks ?? 0) + 1;
-      trick = ` ${t.set(reels[0])}`;
+      trick = ` ${t.set(reels[0])} It holds your bet at ${bet} for that spin.`;
     }
     this.save();
     const has = `${plural(p.credits, "credit")}`;
     const result = r.jackpot ? `${r.why} ${nick} wins ${win} credits, the ${pot}-credit pot included, and has ${has}.`
-      : r.boom ? `${r.why} ${nick} loses ${lost} and has ${has} left.`
+      : r.boom ? (lost ? `${r.why} ${nick} loses ${lost} and has ${has} left.` : `${r.why} ${nick} still has ${has}.`)
       : win > bet ? `${r.why} ${nick} wins ${win} and has ${has}.`
       : win === bet ? `${r.why} ${nick} has ${has}.` : !lost ? `${r.why} ${nick} still has ${has}.` : `${r.why} ${nick} loses ${bet} and has ${has} left.`;
     const back = SYMBOLS.filter((s) => s.one).map((s) => s.name);
     const rules = first ? ` First spin: everyone starts with ${START} credits, just for fun. Bet ${MIN_BET} to ${MAX_BET}, like ${this.cmd}slots 20. Three of a kind pays${back.length ? `, a ${list(back).replace(/ and /, " or ")} gives your bet back` : ""}, three bombs cost double, three gems win the jackpot (${Math.floor(this.state.pot)} now). ${this.cmd}slots help has the payouts.` : "";
     return { ok: true, win, bet, lost, net, jackpot: Boolean(r.jackpot), boom: Boolean(r.boom), reels: reels.map((s) => s.name), trick: p.next?.kind ?? null, used: nx?.kind ?? null,
-      hint: "Don't repeat the reels or the numbers in your own sentence, and add no emoji to them.",
-      message: `${sevens}${note}${nick} bets ${bet} and spins: ${reels.map((s) => s.name).join(", ")}. ${pre}${result}${trick}${rules}` };
+      hint: "Don't repeat the reels, the numbers or what the machine does next in your own sentence, and add no emoji to them.",
+      message: `${sevens}${note}${held}${nick} bets ${bet} and spins: ${reels.map((s) => s.name).join(", ")}. ${pre}${result}${trick}${rules}` };
   }
   // `slots rig: a dirty trick, once a day. A third of the time it works (the next spin pays double
   // winnings); otherwise the casino's security catches them: a fine, and a cold machine.
@@ -192,33 +197,34 @@ export class Slots {
     if (p.next) return { ok: false, quiet: true, message: `${nick}, the machine's already up to something for your next spin. Spin first.` };
     p.rigged = today;
     if (this.chance(3) === 0) {
-      p.next = { kind: "hot" };
+      p.next = { kind: "hot", bet: DEFAULT_BET };
       p.rigWins = (p.rigWins ?? 0) + 1;
       this.save();
-      return { ok: true, message: `${nick} jiggles a bent paperclip in the slot machine's coin slot, and the lights start flashing. Nobody saw a thing: ${nick}'s next spin pays double winnings.` };
+      return { ok: true, hint: NO_REPEAT, message: `${nick} jiggles a bent paperclip in the slot machine's coin slot, and the lights start flashing. Nobody saw a thing: whatever ${nick}'s next spin pays, at ${DEFAULT_BET} credits, it pays double.` };
     }
     const fine = Math.min(p.credits, 10);
     p.credits -= fine;
-    p.next = { kind: "cold" };
+    p.next = { kind: "cold", bet: DEFAULT_BET };
     p.rigCaught = (p.rigCaught ?? 0) + 1;
     this.save();
-    return { ok: true, message: `${nick} tries to rig the slot machine with a bent paperclip, and a security guard taps ${nick} on the shoulder. ` +
-      `${fine ? `A ${fine}-credit fine, ` : "No credits to fine, "}and the machine goes cold: ${nick}'s next spin pays half winnings.` };
+    return { ok: true, hint: NO_REPEAT, message: `${nick} tries to rig the slot machine with a bent paperclip, and a security guard taps ${nick} on the shoulder. ` +
+      `${fine ? `A ${fine}-credit fine, ` : "No credits to fine, "}and the machine goes cold: ${nick}'s next spin, at ${DEFAULT_BET} credits, pays half winnings.` };
   }
   // `slots kick: give the machine a kick, once a day. Sometimes it coughs up a few credits,
   // usually nothing, and now and then it takes offence (a cold next spin).
   kick(nick) {
     const p = this.#p(nick);
     const today = this.day(this.now());
-    if (p.kicked === today) { if (p.spins === 0 && !p.bj) delete this.state.players[low(nick)]; return { ok: false, quiet: true, message: `${nick}, the machine is still glaring at you from this morning. Once a day.` }; }
+    if (p.kicked === today) return { ok: false, quiet: true, message: `${nick}, the machine is still glaring at you from this morning. Once a day.` };
     p.kicked = today;
     const x = this.chance(10);
     let message;
     if (x < 4) { const n = 1 + this.chance(10); p.credits += n; p.peak = Math.max(p.peak ?? START, p.credits); p.kickWins = (p.kickWins ?? 0) + 1; message = `${nick} kicks the slot machine. It coughs up ${plural(n, "credit")}. ${nick} has ${plural(p.credits, "credit")}.`; }
     else if (x < 8) message = `${nick} kicks the slot machine. It clunks, and that's all.`;
-    else { p.next = { kind: "cold" }; message = `${nick} kicks the slot machine, and it takes offence: it goes cold, and ${nick}'s next spin pays half winnings.`; }
+    else if (p.next) message = `${nick} kicks the slot machine. It glares, but it's already up to something for ${nick}'s next spin.`;
+    else { p.next = { kind: "cold", bet: DEFAULT_BET }; message = `${nick} kicks the slot machine, and it takes offence: it goes cold, and ${nick}'s next spin, at ${DEFAULT_BET} credits, pays half winnings.`; }
     this.save();
-    return { ok: true, message };
+    return { ok: true, message, hint: NO_REPEAT };
   }
   credits(nick) {
     const p = this.state.players[low(nick)];
