@@ -41,7 +41,7 @@ console.log("a place, and the facts");
 let r = await W.report({ nick: "Amy", query: "Springfield, MO" });
 ok(r.ok && r.place === "Springfield, Missouri", `the state picks the right one: ${r.place}`);
 ok(/countryCode=US/.test(calls[0]), "US places are searched in the US");
-ok(r.facts === "Springfield, Missouri: -25°F (feels like -38°F), overcast, wind 7 mph from the north. Today -20/-31°F, 10% chance of rain or snow. Tomorrow snow, -10/-28°F, 60% chance of rain or snow.", r.facts);
+ok(r.facts === "Springfield, Missouri: -25°F (feels like -38°F), overcast, wind 7 mph from the north. Today high -20, low -31°F, 10% chance of rain or snow. Tomorrow snow, high -10, low -28°F, 60% chance of rain or snow.", r.facts);
 ok(r.mood === "arctic" && r.headline === "IT'S COLD AS HELL." && r.emoji === "🥶", `${r.mood}: ${r.headline}`);
 ok(/fahrenheit/.test(calls[1]) && /mph/.test(calls[1]), "US: °F and mph");
 ok(Wtfw.plain(r).startsWith("🥶 IT'S COLD AS HELL. Springfield, Missouri: -25°F") && Wtfw.plain(r).endsWith("Your nose hairs just froze together."), "the plain version");

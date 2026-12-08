@@ -99,6 +99,7 @@ export default definePluginEntry({
       const ng = numbers.forget(n); if (ng) parts.push(ng);
       for (const g of [bingo, chain, streaks, titles, extras]) { const x = g.forget(n); if (x) parts.push(x); }
       const sj = jar.forget(n); if (sj) parts.push(sj);
+      const po = polls.forget(n); if (po) parts.push(po);
       const wf = wtfw.forget(n); if (wf) parts.push(wf);
       blackjack.forget(n); // an open hand; the credits and stats go with the slots record
       const sl = slots.forget(n); if (sl) parts.push(sl);
@@ -250,6 +251,8 @@ export default definePluginEntry({
         `${p_}gtn warm (or ${p_}warmer) is warmer or colder instead, compared with the last guess. ${p_}gtn stop gives up; ${p_}gtnstats, or ${p_}gtnstats nick. I don't know the number either until it's over.`,
       dice: `${p_}roll 2d6+3 rolls dice (${p_}roll d20, ${p_}roll 1-100 for a number; plain ${p_}roll is one six-sided die). ${p_}flip flips a coin.`,
       // a getter: add-ons may add symbols after this is made
+      // (a setter turns it into a plain value, so an add-on's help or helpExtra for slots still works)
+      set slots(v) { Object.defineProperty(this, "slots", { value: v, writable: true, enumerable: true, configurable: true }); },
       get slots() {
         return `${p_}slots pulls the lever for 5 credits (${p_}slots 20 bets 20, up to 50; ${p_}slots max). Credits are just for fun: everyone starts with 100, and if you go broke the house tops you up to 100 once a day. ` +
           `${slotPayRules()} ${p_}slots credits (or ${p_}slots credits nick), ${p_}slots board.`;
@@ -380,13 +383,18 @@ export default definePluginEntry({
       let name = m[1].toLowerCase();
       const arg = String(m[2] ?? "").trim().toLowerCase();
       name = ALIASES[name] ?? name;
-      // a near miss: one letter off from exactly one command
-      if (!KNOWN.has(name) && name.length >= 4) {
+      // a near miss: one letter off from exactly one command (but a live bomb's or duel's wire colour
+      // is that, not a typo: "`black" while holding the bomb cuts the black wire, not `slack)
+      const liveWires = [...(parlor.bomb.isArmed(chan) ? parlor.bomb.get(chan)?.wires ?? [] : []), ...(duels.get?.(chan)?.wires ?? [])];
+      if (!KNOWN.has(name) && name.length >= 4 && !liveWires.includes(name)) {
         const near = [...KNOWN].filter((k) => k.length >= 4 && editDistance(k, name) === 1);
         if (near.length === 1) { typo.from = name; typo.to = near[0]; name = near[0]; }
       }
       if (KNOWN.has(name) && /^[#&]/.test(String(chan))) lastGameCmd.set(low(chan), Date.now());
-      if (KNOWN.has(name) && !NOT_PLAY.has(name)) played(nick);
+      // looking something up (`fish stats, `slots credits, `bj board, `hit with no hand) isn't playing
+      const infoOnly = /^(?:stats|scores|score|board|top|help|rules|how|credits?|balance|bank|money|hand|cards)$/.test(arg.split(/\s+/)[0]) ||
+        (["hit", "stand", "double"].includes(name) && !blackjack.hand(nick));
+      if (KNOWN.has(name) && !NOT_PLAY.has(name) && !infoOnly) played(nick);
       const rawArg = String(m[2] ?? "").trim();
       const on = (f) => featureOn(cfg, chan, f);
       const inChan = /^[#&]/.test(String(chan));
@@ -407,7 +415,8 @@ export default definePluginEntry({
         rememberRelay(chan, msg);
         ensureSent(chan, msg, 25_000); // no reply carried it: it goes out plainly (and a late reply is dropped)
         return `[game command] ${nick} typed ${prefix}${name}${arg ? ` ${arg}` : ""}, and it's already done; don't call a game tool for it. ${r.hint ? `${r.hint} ` : ""}` +
-          `Announce it as the host: this game text word for word, plus one short sentence of your own in your usual voice, all in one message under 350 characters: "${msg}"${eggHint(chan)}`;
+          `Announce it as the host: this game text word for word, plus one short sentence of your own in your usual voice that adds no facts or numbers of its own, ` +
+          `all in one message${msg.length > 280 ? " (the game text is long, so keep your part to a few words)" : " under 350 characters"}: "${msg}"${eggHint(chan)}`;
       };
       // Told in the bot's own words around fixed facts (duck results): it describes what happened.
       const tell = (r, lines = "all in one message under 350 characters") => {
@@ -430,7 +439,7 @@ export default definePluginEntry({
       }
       switch (name) {
         case "rspin": return on("roulette") ? tell(parlor.roulette.spin(chan, nick)) : null;
-        case "help": case "games": case "commands": return say(helpFor(arg));
+        case "help": case "games": case "commands": { const h = helpFor(arg); return String(h).length > 300 ? { reply: h } : say(h); }
         case "trivia": {
           if (!on("trivia")) return say("Trivia is off here.");
           const dm = !/^[#&]/.test(String(chan));
@@ -865,6 +874,7 @@ export default definePluginEntry({
           if (["stats", "scores", "board", "top"].includes(sub)) return say(blackjack.board());
           if (/^(?:credits?|balance|money|bank)$/.test(sub)) return say(slots.credits(rawArg.split(/\s+/)[1] ?? nick));
           if (/^(?:help|rules|how)$/.test(sub)) return say(helpFor("blackjack"));
+          if (!inChan) return { reply: `Blackjack is played in a channel, ${nick}: ${prefix}bj there deals you a hand.` };
           if (/^(?:hand|cards|show)$/.test(sub)) return { reply: blackjack.show(nick).message };
           if (sub === "hit" || sub === "h") return step(blackjack.hit({ nick }));
           if (sub === "stand" || sub === "stay" || sub === "s") return step(blackjack.stand({ nick }));
@@ -993,7 +1003,8 @@ export default definePluginEntry({
       "befriend", "friend", "duckart", "duckstats", "fish", "cast", "reel", "slack", "shoo", "tug", "bait", "release", "creel", "species", "fishdex", "collection", "gift",
       "fishstats", "fishboard", "fishtale", "tale", "bomb", "cut", "bombstats", "roulette", "roulettestats", "give",
       "rules", "reroll", "luck", "track", "achievements", "rename", "recap", "20q", "twentyq", "duel", "accept", "decline", "duelstats", "draw", "fire",
-      "jar", "swearjar", "wtfw", "wtffw", "slots", "slot", "slotstats", "bj", "blackjack", "bjstats", "hit", "stand", "double", "level", "levels", "xp", "rspin", "rps", "rpsstats", "bingo", "chain", "wordchain", "chainstats", "streak", "streaks", "title", "birthday", "bday", "birthdays", "gtn", "guess", "gtnstats", "hilo", "warmer", "hotcold", "roll", "dice", "flip", "coin", "coinflip", "8ball", "eightball", "5050", "fifty", "play", "rr", "rrstats", "bef"]);
+      "jar", "swearjar", "wtfw", "wtffw", "slots", "slot", "slotstats", "bj", "blackjack", "bjstats", "hit", "stand", "double", "chuck", "lob", "hurl", "fling", "quickdraw", "challenge", "twenty", "rank", "previously",
+      "duckscores", "fishscores", "bombscores", "duelscores", "20qscores", "level", "levels", "xp", "rspin", "rps", "rpsstats", "bingo", "chain", "wordchain", "chainstats", "streak", "streaks", "title", "birthday", "bday", "birthdays", "gtn", "guess", "gtnstats", "hilo", "warmer", "hotcold", "roll", "dice", "flip", "coin", "coinflip", "8ball", "eightball", "5050", "fifty", "play", "rr", "rrstats", "bef"]);
     const ALIASES = { lastletter: "chain", shiritori: "chain", guessthenumber: "gtn", guessnumber: "gtn", numbergame: "gtn", hotandcold: "hotcold", higherlower: "hilo", roshambo: "rps", rochambeau: "rps", rockpaperscissors: "rps", rockpaperscizzors: "rps", rpc: "rps", snowballz: "snowball", snowballs: "snowball", snoball: "snowball", snowbal: "snowball", sb: "snowball",
       bombs: "bomb", fishing: "fish", duels: "duel", swear: "jar", cussjar: "jar", wtfweather: "wtfw", fuckingweather: "wtffw", setwtfw: "wtfw", slotmachine: "slots", pokies: "slots", fruitmachine: "slots", twentyone: "bj",
       achievement: "achievements", badges: "achievements", stats: "level" };
@@ -1001,7 +1012,7 @@ export default definePluginEntry({
     const NOT_PLAY = new Set(["help", "games", "commands", "status", "scores", "score", "level", "levels", "xp", "rank", "achievements", "achievement", "badges",
       "streak", "streaks", "title", "birthday", "bday", "birthdays", "duelstats", "duelscores", "rpsstats", "gtnstats", "chainstats", "jar", "swearjar", "cussjar", "wtfw", "wtffw", "slotstats", "bjstats",
       "snowstats", "snowscores", "duckstats", "duckscores", "fishstats", "fishboard", "fishscores", "creel", "species", "fishdex", "collection", "bombstats", "bombscores",
-      "roulettestats", "rrstats", "20qscores", "board", "results", "duckart", "tiles"]);
+      "roulettestats", "rrstats", "20qscores", "board", "results", "duckart", "tiles", "previously"]);
     function editDistance(a, b) {
       if (Math.abs(a.length - b.length) > 1) return 2;
       const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
@@ -1538,7 +1549,7 @@ export default definePluginEntry({
     // the channel in the bot's voice, plainly if no reply carries it in 20 seconds.
     // a blackjack hand left alone stood by itself
     function bjResult(x) {
-      if (cfg.commandVoice === false) return void postPlain(x.chan, x.message);
+      if (cfg.commandVoice === false || !/^[#&]/.test(String(x.chan))) return void postPlain(x.chan, x.message);
       speak(x.chan, `[blackjack] ${x.nick}'s hand in ${x.chan} just stood on its own. ${x.hint} Tell it in your own voice, in one message under 350 characters, ` +
         `and include this word for word: "${x.message}" Don't call any tools.`, { relay: x.message, fallback: x.message })
         .then((run) => { if (run) ensureSent(x.chan, x.message, 20_000); });
@@ -1598,13 +1609,15 @@ export default definePluginEntry({
           `and include this word for word: "${x.text}" Don't call any tools.`, { relay: x.text, fallback: x.text })
           .then((run) => { if (run) ensureSent(x.chan, x.text, 20_000); });
       }
-      for (const p of outdoor.fish.tick()) voiceFish(p);
-      for (const x of rps.tick()) if (featureOn(cfg, x.chan, "rps")) rpsResult(x);
-      for (const x of blackjack.tick()) if (featureOn(cfg, x.chan, "blackjack")) bjResult(x);
-      for (const x of numbers.tick()) if (featureOn(cfg, x.chan, "numbers")) numbersEnded(x);
-      for (const x of chain.tick()) if (featureOn(cfg, x.chan, "wordChain")) endedOnOwn(x, "word chain");
-      for (const x of bingo.tick()) if (featureOn(cfg, x.chan, "bingo") && aroundFor(x.chan, 10 * 60_000).length) endedOnOwn(x, "bingo");
-      addons.all("tick"); // add-ons' own clocks (run out, wander in...)
+      const guard = (what, f) => { try { f(); } catch (e) { log.warn?.(`${ID}: the ${what} clock failed: ${e?.stack ?? e}`); } };
+      guard("fishing", () => { for (const p of outdoor.fish.tick()) voiceFish(p); });
+      guard("rps", () => { for (const x of rps.tick()) if (featureOn(cfg, x.chan, "rps")) rpsResult(x); });
+      // a hand that stood on its own is posted even where blackjack has since been switched off
+      guard("blackjack", () => { for (const x of blackjack.tick()) bjResult(x); });
+      guard("number", () => { for (const x of numbers.tick()) if (featureOn(cfg, x.chan, "numbers")) numbersEnded(x); });
+      guard("word chain", () => { for (const x of chain.tick()) if (featureOn(cfg, x.chan, "wordChain")) endedOnOwn(x, "word chain"); });
+      guard("bingo", () => { for (const x of bingo.tick()) if (featureOn(cfg, x.chan, "bingo") && aroundFor(x.chan, 10 * 60_000).length) endedOnOwn(x, "bingo"); });
+      guard("add-on", () => addons.all("tick")); // add-ons' own clocks (run out, wander in...)
     }, 1000);
     globalThis[bombKey].unref?.();
 

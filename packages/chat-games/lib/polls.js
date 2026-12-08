@@ -3,7 +3,9 @@
 import fs from "node:fs";
 import path from "node:path";
 
-const low = (s) => String(s ?? "").toLowerCase();
+// lowercased, and safe as an object key: a nick of __proto__ or constructor (both legal on IRC)
+// would otherwise reach the shared prototype and corrupt every record
+const low = (s) => { const k = String(s ?? "").toLowerCase(); return k === "__proto__" || k === "constructor" ? `${k}\u2063` : k; };
 const oneLine = (s, max) => String(s ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 
 export class Polls {
@@ -16,6 +18,17 @@ export class Polls {
     fs.mkdirSync(path.dirname(this.file), { recursive: true, mode: 0o700 });
     fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(this.polls, null, 1), { mode: 0o600 });
     fs.renameSync(`${this.file}.tmp`, this.file);
+  }
+  // a forgotten nick: their votes come out of every poll (open or closed), and a poll they started is "someone's"
+  forget(nick) {
+    const k = low(nick);
+    let had = false;
+    for (const p of Object.values(this.polls)) {
+      if (p.votes && Object.hasOwn(p.votes, k)) { delete p.votes[k]; had = true; }
+      if (low(p.by) === k) { p.by = "someone"; had = true; }
+    }
+    if (had && this.file) this.#save();
+    return had ? "poll votes" : "";
   }
   open(chan) {
     const p = this.polls[low(chan)];

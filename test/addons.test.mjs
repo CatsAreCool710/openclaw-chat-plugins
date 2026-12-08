@@ -46,6 +46,24 @@ ok(H.all("status").join() === "a's line", "all: only real answers");
 ok(H.all("tick").length === 0 && warned.some((w) => /a tick failed/.test(w)), "a hook that throws is logged and skipped");
 ok(H.first("rewrite", {}) === "`x" && H.first("nothing") === null, "hooks nobody has");
 
+// async hooks: a failure is logged, never left unhandled (that would take the gateway down); only
+// commands may answer later, so an async busy() can't read as "busy" forever
+{
+  let unhandled = 0;
+  const onU = () => unhandled++;
+  process.on("unhandledRejection", onU);
+  const P = hooksFor([{ id: "z", busy: async () => false, tick: async () => { throw new Error("late boom"); },
+    commands: { zz: async () => ({ reply: "later" }), zfail: async () => { throw new Error("cmd boom"); } } }], log);
+  ok(P.first("busy", "#c") === null, "an async busy() counts as no answer");
+  P.all("tick");
+  const r = await P.command("zz", { on: () => true });
+  const f = await P.command("zfail", { on: () => true });
+  await new Promise((res) => setTimeout(res, 20));
+  process.off("unhandledRejection", onU);
+  ok(r?.reply === "later" && f === null, "an async command still answers; a failing one is no answer");
+  ok(unhandled === 0 && warned.some((w) => /z tick failed: Error: late boom/.test(w)) && warned.some((w) => /returned a promise/.test(w)), "late failures are logged, none unhandled");
+}
+
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(fails ? `${fails} FAILED` : "all add-on tests passed");
 process.exit(fails ? 1 : 0);

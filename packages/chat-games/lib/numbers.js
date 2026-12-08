@@ -7,7 +7,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomInt } from "node:crypto";
 
-const low = (s) => String(s ?? "").toLowerCase();
+// lowercased, and safe as an object key: a nick of __proto__ or constructor (both legal on IRC)
+// would otherwise reach the shared prototype and corrupt every record
+const low = (s) => { const k = String(s ?? "").toLowerCase(); return k === "__proto__" || k === "constructor" ? `${k}\u2063` : k; };
 const plural = (n, one, many = `${one}es`) => `${n} ${n === 1 ? one : many}`;
 const GUESS = /^\s*(?:is\s+it\s+|i\s+guess\s+|i\s+say\s+|maybe\s+|guess\s+)?(-?\d{1,6})\s*[?!.]*\s*$/i;
 

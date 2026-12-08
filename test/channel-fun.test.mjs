@@ -126,6 +126,19 @@ ok(/isn't in the swear jar's book/.test(J.word("banana").message), "not a swear 
 ok(/5 cents for heck, frick, darn, frak; .*50 cents for cocksucker, twat, fuck; \$1 for cunt, motherfucker/.test(J.prices().message), J.prices().message);
 ok(/1\. bob \$1\.25, 2\. amy \$1\.10/.test(J.board().message), J.board().message);
 ok(countCusses("hello, shell, Hell's Kitchen, hellish") === 1, "hell is a whole word only");
+// a vote buys what people voted for, even if the jar changed while they voted
+{
+  const V = new SwearJar({ file: "" });
+  V.state.total = 1600; // a bucket of fried chicken
+  ok(/on a bucket of fried chicken/.test(V.propose("#v", "amy").message), "the vote names the item");
+  V.state.total = 1200; // something took money out meanwhile: only a pizza now
+  V.yes("#v", "bob");
+  let x = V.yes("#v", "cy");
+  ok(!x.ok && /not enough for a bucket of fried chicken any more/.test(x.message) && V.state.total === 1200, "too little left: nothing else is bought instead");
+  V.state.total = 2600;
+  V.propose("#v", "amy"); V.state.total = 3100; V.yes("#v", "bob"); x = V.yes("#v", "cy");
+  ok(x.ok && /for a duck-shaped pool float/.test(x.message) && V.state.total === 600, "more came in: still what was voted for");
+}
 J.save();
 const J2 = new SwearJar({ file: path.join(dir, "old-jar.json") });
 fs.writeFileSync(path.join(dir, "old-jar.json"), JSON.stringify({ total: 100, players: { cy: { nick: "cy", cusses: 4, cents: 100, words: { heck: 1, fuck: 3 } } } }));

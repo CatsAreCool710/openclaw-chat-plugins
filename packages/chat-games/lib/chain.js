@@ -7,7 +7,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomInt } from "node:crypto";
 
-const low = (s) => String(s ?? "").toLowerCase();
+// lowercased, and safe as an object key: a nick of __proto__ or constructor (both legal on IRC)
+// would otherwise reach the shared prototype and corrupt every record
+const low = (s) => { const k = String(s ?? "").toLowerCase(); return k === "__proto__" || k === "constructor" ? `${k}\u2063` : k; };
 const WORD = /^\s*([a-z][a-z'-]{1,23})\s*[.!]*\s*$/i;
 
 // A word list on disk (one word per line), checked locally: nothing played leaves the server.
@@ -86,6 +88,10 @@ export class WordChain {
       if (real !== null && !this.lookup.local) this.state.known[w] = real;
     }
     if (this.get(chan) !== g) return null; // it ended while the word was being looked up
+    // someone else's word may have landed while this one was being looked up: check again
+    if (w[0] !== g.letter) return { ok: false, quiet: true, message: `Too slow, ${nick}: ${g.last} got in first. Next letter: ${g.letter.toUpperCase()}.` };
+    if (g.used.has(w)) return { ok: false, quiet: true, message: `${w} was just used. Still ${g.letter.toUpperCase()}.` };
+    if (g.lastNick && low(g.lastNick) === low(nick)) return { ok: false, quiet: true, message: `Let someone else go, ${nick}. Next letter: ${g.letter.toUpperCase()}.` };
     if (real === false) return { ok: false, quiet: true, message: `${w} isn't in my dictionary. Still ${g.letter.toUpperCase()}.` };
     g.used.add(w);
     g.last = w;

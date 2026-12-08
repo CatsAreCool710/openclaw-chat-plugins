@@ -175,6 +175,15 @@ ok(/^The house spots cy 100 credits\. cy bets 5\./.test(r.message) && credits("c
 B.stand({ nick: "cy" });
 W.player("cy").credits = 0;
 ok(/tops you up again tomorrow/.test(B.deal({ nick: "cy", chan: "#c", bet: "" }).message) && /tops you up again tomorrow/.test(W.spin({ nick: "cy", bet: "" }).message), "one top-up a day, across both games");
+// everything on the table isn't broke: no top-up from the slots until the hand is settled
+W.player("fay") ?? W.fund("fay");
+W.player("fay").credits = 40;
+deal("fay", "40", "10", "10", "7", "9");
+r = W.spin({ nick: "fay", bet: "1" });
+ok(!r.ok && /your credits are on the blackjack table/.test(r.message) && credits("fay") === 0 && !W.player("fay").topUp, r.message);
+B.stand({ nick: "fay" });
+ok(credits("fay") === 0 && /The house spots fay 100/.test(W.spin({ nick: "fay", bet: "1" }).message), "settled and lost: now the top-up");
+ok(!W.spin({ nick: "gus", bet: "lots" }).ok && !W.player("gus"), "a bad bet leaves no player record");
 b = credits("amy");
 const sp = W.spin({ nick: "amy", bet: "5" });
 ok(sp.ok && W.player("amy").credits === b - 5 + sp.win, "slots spends the same credits");

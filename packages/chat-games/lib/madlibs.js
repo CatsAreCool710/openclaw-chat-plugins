@@ -5,7 +5,9 @@
 import fs from "node:fs";
 import path from "node:path";
 
-const low = (s) => String(s ?? "").toLowerCase();
+// lowercased, and safe as an object key: a nick of __proto__ or constructor (both legal on IRC)
+// would otherwise reach the shared prototype and corrupt every record
+const low = (s) => { const k = String(s ?? "").toLowerCase(); return k === "__proto__" || k === "constructor" ? `${k}\u2063` : k; };
 
 // {label} marks a blank. Labels are read out as the prompt ("Give me an adjective").
 export const TEMPLATES = [

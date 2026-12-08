@@ -11,7 +11,9 @@
 import { randomInt } from "node:crypto";
 import { parseBet, MIN_BET, MAX_BET, DEFAULT_BET } from "./slots.js";
 
-const low = (s) => String(s ?? "").toLowerCase();
+// lowercased, and safe as an object key: a nick of __proto__ or constructor (both legal on IRC)
+// would otherwise reach the shared prototype and corrupt every record
+const low = (s) => { const k = String(s ?? "").toLowerCase(); return k === "__proto__" || k === "constructor" ? `${k}\u2063` : k; };
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const list = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs.join(""));
 

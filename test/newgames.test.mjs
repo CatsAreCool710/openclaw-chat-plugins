@@ -72,6 +72,24 @@ ok(over.length === 1 && /Time's up: nobody found a word starting with T/.test(ov
 ok(/amy at word chain: 2 words played, longest chain 3/.test(W.stats("amy").message), W.stats("amy").message);
 ok(W.forget("amy") && !W.state.players.amy, "forget");
 
+// words arriving while the online dictionary is still checking one: only the first that still fits counts
+{
+  let release;
+  const slow = async () => { await new Promise((res) => { release = res; }); return true; };
+  const W3 = new WordChain({ file: "", words: ["penguin"], now: () => t, rand: () => 0, lookup: async (w) => slow(w) });
+  W3.start({ chan: "#s", by: "amy" });
+  const p1 = W3.play({ chan: "#s", nick: "amy", text: "night" });
+  const r1 = release;
+  const p2 = W3.play({ chan: "#s", nick: "amy", text: "noodle" });
+  const r2 = release;
+  const p3 = W3.play({ chan: "#s", nick: "bob", text: "night" });
+  const r3 = release;
+  r1(); const a = await p1;
+  r2(); r3();
+  const [b, c] = await Promise.all([p2, p3]);
+  ok(a.ok && !b.ok && !c.ok && W3.get("#s").count === 1 && W3.get("#s").letter === "t", `one word in, the racers refused (${b.message} / ${c.message})`);
+}
+
 console.log("word chain with a word list on the server");
 fs.writeFileSync(path.join(dir, "words.txt"), "nest\r\ntiger\nrabbit\n");
 const L = wordListLookup(path.join(dir, "words.txt"));
@@ -98,6 +116,12 @@ ok(/play something today to keep it going/.test(S.of("amy").message), "yesterday
 now += 86_400_000;
 ok(/no streak going\. Best: 7 days; 7 days played/.test(S.of("amy").message), S.of("amy").message);
 ok(S.played("amy") === "" && /1 day in a row/.test(S.of("amy").message), "a missed day starts over, quietly");
+{
+  const lines = [];
+  for (let i = 1; i < 30; i++) { now += 86_400_000; lines.push(S.played("amy")); }
+  ok(lines[5] === "" && /30 days in a row/.test(S.of("amy").message), "a second week-long streak isn't announced again (not a new best)");
+  ok(/a month \(30 days in a row\)/.test(lines[28]), `but a new best is: ${lines[28]}`);
+}
 ok(S.forget("amy") === "daily streak" && /hasn't played/.test(S.of("amy").message), "forget");
 
 console.log("custom titles");

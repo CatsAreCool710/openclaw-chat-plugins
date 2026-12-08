@@ -3,7 +3,9 @@ import path from "node:path";
 // XP and levels across every game, worked out from the stats (like achievements), so they never
 // disagree with them. Each thing you do is worth some XP; achievements are worth 25 each; scenes in
 // shared stories count too. Levels get steadily further apart, and each has a title.
-const low = (s) => String(s ?? "").toLowerCase();
+// lowercased, and safe as an object key: a nick of __proto__ or constructor (both legal on IRC)
+// would otherwise reach the shared prototype and corrupt every record
+const low = (s) => { const k = String(s ?? "").toLowerCase(); return k === "__proto__" || k === "constructor" ? `${k}\u2063` : k; };
 const n = (v) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 
 // game key -> { field: xp each }

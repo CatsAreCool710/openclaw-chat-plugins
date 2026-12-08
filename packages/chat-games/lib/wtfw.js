@@ -5,7 +5,9 @@
 import fs from "node:fs";
 import path from "node:path";
 
-const low = (s) => String(s ?? "").toLowerCase();
+// lowercased, and safe as an object key: a nick of __proto__ or constructor (both legal on IRC)
+// would otherwise reach the shared prototype and corrupt every record
+const low = (s) => { const k = String(s ?? "").toLowerCase(); return k === "__proto__" || k === "constructor" ? `${k}\u2063` : k; };
 const pick = (xs, rand) => xs[Math.floor(rand() * xs.length)];
 const US = { al: "alabama", ak: "alaska", az: "arizona", ar: "arkansas", ca: "california", co: "colorado", ct: "connecticut", de: "delaware", fl: "florida", ga: "georgia",
   hi: "hawaii", id: "idaho", il: "illinois", in: "indiana", ia: "iowa", ks: "kansas", ky: "kentucky", la: "louisiana", me: "maine", md: "maryland", ma: "massachusetts",
@@ -154,8 +156,8 @@ export class Wtfw {
       const wind = r(c.wind_speed_10m) ? `wind ${r(c.wind_speed_10m)} ${spd} from the ${fromDir(c.wind_direction_10m)}` : "no wind";
       const feels = Math.abs(r(c.apparent_temperature) - r(c.temperature_2m)) >= 3 ? ` (feels like ${r(c.apparent_temperature)}${deg})` : "";
       const facts = `${place.name}: ${r(c.temperature_2m)}${deg}${feels}, ${SKY(Number(c.weather_code))}, ${wind}. ` +
-        `Today ${r(day.temperature_2m_max?.[0])}/${r(day.temperature_2m_min?.[0])}${deg}${pp(0)}. ` +
-        `Tomorrow ${SKY(Number(day.weather_code?.[1]))}, ${r(day.temperature_2m_max?.[1])}/${r(day.temperature_2m_min?.[1])}${deg}${pp(1)}.`;
+        `Today high ${r(day.temperature_2m_max?.[0])}, low ${r(day.temperature_2m_min?.[0])}${deg}${pp(0)}. ` +
+        `Tomorrow ${SKY(Number(day.weather_code?.[1]))}, high ${r(day.temperature_2m_max?.[1])}, low ${r(day.temperature_2m_min?.[1])}${deg}${pp(1)}.`;
       const lines = explicit ? RUDE[mood] : m;
       return { ok: true, explicit, place: place.name, mood, emoji: m.emoji, headline: pick(lines.heads, this.rand), quip: pick(lines.quips, this.rand), facts };
     } catch (e) {

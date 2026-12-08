@@ -9,7 +9,9 @@ import path from "node:path";
 import { SPECIES } from "./fishing.js";
 import { levelsFrom } from "./levels.js";
 
-const low = (s) => String(s ?? "").toLowerCase();
+// lowercased, and safe as an object key: a nick of __proto__ or constructor (both legal on IRC)
+// would otherwise reach the shared prototype and corrupt every record
+const low = (s) => { const k = String(s ?? "").toLowerCase(); return k === "__proto__" || k === "constructor" ? `${k}\u2063` : k; };
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 
 // Add-ons (see lib/addons.js) push their own games onto GAMES, and functions onto EXTRAS:

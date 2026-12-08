@@ -6,7 +6,9 @@
 import fs from "node:fs";
 import path from "node:path";
 
-const low = (s) => String(s ?? "").toLowerCase();
+// lowercased, and safe as an object key: a nick of __proto__ or constructor (both legal on IRC)
+// would otherwise reach the shared prototype and corrupt every record
+const low = (s) => { const k = String(s ?? "").toLowerCase(); return k === "__proto__" || k === "constructor" ? `${k}\u2063` : k; };
 const cleanNick = (s) => String(s ?? "").replace(/[\u0000-\u001f]/g, "").trim().replace(/[.!?,:;]+$/, "").slice(0, 30);
 const pickOne = (list, rand) => list[Math.floor(rand() * list.length)];
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -359,10 +361,11 @@ const THINGS = {
 };
 const CAT_WORDS = { animal: "an animal", food: "something to eat or drink", thing: "an everyday thing", vehicle: "a way to get around", place: "a place" };
 const CAT_ALIASES = { animals: "animal", food: "food", foods: "food", drink: "food", object: "thing", objects: "thing", things: "thing", vehicle: "vehicle", vehicles: "vehicle", place: "place", places: "place" };
-const norm = (s) => low(s).replace(/[^a-z0-9 ]+/g, " ")
-  .replace(/^\s*(is it|it's|its|it is|maybe|could it be|i think it's|i guess|my guess is|guess)\b/g, "")
+const norm = (s) => low(s).replace(/['\u2019]/g, "").replace(/[^a-z0-9 ]+/g, " ")
+  .replace(/^\s*(?:(?:i think|i guess|i bet|my guess is|my guess|guess|maybe|perhaps|how about|what about|so|ok|okay|oh)\s+)*(?:is it|its|it is|could it be|would it be|is that)?\b/g, "")
   .replace(/\b(a|an|the|some)\b/g, " ").replace(/\s+/g, " ").trim();
-const singular = (w) => w.replace(/(?<=..)(es|s)$/, "");
+const forms = (w) => new Set([w, w.replace(/(?<=..)s$/, ""), w.replace(/(?<=..)es$/, "")]);
+const sameThing = (a, b) => { const fb = forms(b); return [...forms(a)].some((x) => fb.has(x)); };
 export class TwentyQ {
   constructor(store, { rand = Math.random, now = () => Date.now(), maxQuestions = 20, idleMs = 30 * 60_000 } = {}) {
     Object.assign(this, { store, rand, now, max: maxQuestions, idleMs });
@@ -416,14 +419,14 @@ export class TwentyQ {
     if (!g) return { ok: false, message: "No game of 20 Questions is running." };
     const said = norm(guess);
     if (!said) return { ok: false, message: "What's the guess?" };
-    const hit = accept || g.names.some((n) => { const m = norm(n); return said === m || singular(said) === singular(m) || said.endsWith(` ${m}`); });
+    const hit = accept || g.names.some((n) => sameThing(said, norm(n)));
     g.at = this.now();
     if (hit) {
       this.games.delete(low(chan));
       const p = this.#p(nick);
       p.wins++;
       this.store.save();
-      return { ok: true, won: true, message: `Yes! It was ${g.secret}. ${nick} got it after ${plural(g.asked + 1, "question")}. ${nick} has won ${plural(p.wins, "game")} of 20 Questions.` };
+      return { ok: true, won: true, message: `Yes! It was ${g.secret}. ${nick} got it after ${plural(Math.min(g.asked + 1, this.max), "question")}. ${nick} has won ${plural(p.wins, "game")} of 20 Questions.` };
     }
     g.asked++;
     if (g.final || g.asked >= this.max) {

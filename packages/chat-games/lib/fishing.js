@@ -6,7 +6,9 @@
 // creel, to keep, release (tagged, it may be caught again bigger) or give away, and every species
 // you land goes in your collection.
 
-const low = (s) => String(s ?? "").toLowerCase();
+// lowercased, and safe as an object key: a nick of __proto__ or constructor (both legal on IRC)
+// would otherwise reach the shared prototype and corrupt every record
+const low = (s) => { const k = String(s ?? "").toLowerCase(); return k === "__proto__" || k === "constructor" ? `${k}\u2063` : k; };
 // text as it's compared on the way out: control codes (IRC colors) and runs of spaces don't matter
 const norm = (s) => String(s ?? "").replace(/[\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
 const cleanNick = (s) => String(s ?? "").replace(/[\u0000-\u001f]/g, "").trim().replace(/^@/, "").replace(/[.!?,:;]+$/, "").slice(0, 30);
@@ -523,7 +525,7 @@ export class Fishing {
     const p = this.#p(nick);
     const k = BAIT_NAMES[low(String(what ?? "").trim())];
     if (!String(what ?? "").trim()) {
-      const now = p.bait ? `${nick} has ${BAITS[p.bait.kind].say} on, good for ${plural(p.bait.left, "more cast")}. ` : "";
+      const now = p.bait ? `${nick} has ${BAITS[p.bait.kind]?.say ?? p.bait.kind} on, good for ${plural(p.bait.left, "more cast")}. ` : "";
       return { ok: true, quiet: !now, message: `${now}Bait: ${baitList().join(", ")}. Say ${this.cmd}bait and one.` };
     }
     if (!k) return { ok: false, quiet: true, message: `There's no bait called "${String(what).slice(0, 30)}". Try ${orList(Object.keys(BAITS))}.` };
@@ -611,6 +613,7 @@ export class Fishing {
     if (!ps.length) return { ok: true, message: "Nobody has caught a fish yet." };
     const big = [...ps].sort((a, b) => b.best.lbs - a.best.lbs).slice(0, 5).map((p, i) => `${i + 1}. ${p.nick}, ${p.best.lbs} pound ${p.best.name}`).join("; ");
     const most = all.filter((p) => p.total > 0).sort((a, b) => b.total - a.total).slice(0, 3).map((p) => `${p.nick} ${p.total} pounds`).join(", ");
-    return { ok: true, message: `Biggest catches: ${big}. Most pounds caught: ${most}.` };
+    // (everything released: nobody has pounds to their name, so that part is left out)
+    return { ok: true, message: `Biggest catches: ${big}.${most ? ` Most pounds caught: ${most}.` : ""}` };
   }
 }

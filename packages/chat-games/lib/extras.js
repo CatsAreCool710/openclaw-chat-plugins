@@ -4,8 +4,12 @@
 import fs from "node:fs";
 import path from "node:path";
 
-const low = (s) => String(s ?? "").toLowerCase();
-export const FIELDS = ["snakeEyes", "crits", "oracle", "clockWins", "lateNights"];
+// lowercased, and safe as an object key: a nick of __proto__ or constructor (both legal on IRC)
+// would otherwise reach the shared prototype and corrupt every record
+const low = (s) => { const k = String(s ?? "").toLowerCase(); return k === "__proto__" || k === "constructor" ? `${k}\u2063` : k; };
+// the counters the games keep here (add-ons may add their own: any short camelCase name works)
+export const FIELDS = ["snakeEyes", "crits", "oracle", "clockWins", "lateNights", "madlibWords", "pollVotes", "wordleWins", "hangmanWins", "unscrambleWins", "curdled", "duckPecks"];
+const FIELD_NAME = /^[a-z][a-zA-Z0-9]{1,30}$/;
 
 // what a dice roll was worth: { snakeEyes, crits } from roll()'s sets
 export function diceFeats(sets = []) {
@@ -30,7 +34,7 @@ export class Counters {
     fs.renameSync(`${this.file}.tmp`, this.file);
   }
   add(nick, field, n = 1) {
-    if (!nick || !(n > 0) || !FIELDS.includes(field)) return;
+    if (!nick || !(n > 0) || !FIELD_NAME.test(String(field)) || field === "nick") return;
     const p = (this.state.players[low(nick)] ??= { nick });
     p.nick = nick;
     p[field] = (p[field] ?? 0) + n;

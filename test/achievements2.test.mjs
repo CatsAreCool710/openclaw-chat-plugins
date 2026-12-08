@@ -33,8 +33,8 @@ ok(diceFeats(roll("2d6", ones).sets).snakeEyes === 1 && diceFeats(roll("3d6", on
 ok(diceFeats(roll("2d20+3", twenties).sets).crits === 2 && diceFeats(roll("d6", twenties).sets).crits === 0, "natural 20s counted on d20s only");
 ok(hourIn(Date.UTC(2026, 11, 8, 12), "America/Anchorage") === 3, "3 am in Anchorage");
 const C = new Counters({ file: path.join(dir, "x.json") });
-C.add("dan", "oracle"); C.add("dan", "crits", 0); C.add("dan", "bogus");
-ok(C.get("dan", "oracle") === 1 && C.get("dan", "crits") === 0 && !("bogus" in C.state.players.dan), "only known counts, never zero");
+C.add("dan", "oracle"); C.add("dan", "crits", 0); C.add("dan", "bad name!");
+ok(C.get("dan", "oracle") === 1 && C.get("dan", "crits") === 0 && !("bad name!" in C.state.players.dan), "well-formed counts only, never zero");
 const N = new NumberGame({ file: path.join(dir, "n.json"), rand: () => 4 });
 N.start({ chan: "#c", by: "eve", max: 10, mode: "warm" });
 N.guess({ chan: "#c", nick: "eve", text: "5" });

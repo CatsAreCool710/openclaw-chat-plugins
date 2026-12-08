@@ -72,8 +72,21 @@ export function loadAddons(list, host, log = console) {
 
 // Calls into the add-ons, each guarded so one broken add-on can't break a game.
 export function hooksFor(list = [], log = console) {
-  const safe = (a, hook, args) => {
-    try { return a[hook](...args); } catch (e) { log.warn?.(`chat-games: add-on ${a.id} ${hook} failed: ${e?.stack ?? e}`); return null; }
+  const warned = new Set();
+  // a hook that returns a promise: its failure is logged, never left unhandled (that would take the
+  // gateway down). Only commands may answer later; for every other hook a promise counts as no answer
+  // (an async busy() would otherwise read as "busy" forever).
+  const safe = (a, hook, args, later = false) => {
+    try {
+      const r = a[hook](...args);
+      if (r && typeof r.then === "function") {
+        const caught = Promise.resolve(r).catch((e) => { log.warn?.(`chat-games: add-on ${a.id} ${hook} failed: ${e?.stack ?? e}`); return null; });
+        if (later) return caught;
+        if (!warned.has(`${a.id}.${hook}`)) { warned.add(`${a.id}.${hook}`); log.warn?.(`chat-games: add-on ${a.id} ${hook} returned a promise; only commands may be async, so it's ignored`); }
+        return null;
+      }
+      return r;
+    } catch (e) { log.warn?.(`chat-games: add-on ${a.id} ${hook} failed: ${e?.stack ?? e}`); return null; }
   };
   const has = (hook) => list.filter((a) => typeof a[hook] === "function");
   return {
@@ -94,7 +107,7 @@ export function hooksFor(list = [], log = console) {
         const f = a.commands?.[name];
         if (typeof f !== "function") continue;
         if (a.feature !== false && !c.on(a.feature ?? a.id)) continue;
-        const r = safe({ id: a.id, run: f }, "run", [c]);
+        const r = safe({ id: a.id, run: f }, "run", [c], true);
         if (r != null) return r;
       }
       return null;

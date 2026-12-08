@@ -6,7 +6,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomInt } from "node:crypto";
 
-const low = (s) => String(s ?? "").toLowerCase();
+// lowercased, and safe as an object key: a nick of __proto__ or constructor (both legal on IRC)
+// would otherwise reach the shared prototype and corrupt every record
+const low = (s) => { const k = String(s ?? "").toLowerCase(); return k === "__proto__" || k === "constructor" ? `${k}\u2063` : k; };
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 // emoji (kept for add-ons; the reels are said as names), weight on a reel, three-of-a-kind pays (times the bet);
 // one/two: what one or two of it pays when it isn't three of a kind (one: 1 is the bet back)
@@ -71,6 +73,8 @@ export class Slots {
   fund(nick) {
     const p = this.#p(nick);
     if (p.credits >= MIN_BET) return { p, note: "" };
+    // credits out on the blackjack table aren't gone: no top-up until that hand is settled
+    if (this.state.bjHands?.[low(nick)]) return { p, broke: true, message: `${nick}, your credits are on the blackjack table. Finish that hand first (${this.cmd}hit or ${this.cmd}stand).` };
     const today = this.day(this.now());
     if (p.topUp === today) return { p, broke: true, message: `${nick}, you're out of credits. The house tops you up again tomorrow.` };
     p.credits = START;
@@ -103,15 +107,16 @@ export class Slots {
   }
   // `slots, `slots 20, `slots max
   spin({ nick, bet: raw = "" }) {
-    const p = this.#p(nick);
     const now = this.now();
     const wait = this.cooldownMs - (now - (this.last.get(low(nick)) ?? -Infinity));
     if (wait > 0) return { ok: false, quiet: true, message: `The reels are still spinning, ${nick}. Give it ${plural(Math.ceil(wait / 1000), "second")}.` };
-    const first = p.spins === 0;
     const want = parseBet(raw);
     if (want == null) return { ok: false, quiet: true, message: `Bet ${MIN_BET} to ${MAX_BET} credits, like ${this.cmd}slots 20 (just ${this.cmd}slots bets ${DEFAULT_BET}).` };
+    // only now is there a player (a bad bet or a wait leaves no record behind)
     const f = this.fund(nick);
     if (f.broke) return { ok: false, quiet: true, message: f.message };
+    const p = f.p;
+    const first = p.spins === 0;
     const note = f.note;
     const bet = Math.min(want, p.credits);
     this.last.set(low(nick), now);

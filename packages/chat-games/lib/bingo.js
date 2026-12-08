@@ -9,7 +9,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomInt } from "node:crypto";
 
-const low = (s) => String(s ?? "").toLowerCase();
+// lowercased, and safe as an object key: a nick of __proto__ or constructor (both legal on IRC)
+// would otherwise reach the shared prototype and corrupt every record
+const low = (s) => { const k = String(s ?? "").toLowerCase(); return k === "__proto__" || k === "constructor" ? `${k}\u2063` : k; };
 // things this channel says; owners add and remove, anyone can suggest
 export const PHRASES = [
   "coffee", "tea", "brb", "lol", "good morning", "good night", "bedtime", "lunch", "pizza", "snow", "cold", "rain", "weather",
@@ -199,6 +201,12 @@ export class Bingo {
     const q0 = this.state.queue.length;
     this.state.queue = this.state.queue.filter((x) => low(x.by) !== k);
     if (this.state.queue.length !== q0) had = true;
+    // a round going now: squares they found stay found, by "someone"
+    for (const r of Object.values(this.state.rounds ?? {})) {
+      for (const c of r.cells ?? []) if (c.by && low(c.by) === k) { c.by = "someone"; had = true; }
+      if (r.lastFind && Object.hasOwn(r.lastFind, k)) { delete r.lastFind[k]; had = true; }
+      if (low(r.by) === k) { r.by = "someone"; had = true; }
+    }
     if (had) this.save();
     return had ? "bingo stats" : "";
   }

@@ -6,7 +6,9 @@
 import fs from "node:fs";
 import path from "node:path";
 
-const low = (s) => String(s ?? "").toLowerCase();
+// lowercased, and safe as an object key: a nick of __proto__ or constructor (both legal on IRC)
+// would otherwise reach the shared prototype and corrupt every record
+const low = (s) => { const k = String(s ?? "").toLowerCase(); return k === "__proto__" || k === "constructor" ? `${k}\u2063` : k; };
 export const money = (cents) => (cents % 100 ? `$${(cents / 100).toFixed(2)}` : `$${cents / 100}`);
 // a price: "10 cents", "$1"
 const price = (c) => (c < 100 ? `${c} cents` : money(c));
@@ -213,8 +215,10 @@ export class SwearJar {
   #tooLittle() { return { ok: false, quiet: true, message: `The jar has ${money(this.state.total)}: not enough to buy anything yet. It takes ${money(BUYS[0][0])}.` }; }
   // the jar (from $5) buys the biggest thing it can; it's kept, so `jar and `jar receipts can say so.
   // Owners spend it alone; anyone else's spend goes to a vote (propose), and backers are who said yes.
-  spend(by, { backers = [] } = {}) {
-    const item = this.#item();
+  // item: what a vote agreed on (it's still bought only if the jar can afford it)
+  spend(by, { backers = [], item: agreed } = {}) {
+    if (agreed && this.state.total < agreed[0]) return { ok: false, message: `🗳 The vote passed, but the jar's down to ${money(this.state.total)} now: not enough for ${agreed[1]} any more.` };
+    const item = agreed ?? this.#item();
     if (!item) return this.#tooLittle();
     this.state.total -= item[0];
     (this.state.spent ??= []).push({ what: item[1], cents: item[0], by, at: this.now(), ...(backers.length ? { backers } : {}) });
@@ -249,7 +253,7 @@ export class SwearJar {
     const left = VOTES_NEEDED - v.yes.size;
     if (left > 0) return { ok: true, message: `🗳 ${nick} says yes to ${v.item[1]}. ${left === 1 ? "One more" : `${left} more`} and it's spent.` };
     this.votes.delete(k);
-    return this.spend(v.by, { backers: v.names.slice(1) });
+    return this.spend(v.by, { backers: v.names.slice(1), item: v.item }); // what people voted for, not whatever it'd buy now
   }
 
   // ---- stealing from the jar ----

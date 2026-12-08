@@ -4,7 +4,9 @@
 import fs from "node:fs";
 import path from "node:path";
 
-const low = (s) => String(s ?? "").toLowerCase();
+// lowercased, and safe as an object key: a nick of __proto__ or constructor (both legal on IRC)
+// would otherwise reach the shared prototype and corrupt every record
+const low = (s) => { const k = String(s ?? "").toLowerCase(); return k === "__proto__" || k === "constructor" ? `${k}\u2063` : k; };
 export const MILESTONES = [7, 30, 100, 365];
 
 export function dayKey(t, timeZone = "America/Anchorage") {
@@ -27,7 +29,8 @@ export class Streaks {
     fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(this.state, null, 1), { mode: 0o600 });
     fs.renameSync(`${this.file}.tmp`, this.file);
   }
-  // someone played something: returns a milestone line the first time a round number is reached
+  // someone played something: returns a milestone line when a round number is reached for the
+  // first time ever (a new personal best), so rebuilding a lost streak doesn't announce it again
   played(nick) {
     if (!nick) return "";
     const today = dayKey(this.now(), this.timeZone);
@@ -38,10 +41,11 @@ export class Streaks {
     p.current = p.last && daysBetween(p.last, today) === 1 ? p.current + 1 : 1;
     p.last = today;
     p.days++;
+    const prevBest = p.best;
     p.best = Math.max(p.best, p.current);
     this.dirty = true;
     this.save();
-    if (!MILESTONES.includes(p.current)) return "";
+    if (!MILESTONES.includes(p.current) || p.current <= prevBest) return "";
     const what = { 7: "a whole week", 30: "a month", 100: "a hundred days", 365: "a full year" }[p.current];
     return `Streak: ${nick} has played every day for ${what} (${p.current} days in a row)!`;
   }

@@ -4,7 +4,9 @@
 import fs from "node:fs";
 import { SPECIES } from "./fishing.js";
 
-const low = (s) => String(s ?? "").toLowerCase();
+// lowercased, and safe as an object key: a nick of __proto__ or constructor (both legal on IRC)
+// would otherwise reach the shared prototype and corrupt every record
+const low = (s) => { const k = String(s ?? "").toLowerCase(); return k === "__proto__" || k === "constructor" ? `${k}\u2063` : k; };
 const at = (v, game, field) => v[game]?.[field] ?? 0;
 
 export const ACHIEVEMENTS = [
@@ -80,7 +82,7 @@ export const ACHIEVEMENTS = [
   { id: "madlib-25", since: 5, game: "Mad libs", title: "Wordplay", desc: "gave 25 mad lib words", test: (v) => at(v, "extras", "madlibWords") >= 25 },
   { id: "jar-burglar", since: 6, game: "Swear jar", title: "Cat burglar", desc: "got away with 5 swear jar heists", test: (v) => at(v, "swearjar", "steals") >= 5 },
   { id: "slots-jackpot", since: 7, game: "Slots", title: "Jackpot!", desc: "won the slots jackpot", test: (v) => at(v, "slots", "jackpots") >= 1 },
-  { id: "slots-boom", since: 7, game: "Slots", title: "Kaboom", desc: "blew up the slot machine", test: (v) => at(v, "slots", "booms") >= 1 },
+  { id: "slots-boom", since: 7, game: "Slots", title: "Short circuit", desc: "blew up the slot machine", test: (v) => at(v, "slots", "booms") >= 1 },
   { id: "slots-100", since: 7, game: "Slots", title: "One-armed bandit", desc: "pulled the lever 100 times", test: (v) => at(v, "slots", "spins") >= 100 },
   { id: "bj-blackjack", since: 8, game: "Blackjack", title: "Blackjack!", desc: "was dealt a blackjack", test: (v) => at(v, "blackjack", "blackjacks") >= 1 },
   { id: "bj-charlie", since: 8, game: "Blackjack", title: "Five-card Charlie", desc: "drew five cards without busting", test: (v) => at(v, "blackjack", "charlies") >= 1 },

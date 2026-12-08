@@ -5,7 +5,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { Fishing } from "./fishing.js";
 
-const low = (s) => String(s ?? "").toLowerCase();
+// lowercased, and safe as an object key: a nick of __proto__ or constructor (both legal on IRC)
+// would otherwise reach the shared prototype and corrupt every record
+const low = (s) => { const k = String(s ?? "").toLowerCase(); return k === "__proto__" || k === "constructor" ? `${k}\u2063` : k; };
 const cleanNick = (s) => String(s ?? "").replace(/[\u0000-\u001f]/g, "").trim().replace(/[.!?,:;]+$/, "").slice(0, 30);
 const pickOne = (list, rand) => list[Math.floor(rand() * list.length)];
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -336,6 +338,9 @@ export function makeOutdoor({ file, rand, now, ducks = {}, snow = {}, fish = {} 
       if (s.ducks.artFans?.[k]) { delete s.ducks.artFans[k]; parts.push("duck art setting"); }
       if (s.fish.players[k]) { delete s.fish.players[k]; parts.push("fishing stats"); }
       for (const [name, r] of Object.entries(s.fish.records)) if (low(r.nick) === k) delete s.fish.records[name];
+      // their name on a released fish's tag, and on fish they gave away, becomes "someone"
+      for (const t of s.fish.tagged ?? []) if (low(t.by) === k) { t.by = "someone"; parts.includes("fish tags") || parts.push("fish tags"); }
+      for (const p of Object.values(s.fish.players)) for (const f of p.creel ?? []) if (f.from && low(f.from) === k) { f.from = "someone"; parts.includes("gifts") || parts.push("gifts"); }
       if (parts.length) store.save();
       return parts.join(", ");
     },

@@ -7,7 +7,9 @@
 // counted, an ending they set is only ever offered (never forced), and the oracle answers questions
 // about the world, never about what their character does.
 
-const low = (s) => String(s ?? "").toLowerCase();
+// lowercased, and safe as an object key: a nick of __proto__ or constructor (both legal on IRC)
+// would otherwise reach the shared prototype and corrupt every record
+const low = (s) => { const k = String(s ?? "").toLowerCase(); return k === "__proto__" || k === "constructor" ? `${k}\u2063` : k; };
 const clean = (s, n) => String(s ?? "").replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
 export const MODES = { story: "pure story", light: "light", crunchy: "crunchy" };
 const MODE_ALIAS = { pure: "story", none: "story", off: "story", nodice: "story", "no-dice": "story", narrative: "story",

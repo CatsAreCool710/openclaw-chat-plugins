@@ -129,6 +129,13 @@ r = 0.999; // place: swimming pool (alias pool)
 P.twentyq.start({ chan: "#c", by: "amy", category: "place" });
 ok(P.twentyq.secretNames("#c").includes("pool"), "aliases");
 ok(P.twentyq.guess({ chan: "#c", nick: "bob", guess: "pools" }).won, "plural and alias");
+// the whole guess is the thing: "not a penguin" and "a dog or a penguin" aren't guessing penguin
+{
+  const Z = makeParlor({ now: () => t, rand: () => 0 });
+  const tries = (guess) => { Z.twentyq.start({ chan: "#z", category: "animals" }); const g = Z.twentyq.guess({ chan: "#z", nick: "zed", guess }); Z.twentyq.stop("#z"); return Boolean(g.won); };
+  ok(!tries("not a penguin") && !tries("is it a dog or a penguin") && !tries("emperor penguin? no"), "a guess that only ends with it doesn't win");
+  ok(tries("it's a penguin") && tries("I think it is a penguin") && tries("how about the penguins!") && tries("Penguins"), "the ways a real guess is put");
+}
 r = 0.5;
 const Q = makeParlor({ now: () => t, rand: () => r, twentyq: { maxQuestions: 3 } });
 Q.twentyq.start({ chan: "#c", category: "food" });
