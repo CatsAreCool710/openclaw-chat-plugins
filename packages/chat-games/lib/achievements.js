@@ -82,7 +82,11 @@ export const ACHIEVEMENTS = [
   { id: "slots-jackpot", since: 7, game: "Slots", title: "Jackpot!", desc: "won the slots jackpot", test: (v) => at(v, "slots", "jackpots") >= 1 },
   { id: "slots-boom", since: 7, game: "Slots", title: "Kaboom", desc: "blew up the slot machine", test: (v) => at(v, "slots", "booms") >= 1 },
   { id: "slots-100", since: 7, game: "Slots", title: "One-armed bandit", desc: "pulled the lever 100 times", test: (v) => at(v, "slots", "spins") >= 100 },
-  { id: "slots-rich", since: 7, game: "Slots", title: "High roller", desc: "had 1000 slots credits at once", test: (v) => at(v, "slots", "peak") >= 1000 },
+  { id: "bj-blackjack", since: 8, game: "Blackjack", title: "Blackjack!", desc: "was dealt a blackjack", test: (v) => at(v, "blackjack", "blackjacks") >= 1 },
+  { id: "bj-charlie", since: 8, game: "Blackjack", title: "Five-card Charlie", desc: "drew five cards without busting", test: (v) => at(v, "blackjack", "charlies") >= 1 },
+  { id: "bj-double", since: 8, game: "Blackjack", title: "Doubled and won", desc: "doubled down and won the hand", test: (v) => at(v, "blackjack", "doubleWins") >= 1 },
+  { id: "bj-100", since: 8, game: "Blackjack", title: "Regular at the table", desc: "played 100 hands of blackjack", test: (v) => at(v, "blackjack", "hands") >= 100 },
+  { id: "slots-rich", since: 7, game: "Slots", title: "High roller", desc: "had 1000 credits at once", test: (v) => at(v, "slots", "peak") >= 1000 },
   { id: "jar-caught", since: 6, game: "Swear jar", title: "Caught red-handed", desc: "caught stealing from the swear jar 5 times", test: (v) => at(v, "swearjar", "caught") >= 5 },
   { id: "jar-spender", since: 6, game: "Swear jar", title: "Big spender", desc: "started 3 swear jar purchases", test: (v) => at(v, "swearjar", "spends") >= 3 },
   { id: "jar-saint", since: 6, game: "Swear jar", title: "Saint", desc: "a week without cussing", test: (v) => at(v, "swearjar", "bestClean") >= 7 },
@@ -90,7 +94,7 @@ export const ACHIEVEMENTS = [
 ];
 // the games that count as playing for "Jack of all trades" (not writing questions, the jar or streaks)
 // (add-ons push their own game keys onto it, and their achievements onto ACHIEVEMENTS)
-export const PLAYED = ["trivia", "words", "snowball", "ducks", "fish", "bomb", "roulette", "20q", "quickdraw", "bombduel", "rps", "gtn", "bingo", "chain", "slots"];
+export const PLAYED = ["trivia", "words", "snowball", "ducks", "fish", "bomb", "roulette", "20q", "quickdraw", "bombduel", "rps", "gtn", "bingo", "chain", "slots", "blackjack"];
 const version = () => Math.max(...ACHIEVEMENTS.map((a) => a.since ?? 1));
 // add-ons' own values for their achievements: f(stats, nickLower, v) adds to v
 export const VALUES = [];

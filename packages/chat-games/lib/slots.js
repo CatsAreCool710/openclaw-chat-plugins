@@ -33,7 +33,17 @@ export function payRules() {
     gem.length ? `Three ${gem[0].names} pay ${gem[0].three} times plus the jackpot, which grows with every losing bet.` : "",
   ].filter(Boolean).join(" ");
 }
-const MIN_BET = 1, MAX_BET = 50, DEFAULT_BET = 5, POT_START = 100, POT_CUT = 0.1, COOLDOWN_MS = 8000;
+export const MIN_BET = 1, MAX_BET = 50, DEFAULT_BET = 5;
+const POT_START = 100, POT_CUT = 0.1, COOLDOWN_MS = 8000;
+// "", "20", "max": the bet wanted (not yet capped at what the player has); null when it isn't one
+export function parseBet(raw) {
+  const t = String(raw ?? "").trim();
+  if (/^(?:max|all|all\s*in)$/i.test(t)) return MAX_BET;
+  if (t === "") return DEFAULT_BET;
+  if (!/^\d+$/.test(t.replace(/[,\s]|credits?$/gi, ""))) return null;
+  const n = Number(t.replace(/[,\s]|credits?$/gi, ""));
+  return Number.isInteger(n) && n >= MIN_BET ? Math.min(n, MAX_BET) : null;
+}
 
 export class Slots {
   // rand(n): a whole number from 0 to n-1
@@ -56,6 +66,18 @@ export class Slots {
     p.nick = nick;
     return p;
   }
+  // The wallet, shared with blackjack: the player's record, topped up to START if they're broke and
+  // haven't been topped up today. { p, note } or { p, broke, message }. The caller saves.
+  fund(nick) {
+    const p = this.#p(nick);
+    if (p.credits >= MIN_BET) return { p, note: "" };
+    const today = this.day(this.now());
+    if (p.topUp === today) return { p, broke: true, message: `${nick}, you're out of credits. The house tops you up again tomorrow.` };
+    p.credits = START;
+    p.topUp = today;
+    return { p, note: `The house spots ${nick} ${START} credits. ` };
+  }
+  player(nick) { return this.state.players[low(nick)]; }
   #reel() {
     const total = SYMBOLS.reduce((a, s) => a + s.w, 0);
     let r = this.rand(total);
@@ -85,18 +107,13 @@ export class Slots {
     const now = this.now();
     const wait = this.cooldownMs - (now - (this.last.get(low(nick)) ?? -Infinity));
     if (wait > 0) return { ok: false, quiet: true, message: `The reels are still spinning, ${nick}. Give it ${plural(Math.ceil(wait / 1000), "second")}.` };
-    let note = "";
     const first = p.spins === 0;
-    // broke: the house tops you up, once a day
-    if (p.credits < MIN_BET) {
-      if (p.topUp === this.day(now)) return { ok: false, quiet: true, message: `${nick}, you're out of credits. The house tops you up again tomorrow.` };
-      p.credits = START;
-      p.topUp = this.day(now);
-      note = `The house spots ${nick} ${START} credits. `;
-    }
-    const want = /^(?:max|all|all\s*in)$/i.test(String(raw).trim()) ? MAX_BET : String(raw).trim() === "" ? DEFAULT_BET : Number(String(raw).replace(/[^\d]/g, ""));
-    if (!Number.isInteger(want) || want < MIN_BET) return { ok: false, quiet: true, message: `Bet ${MIN_BET} to ${MAX_BET} credits, like ${this.cmd}slots 20 (just ${this.cmd}slots bets ${DEFAULT_BET}).` };
-    const bet = Math.min(want, MAX_BET, p.credits);
+    const want = parseBet(raw);
+    if (want == null) return { ok: false, quiet: true, message: `Bet ${MIN_BET} to ${MAX_BET} credits, like ${this.cmd}slots 20 (just ${this.cmd}slots bets ${DEFAULT_BET}).` };
+    const f = this.fund(nick);
+    if (f.broke) return { ok: false, quiet: true, message: f.message };
+    const note = f.note;
+    const bet = Math.min(want, p.credits);
     this.last.set(low(nick), now);
     const reels = [this.#reel(), this.#reel(), this.#reel()];
     const r = this.#pays(reels);
@@ -126,20 +143,22 @@ export class Slots {
   }
   credits(nick) {
     const p = this.state.players[low(nick)];
-    return { ok: true, message: p ? `${p.nick} has ${plural(p.credits, "credit")} (${plural(p.spins, "spin")}, biggest win ${p.biggest}${p.jackpots ? `, ${plural(p.jackpots, "jackpot")}` : ""}). The jackpot is ${Math.floor(this.state.pot)}.`
-      : `${nick} hasn't played the slots yet. Everyone starts with ${START} credits. The jackpot is ${Math.floor(this.state.pot)}.` };
+    const hands = p?.bj?.hands ?? 0;
+    const played = [p?.spins ? `${plural(p.spins, "spin")}, biggest slots win ${p.biggest}${p.jackpots ? `, ${plural(p.jackpots, "jackpot")}` : ""}` : "", hands ? `${plural(hands, "blackjack hand")}, ${p.bj.wins} won` : ""].filter(Boolean).join("; ");
+    return { ok: true, message: p ? `${p.nick} has ${plural(p.credits, "credit")}${played ? ` (${played})` : ""}. The jackpot is ${Math.floor(this.state.pot)}.`
+      : `${nick} hasn't played slots or blackjack yet. Everyone starts with ${START} credits. The jackpot is ${Math.floor(this.state.pot)}.` };
   }
   board() {
-    const ps = Object.values(this.state.players).filter((p) => p.spins).sort((a, b) => b.credits - a.credits).slice(0, 5);
+    const ps = Object.values(this.state.players).filter((p) => p.spins || p.bj?.hands).sort((a, b) => b.credits - a.credits).slice(0, 5);
     if (!ps.length) return { ok: true, message: `Nobody has played the slots yet. The jackpot is ${Math.floor(this.state.pot)}.` };
     const rich = ps.map((p, i) => `${i + 1}. ${p.nick} ${p.credits}`).join(", ");
-    const big = Object.values(this.state.players).sort((a, b) => b.biggest - a.biggest)[0];
-    return { ok: true, message: `Slots, most credits: ${rich}. Biggest win: ${big.nick}, ${big.biggest}. The jackpot is ${Math.floor(this.state.pot)}.` };
+    const big = Object.values(this.state.players).filter((p) => p.spins).sort((a, b) => b.biggest - a.biggest)[0] ?? { nick: "nobody", biggest: 0 };
+    return { ok: true, message: `Most credits (slots and blackjack): ${rich}. Biggest slots win: ${big.nick}, ${big.biggest}. The jackpot is ${Math.floor(this.state.pot)}.` };
   }
   forget(nick) {
     if (!this.state.players[low(nick)]) return "";
     delete this.state.players[low(nick)];
     this.save();
-    return "slots credits";
+    return "slots and blackjack credits";
   }
 }

@@ -62,10 +62,10 @@ t += 24 * 3600_000;
 ok(spin("cy", "", "lemon", "bell", "fish").ok && credits("cy") === 95, "and again the next day");
 
 console.log("boards and forgetting");
-ok(/^Slots, most credits: 1\. amy \d+, 2\. cy 95, 3\. bob 50\. Biggest win: amy, \d+\. The jackpot is \d+\.$/.test(S.board().message), S.board().message);
-ok(/amy has \d+ credits \(\d+ spins, biggest win \d+, 1 jackpot\)/.test(S.credits("Amy").message) && /zed hasn't played/.test(S.credits("zed").message), "credits");
+ok(/^Most credits \(slots and blackjack\): 1\. amy \d+, 2\. cy 95, 3\. bob 50\. Biggest slots win: amy, \d+\. The jackpot is \d+\.$/.test(S.board().message), S.board().message);
+ok(/amy has \d+ credits \(\d+ spins, biggest slots win \d+, 1 jackpot\)/.test(S.credits("Amy").message) && /zed hasn.t played slots or blackjack/.test(S.credits("zed").message), "credits");
 ok(JSON.parse(fs.readFileSync(file, "utf8")).players.amy.jackpots === 1, "saved");
-ok(S.forget("BOB") === "slots credits" && !S.state.players.bob && S.forget("bob") === "", "forget");
+ok(S.forget("BOB") === "slots and blackjack credits" && !S.state.players.bob && S.forget("bob") === "", "forget");
 ok(START === 100 && SYMBOLS.every((s) => s.emoji && s.name && s.w > 0), "symbols");
 ok(/^Three of a kind pays cherries 4 times your bet, lemons 5, bells 8, fish 10 and ducks 15\. One cherry gives your bet back, two pay double\. Three bombs .* Three gems pay 25 times plus the jackpot/.test(payRules()), payRules());
 // over many spins the house keeps a little

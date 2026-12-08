@@ -44,7 +44,11 @@ export const GAMES = [
   { key: "rps", title: "Rock paper scissors", file: "rps.json", rows: (d) => d.players, rank: "wins",
     fields: [["wins", "Won"], ["losses", "Lost"], ["ties", "Tied"], ["best", "Best run"]] },
   { key: "slots", title: "Slots", file: "slots.json", rows: (d) => d.players, rank: "credits",
-    fields: [["credits", "Credits"], ["spins", "Spins"], ["wins", "Winning spins"], ["biggest", "Biggest win"], ["jackpots", "Jackpots"], ["booms", "Machines blown up"], ["peak", "Most credits ever"]] },
+    fields: [["credits", "Credits (shared with blackjack)"], ["spins", "Spins"], ["wins", "Winning spins"], ["biggest", "Biggest win"], ["jackpots", "Jackpots"], ["booms", "Machines blown up"], ["peak", "Most credits ever"]] },
+  // blackjack's numbers live on the same player records as the slots credits
+  { key: "blackjack", title: "Blackjack", file: "slots.json", rank: "wins",
+    rows: (d) => Object.fromEntries(Object.entries(d.players ?? {}).filter(([, p]) => p.bj?.hands).map(([k, p]) => [k, { nick: p.nick, ...p.bj }])),
+    fields: [["hands", "Hands"], ["wins", "Won"], ["pushes", "Pushes"], ["blackjacks", "Blackjacks"], ["doubleWins", "Doubled and won"], ["charlies", "Five-card Charlies"], ["busts", "Busts"], ["biggest", "Biggest win"]] },
   { key: "gtn", title: "Guess the number", file: "numbers.json", rows: (d) => d.players, rank: "wins",
     fields: [["wins", "Won"], ["guesses", "Guesses"], ["best", "Fewest guesses, 1 to 100", { lowerIsBetter: true, optional: true }], ["warmWins", "Won at warmer or colder"]] },
   { key: "bingo", title: "Channel bingo", file: "bingo.json", rows: (d) => d.players, rank: "finds",
