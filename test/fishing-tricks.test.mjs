@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { Fishing, SPECIES } from "../packages/chat-games/lib/fishing.js";
+import { Fishing, SPECIES, CATCHES, SPECIALS, COINS } from "../packages/chat-games/lib/fishing.js";
 import { Achievements, announceLine, ACHIEVEMENTS } from "../packages/chat-games/lib/achievements.js";
 import { buildStats } from "../packages/chat-games/lib/stats.js";
 
@@ -19,7 +19,10 @@ const F = new Fishing(store, { rand, now: () => t, thiefChance: 0.25, biteChance
 const C = "#c";
 const timed = { chan: C, timed: true };
 const sockeye = 0.01; // the first in the weighted list
-const king = 77 / 102; // inside the king salmon's slice (75 to 79 of 102)
+// a roll inside a catch's slice of the weighted list (no specials or coins offered)
+const sliceOf = (name, extra = []) => { const list = [...CATCHES, ...extra]; const total = list.reduce((a, c) => a + c.w, 0); let before = 0;
+  for (const c of list) { if (c.name === name) return (before + c.w / 2) / total; before += c.w; } throw new Error(name); };
+const king = sliceOf("king salmon");
 const later = (ms) => { t += ms; return F.tick(); };
 
 console.log("the bite");

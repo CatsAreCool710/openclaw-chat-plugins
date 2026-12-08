@@ -39,6 +39,9 @@ export const MIN_BET = 1, MAX_BET = 50, DEFAULT_BET = 5;
 // Machine tricks: now and then a spin leaves something behind for that player's next spin (said
 // at once, so nobody is caught out). Some help, some don't; the payback stays under 100%.
 export const TRICK_CHANCE = 0.07;
+// Credits from other games, paid into the same wallet: a coin fished up, a bingo win, an achievement.
+// Small, and capped per person per day for each, so nothing can be farmed for credits.
+export const BONUS_CAPS = { fish: 50, bingo: 50, achievement: 100 };
 const NO_REPEAT = "Don't repeat the numbers or what the machine does next in your own sentence.";
 export const TRICKS = [
   { kind: "hot", w: 1, set: () => "The lights start flashing: whatever your next spin pays, it pays double.", now: "The lights are still flashing" },
@@ -94,6 +97,25 @@ export class Slots {
     return { p, note: `The house spots ${nick} ${START} credits. ` };
   }
   player(nick) { return this.state.players[low(nick)]; }
+  // what's left of today's cap for credits from that game
+  bonusLeft(nick, kind) {
+    const b = this.state.players[low(nick)]?.bonus;
+    const used = b?.day === this.day(this.now()) ? b[kind] ?? 0 : 0;
+    return Math.max(0, (BONUS_CAPS[kind] ?? 0) - used);
+  }
+  // pays up to `amount` from another game into the wallet; returns what it paid (0 once today's cap is reached)
+  bonus(nick, kind, amount) {
+    const n = Math.min(Math.max(0, Math.floor(Number(amount) || 0)), this.bonusLeft(nick, kind));
+    if (!n) return 0;
+    const p = this.#p(nick), today = this.day(this.now());
+    if (p.bonus?.day !== today) p.bonus = { day: today };
+    p.bonus[kind] = (p.bonus[kind] ?? 0) + n;
+    p.credits += n;
+    p.bonusTotal = (p.bonusTotal ?? 0) + n;
+    p.peak = Math.max(p.peak ?? START, p.credits);
+    this.save();
+    return n;
+  }
   #reel() {
     const total = SYMBOLS.reduce((a, s) => a + s.w, 0);
     let r = this.rand(total);

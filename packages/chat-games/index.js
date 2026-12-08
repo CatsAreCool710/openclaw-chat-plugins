@@ -245,7 +245,8 @@ export default definePluginEntry({
         `${p_}duel bomb nick is a bomb duel: take turns cutting wires by saying a colour; a dud hands it over, one wire defuses it (you win), one sets it off (you lose), and running out your turn sets it off in your hands. ${p_}duelstats.`,
       bingo: `Channel bingo: ${p_}bingo deals one hidden card of 16 everyday phrases for the whole channel. Just chat; when someone says one, its square turns over quietly. ` +
         `A full row, column or diagonal and the channel wins together. ${p_}bingo card shows what's found and the closest line, ${p_}bingo phrases lists them all, ${p_}bingo suggest a phrase. ` +
-        `Owners: ${p_}bingo add, remove, accept or reject. Game commands and my own lines never count, and each person finds at most one square every few minutes.`,
+        `Owners: ${p_}bingo add, remove, accept or reject. Game commands and my own lines never count, and each person finds at most one square every few minutes. ` +
+        `A win pays 10 slots credits to everyone on the line and 15 to the star (up to 50 a day).`,
       chain: `Word chain: ${p_}chain starts one (${p_}chain 30 for 30 seconds a word). Each word starts with the last letter of the one before; just type one word. ` +
         `No repeats, nobody twice in a row, and it has to be a real word. ${p_}chain stop, ${p_}chainstats.`,
       streak: `Playing any game on a day keeps your daily streak going, and every day played is worth a little XP. ${p_}streak, or ${p_}streak nick.`,
@@ -258,7 +259,7 @@ export default definePluginEntry({
       // (a setter turns it into a plain value, so an add-on's help or helpExtra for slots still works)
       set slots(v) { Object.defineProperty(this, "slots", { value: v, writable: true, enumerable: true, configurable: true }); },
       get slots() {
-        return `${p_}slots pulls the lever for 5 credits (${p_}slots 20 bets 20, up to 50; ${p_}slots max). Credits are just for fun: everyone starts with 100, and if you go broke the house tops you up to 100 once a day. ` +
+        return `${p_}slots pulls the lever for 5 credits (${p_}slots 20 bets 20, up to 50; ${p_}slots max). Credits are just for fun: everyone starts with 100, a lucky cast, a bingo win or an achievement adds a few, and if you go broke the house tops you up to 100 once a day. ` +
           `${slotPayRules()} Now and then the machine plays a trick that changes your next spin (it pays double, a free spin, a sticky or wobbly reel, or a cold machine that halves the winnings), and it says so right away. ` +
           `${p_}slots kick gives it a kick, once a day: sometimes it coughs up a few credits. Feeling crooked? ${p_}slots rig, once a day: get away with it and your next spin pays double; get caught and it's a fine and a cold machine. ${p_}slots credits (or ${p_}slots credits nick), ${p_}slots board.`;
       },
@@ -277,8 +278,9 @@ export default definePluginEntry({
       ducks: `When a duck shows up: ${p_}bang to shoot it, ${p_}befriend to make friends. ${p_}duckstats; ${p_}duckart on gets you the ASCII duck privately. Owners: ${p_}ducks on or off, ${p_}ducks release.`,
       fish: `${p_}fish casts a line (once every 30 seconds). When it nibbles, say reel; a big one fights: slack when it runs, reel when it tires. ` +
         `A thief going for a catch, or a seagull eyeing the bait: anyone say shoo (a gull left alone holds a grudge). ${p_}fish nick tangles your lines: tug fast. ${p_}bait and one (${p_}bait alone lists them, or just say bait worms). ${p_}stop reels in a line nothing's biting. ` +
-        `${p_}release lets your last catch go (it may come back bigger), ${p_}give nick fish (junk too: ${p_}give nick boot), ${p_}creel, ${p_}species, ${p_}fishtale for the one that got away, ${p_}fishstats, ${p_}fishboard.`,
-      achievements: `Achievements are earned across every game (defuse 10 bombs, land the legend, a week without cussing...) and announced in the channel. ${p_}achievements, or ${p_}achievements nick.`,
+        `${p_}release lets your last catch go (it may come back bigger), ${p_}give nick fish (junk too: ${p_}give nick boot), ${p_}creel, ${p_}species, ${p_}fishtale for the one that got away, ${p_}fishstats, ${p_}fishboard. ` +
+        `Now and then a cast brings up a coin (5, 10, 25, or a rare 50-credit doubloon) for the slots wallet, up to 50 credits a day.`,
+      achievements: `Achievements are earned across every game (defuse 10 bombs, land the legend, a week without cussing...) and announced in the channel; each one pays 10 slots credits. ${p_}achievements, or ${p_}achievements nick.`,
       bomb: `${p_}bomb nick hands someone a bomb with 20 seconds to two minutes on the clock; they cut wires by saying a colour (or ${p_}cut red). One wire defuses it, one sets it off, and the rest are tricks: duds, ones that speed the clock up or knock time off, and lucky ones that put time back on. Made friends with a duck? Now and then one waddles over and pecks out a dud for you. ${p_}bombstats. ` +
         `Hardcore: if an owner turns on ${p_}bomb hardcore for a channel, people who said ${p_}bomb kick on themselves get kicked when one goes off on them. Off by default, and nobody can turn it on for you.`,
       roulette: `${p_}roulette (or ${p_}rr) pulls the trigger; ${p_}rr nick slides the gun to someone else; ${p_}rspin (or ${p_}roulette spin) respins it. Sometimes the gun jams, the bullet misfires, or the cylinder slips and spins itself. ${p_}roulettestats.`,
@@ -303,6 +305,7 @@ export default definePluginEntry({
     const statsHelp = () => ({ prefix, help: HELP, games: HELP_FOR, storyGuide: STORY_GUIDE });
     const announce = (chan, lines) => { if (lines.length && chan) Promise.resolve(helperSend()?.(lines.map((text) => ({ to: chan, text })))).catch((e) => log.warn?.(`${ID}: post failed: ${e}`)); };
     // and achievements: worked out from the same stats; new ones are announced in the main channel, in the bot's voice (voiceAnnounce)
+    const ACH_PAY = 10;
     const saveStats = () => {
       try {
         const fresh = achievements.check(buildStats(dir, { achievements: achievements.export() }));
@@ -311,8 +314,14 @@ export default definePluginEntry({
         const lv = levels.check(s.levels ?? []);
         if (lv.changed) achievements.save();
         const home = cfg.defaultChannel;
+        // each one announced pays 10 credits into the slots wallet (old ones recorded quietly don't)
+        const pays = home && featureOn(cfg, home, "slots") && featureOn(cfg, home, "achievements");
+        const lines = fresh.map((x) => {
+          const got = pays ? slots.bonus(x.nick, "achievement", ACH_PAY * x.list.length) : 0;
+          return `${announceLine(x)}${got ? ` That's ${got} credits for the slots wallet.` : ""}`;
+        });
         if (home && featureOn(cfg, home, "achievements"))
-          voiceAnnounce(home, [...fresh.map(announceLine), ...lv.ups.slice(0, 5).map(levelUpLine)]);
+          voiceAnnounce(home, [...lines, ...lv.ups.slice(0, 5).map(levelUpLine)]);
       } catch (e) { log.warn?.(`${ID}: couldn't write stats.json: ${e}`); }
     };
     const statsKey = Symbol.for(`openclaw.${ID}.stats`);
@@ -610,9 +619,11 @@ export default definePluginEntry({
           if (["stats", "board", "scores"].includes(arg)) return say(arg === "stats" ? outdoor.fish.stats(nick) : outdoor.fish.board());
           // bites, fights, thieves and tangles need the plugin to post on its own (tick, below)
           const timed = /^[#&]/.test(String(chan)) && Boolean(helperSend());
-          const specials = { bomb: on("bomb") && !parlor.bomb.get(chan), bottle: on("trivia") && !trivia.openIn?.(chan), ...Object.assign({}, ...addons.all("fishSpecials", chan)) };
+          const specials = { bomb: on("bomb") && !parlor.bomb.get(chan), bottle: on("trivia") && !trivia.openIn?.(chan), ...Object.assign({}, ...addons.all("fishSpecials", chan)),
+            coins: on("slots") ? slots.bonusLeft(nick, "fish") : 0 }; // coins only while there's room in today's cap
           const r = outdoor.fish.cast(nick, { chan, target: /^(?:at\s+)?@?[^\s]+$/i.test(rawArg) ? rawArg.replace(/^(?:at\s+)?@?/i, "") : "", timed, specials, botNick, present: (t) => present(chan, t) });
           if (r.quiet) return { reply: r.message };
+          if (r.coin) slots.bonus(nick, "fish", r.coin);
           if (r.special === "bomb") {
             const b = parlor.bomb.washUp({ chan, target: nick });
             if (!b.ok) return say(r);
@@ -1126,7 +1137,7 @@ export default definePluginEntry({
         if (!(typeof out === "function" && out(line.nick))) {
           const b = bingo.heard({ chan, nick: line.nick, text: line.text });
           if (b?.found) log.info?.(`${ID}: bingo square ${b.found.square} found in ${chan}`);
-          if (b?.won) bingoWon(chan, b.won.text);
+          if (b?.won) bingoWon(chan, b.won.text + bingoPay(chan, b.won));
         }
       }
       if (/^[#&]/.test(String(chan)) && featureOn(cfg, chan, "swearJar") && low(line.nick) !== low(line.botNick)) {
@@ -1553,6 +1564,19 @@ export default definePluginEntry({
       if (m && cfg.defaultChannel && featureOn(cfg, cfg.defaultChannel, "achievements")) voiceAnnounce(cfg.defaultChannel, [m]);
     }
     // the channel completed a line on the bingo card: told in the bot's voice
+    // a win pays into the slots wallet: 10 credits for each person on the line, 15 for each star
+    // (within today's cap); the game text says who got what
+    const BINGO_LINE = 10, BINGO_STAR = 15;
+    function bingoPay(chan, won) {
+      if (!featureOn(cfg, chan, "slots")) return "";
+      const paid = new Map();
+      const pay = (n, amt) => { const got = slots.bonus(n, "bingo", amt); if (got) paid.set(n, (paid.get(n) ?? 0) + got); };
+      for (const n of won.helpers ?? []) pay(n, BINGO_LINE);
+      for (const n of won.stars ?? []) pay(n, BINGO_STAR);
+      if (!paid.size) return "";
+      const list = [...paid].map(([n, c]) => `${n} ${c}`);
+      return ` Credits for the slots wallet: ${list.length < 2 ? list[0] : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`}.`;
+    }
     function bingoWon(chan, text) {
       if (cfg.commandVoice === false) return void postPlain(chan, text);
       speak(chan, `[bingo] The channel just completed a line on its hidden bingo card. Celebrate in your own voice, in one message under 400 characters, ` +

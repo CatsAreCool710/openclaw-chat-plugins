@@ -120,7 +120,7 @@ export class Bingo {
     this.save();
     const phrases = line.cells.map((c) => r.cells[c].phrase);
     const list = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
-    return { text: `BINGO! The channel completed ${line.name}: ${list(phrases)}, said by ${list(helpers)}. ` +
+    return { helpers, stars: tied.map((x) => x.nick), text: `BINGO! The channel completed ${line.name}: ${list(phrases)}, said by ${list(helpers)}. ` +
       `${tied.length > 1 ? `Stars of the round: ${list(tied.map((x) => x.nick))}` : `Star of the round: ${star.nick}`}, with ${star.n} square${star.n === 1 ? "" : "s"} found.` };
   }
 

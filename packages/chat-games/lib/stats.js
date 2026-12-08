@@ -32,7 +32,8 @@ export const GAMES = [
       ["early", "Yanked too soon"], ["teased", "Nibbles that thought better of it"], ["junk", "Junk"], ["biggest", "Biggest", { get: (p) => (p.best ? `${p.best.lbs} lb ${p.best.name}` : ""), text: true }],
       ["species", "Species", { get: (p) => SPECIES.filter((n) => p.species?.[n]).length }], ["legends", "Legends landed"], ["oddballs", "Oddballs (catfish, cuddlefish and co.)"], ["released", "Released"], ["saves", "Saved from thieves"],
       ["stolen", "Lost to thieves"], ["lost", "Got away"], ["tugWins", "Tugs of war won"], ["given", "Fish given"], ["gullsShot", "Seagulls shot"], ["gullMisses", "Shotgun misses"],
-      ["gullTheft", "Bait lost to a grudging gull"], ["junkGiven", "Junk given away"], ["tales", "Fish tales told"]] },
+      ["gullTheft", "Bait lost to a grudging gull"], ["junkGiven", "Junk given away"], ["tales", "Fish tales told"],
+      ["coins", "Coins fished up"], ["coinCredits", "Credits fished up"], ["goldCoins", "Gold coins and doubloons"]] },
   { key: "bomb", title: "The bomb", file: "parlor.json", rows: (d) => d.bomb, rank: "defused",
     fields: [["defused", "Defused"], ["boom", "Blown up"], ["sent", "Handed out"]] },
   { key: "roulette", title: "Russian roulette", file: "parlor.json", rows: (d) => d.roulette, rank: "best",
@@ -47,7 +48,7 @@ export const GAMES = [
     fields: [["wins", "Won"], ["losses", "Lost"], ["ties", "Tied"], ["best", "Best run"]] },
   // only people who've played (a kick alone doesn't put anyone on the board)
   { key: "slots", title: "Slots", file: "slots.json", rows: (d) => Object.fromEntries(Object.entries(d.players ?? {}).filter(([, p]) => p?.spins || p?.bj?.hands)), rank: "credits",
-    fields: [["credits", "Credits (shared with blackjack)"], ["spins", "Spins"], ["wins", "Winning spins"], ["biggest", "Biggest win"], ["jackpots", "Jackpots"], ["booms", "Machines blown up"], ["peak", "Most credits ever"], ["tricks", "Machine tricks"], ["kickWins", "Kicks that paid"], ["rigWins", "Rigged and got away with it"], ["rigCaught", "Caught rigging it"]] },
+    fields: [["credits", "Credits (shared with blackjack)"], ["bonusTotal", "Credits from fishing, bingo and achievements"], ["spins", "Spins"], ["wins", "Winning spins"], ["biggest", "Biggest win"], ["jackpots", "Jackpots"], ["booms", "Machines blown up"], ["peak", "Most credits ever"], ["tricks", "Machine tricks"], ["kickWins", "Kicks that paid"], ["rigWins", "Rigged and got away with it"], ["rigCaught", "Caught rigging it"]] },
   // blackjack's numbers live on the same player records as the slots credits
   { key: "blackjack", title: "Blackjack", file: "slots.json", rank: "wins",
     rows: (d) => Object.fromEntries(Object.entries(d.players ?? {}).filter(([, p]) => p.bj?.hands).map(([k, p]) => [k, { nick: p.nick, ...p.bj }])),

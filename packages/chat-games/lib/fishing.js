@@ -36,6 +36,18 @@ export const CATCHES = [
   { name: "moose antler", w: 1, junk: true, rare: true },
   { name: "USB stick labelled backup FINAL2", w: 1, junk: true },
   { name: "pair of earbuds still mumbling in eSpeak", w: 1, junk: true },
+  // tech junk, each with its own line (quip)
+  { name: "ESP32 dev board", w: 0.6, junk: true, quip: "Its blue LED is still blinking. It's trying to join the river's Wi-Fi." },
+  { name: "braille display with one dot stuck up", w: 0.5, junk: true, quip: "Every line it shows ends in an accidental full stop." },
+  { name: "Raspberry Pi in a sandwich bag", w: 0.5, junk: true, quip: "Somebody's home server. It's been down since Tuesday, and now we know why." },
+  { name: "talking clock", w: 0.5, junk: true, quip: "It announces the time loudly and confidently, and it's wrong by three hours." },
+  { name: "Bluetooth speaker", w: 0.5, junk: true, quip: "It announces, very loudly, that it's in pairing mode. It's been saying that underwater for weeks." },
+  { name: "rubber duck from somebody's debugging session", w: 0.5, junk: true, quip: "It knows what the bug was. It won't say." },
+  { name: "tangle of USB cables", w: 0.6, junk: true, quip: "None of them charge anything, and one of them is mysteriously still warm." },
+  { name: "soldering iron", w: 0.4, junk: true, quip: "It's somehow still hot. Nobody asks how." },
+  { name: "keyboard with the bumps worn off F and J", w: 0.4, junk: true, quip: "Whoever owned it has been typing by vibes alone." },
+  { name: "audiobook cassette, only chapter 7", w: 0.4, junk: true, quip: "Now everyone wants to know what happened in chapters 1 to 6." },
+  { name: "screen reader manual on a floppy disk", w: 0.3, junk: true, rare: true, quip: "Rare! It's in excellent condition, and nothing made this century can read it." },
   // oddballs: real catches (weighed, kept, records) with a joke, but not in the species collection
   { name: "catfish", w: 0.8, min: 2, max: 20, silly: true, quip: "It looks you dead in the eye and meows. Then it demands to be fed." },
   { name: "cuddlefish", w: 0.8, min: 1, max: 6, silly: true, quip: "It wraps all its arms around your wrist and refuses to let go. It just wants a hug." },
@@ -51,6 +63,14 @@ export const CATCHES = [
 export const SPECIALS = [
   { name: "waterlogged bomb", w: 1.2, special: "bomb" },
   { name: "message in a bottle", w: 1.5, special: "bottle" },
+];
+// Coins: now and then a cast brings one up, worth credits for the slots wallet (paid by the caller,
+// which only offers coins someone still has room for today). About a fifth of a credit a cast, on average.
+export const COINS = [
+  { name: "muddy 5-credit coin", w: 1.5, coin: 5 },
+  { name: "silver 10-credit coin", w: 0.8, coin: 10 },
+  { name: "gold 25-credit coin", w: 0.3, coin: 25 },
+  { name: "pirate doubloon, worth 50 credits", w: 0.08, coin: 50 },
 ];
 export const SPECIES = CATCHES.filter((c) => !c.junk && !c.silly).map((c) => c.name);
 // Bait: what it draws (weight multipliers), for a few casts; `what` is how the bait list describes it.
@@ -134,7 +154,8 @@ export class Fishing {
   // what's on the end of the line, with bait and any allowed specials
   #roll(p, specials = {}) {
     const bait = p.bait && BAITS[p.bait.kind];
-    const list = [...CATCHES, ...SPECIALS.filter((x) => specials[x.special])].map((c) => ({ c, w: c.w * (bait?.boost?.[c.name] ?? 1) }));
+    const coins = COINS.filter((x) => x.coin <= (Number(specials.coins) || 0));
+    const list = [...CATCHES, ...coins, ...SPECIALS.filter((x) => specials[x.special])].map((c) => ({ c, w: c.w * (bait?.boost?.[c.name] ?? 1) }));
     const total = list.reduce((a, x) => a + x.w, 0);
     let r = this.rand() * total, c = list[0].c;
     for (const x of list) { if ((r -= x.w) < 0) { c = x.c; break; } }
@@ -196,13 +217,21 @@ export class Fishing {
       this.store.save();
       return { ok: true, special: c.special, message: `${nick} casts a line${baitSay} and reels in... ${an(c.name)} ${c.name}!${out}` };
     }
+    if (c.coin) {
+      // straight into the wallet (the caller pays it), not the creel
+      p.coins = (p.coins ?? 0) + 1;
+      p.coinCredits = (p.coinCredits ?? 0) + c.coin;
+      if (c.coin >= 25) p.goldCoins = (p.goldCoins ?? 0) + 1;
+      this.store.save();
+      return { ok: true, coin: c.coin, message: `${nick} casts a line${baitSay} and reels in... ${an(c.name)} ${c.name}! That's ${c.coin} credits for the slots wallet.${out}` };
+    }
     if (c.junk) {
       p.junk++;
       // junk goes in the creel too (no weight), to keep or hand to somebody
       p.creel.push({ name: c.name, lbs: 0, junk: true, at: now });
       if (p.creel.length > this.creelMax) p.creel.splice(p.creel.indexOf(p.creel.reduce((a, b) => (b.lbs < a.lbs ? b : a))), 1);
       this.store.save();
-      return { ok: true, message: `${nick} casts a line${baitSay} and reels in... ${an(c.name)} ${c.name}.${c.rare ? " Rare! Somebody frame that." : " Not exactly dinner."}${out}` };
+      return { ok: true, message: `${nick} casts a line${baitSay} and reels in... ${an(c.name)} ${c.name}.${c.quip ? ` ${c.quip}` : c.rare ? " Rare! Somebody frame that." : " Not exactly dinner."}${out}` };
     }
     let lbs = this.#weigh(c);
     const tag = this.#tagged(c);

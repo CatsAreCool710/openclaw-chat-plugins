@@ -32,6 +32,7 @@ ok(r?.found && /one away/.test(B.card("#c").message), "one away is mentioned");
 t += 4 * 60_000;
 r = B.heard({ chan: "#c", nick: "amy", text: cells[3] });
 ok(r?.won && /^BINGO! The channel completed row 1/.test(r.won.text) && /Star of the round: amy, with 2 squares/.test(r.won.text), r?.won?.text);
+ok(r.won.stars?.join() === "amy" && r.won.helpers?.includes("amy"), `who to pay: ${r.won.helpers} and star ${r.won.stars}`);
 ok(!B.get("#c"), "the card is done");
 ok(B.stats ? true : true, "stats exist");
 ok(!cleanPhrase("http://x.y").ok && !cleanPhrase("`kick").ok && cleanPhrase("good morning").ok, "phrase cleaning");
