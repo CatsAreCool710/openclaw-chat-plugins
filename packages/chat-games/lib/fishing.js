@@ -72,6 +72,26 @@ export const COINS = [
   { name: "gold 25-credit coin", w: 0.3, coin: 25 },
   { name: "pirate doubloon, worth 50 credits", w: 0.08, coin: 50 },
 ];
+// Giving a fish in plain words. "it", "this", "the fish" or "the catch" is the one they just
+// landed (`give nick last); a named fish is that one. Returns { to, what } or null.
+const GIVE_IT = /^(?:it|this|that|this\s+one|that\s+one|the\s+(?:fish|catch)|my\s+(?:fish|catch))$/i;
+function plainGiveRaw(text) {
+  const t = String(text ?? "").trim().replace(/^(?:i'?ll\s+|let\s+me\s+|i\s+)/i, "");
+  let m = /^(?:gives?|hands?)\s+(?:(.+?)\s+)?(?:over\s+)?to\s+@?([^\s,.!?:;]+)[\s.!?]*$/i.exec(t);
+  if (m) {
+    const obj = (m[1] ?? "").trim();
+    if (obj && !GIVE_IT.test(obj) && !/^(?:my|the|this|that|a|an)\s+[a-z][a-z ]{1,30}$/i.test(obj)) return null;
+    return { to: m[2], what: !obj || GIVE_IT.test(obj) ? "last" : obj.replace(/^(?:my|the|this|that|a|an)\s+/i, "") };
+  }
+  m = /^(?:gives?|hands?)\s+@?([^\s,.!?:;]+)\s+(it|this|that|the\s+fish|my\s+fish|the\s+catch|this\s+one|that\s+one)[\s.!?]*$/i.exec(t);
+  return m ? { to: m[1], what: "last" } : null;
+}
+// "give it to me", "give it to you": not a nick, so not a give
+const NOT_A_NICK = /^(?:me|you|ya|him|her|them|us|everyone|everybody|someone|somebody|anyone|y'?all|it|this|that)$/i;
+export function plainGive(text) {
+  const r = plainGiveRaw(text);
+  return r && !NOT_A_NICK.test(r.to) ? r : null;
+}
 export const SPECIES = CATCHES.filter((c) => !c.junk && !c.silly).map((c) => c.name);
 // Bait: what it draws (weight multipliers), for a few casts; `what` is how the bait list describes it.
 // Add-ons add their own to BAITS, with names people might say for it in BAIT_NAMES.
@@ -595,11 +615,22 @@ export class Fishing {
     if (present && !present(t)) return { ok: false, quiet: true, message: `${t} hasn't said anything here lately.` };
     const p = this.#p(from);
     const w = low(String(what).replace(/^(?:a|an|the|my)\s+/i, "").trim());
+    // "last": the catch they just landed, exactly that one (not a bigger one of the same kind)
+    if (w === "last") {
+      const r = this.recent.get(low(from));
+      const f = r && p.creel.find((x) => x.name === r.name && x.lbs === r.lbs && x.at === r.at);
+      if (!f) return { ok: false, quiet: true, message: `Your last catch isn't in your creel any more. Say ${this.cmd}give, a nick and a fish.` };
+      this.recent.delete(low(from)); // given away: it can't be released now
+      return this.#hand(p, f, from, t);
+    }
     const junkWord = /^(?:junk|trash|garbage|rubbish)$/.test(w);
     const pool = p.creel.filter((f) => !w || w === "biggest" || (junkWord && f.junk) || low(f.name).includes(w) || (!f.junk && w.includes(low(f.name).split(" ")[0])) ||
       (f.junk && low(f.name).split(/\s+/).some((x) => x.length >= 4 && w.includes(x))));
     if (!pool.length) return { ok: false, quiet: true, message: w ? `There's no ${w} in your creel. ${this.creel(from).message}` : "Your creel is empty." };
     const f = pool.reduce((a, b) => (b.lbs > a.lbs ? b : a));
+    return this.#hand(p, f, from, t);
+  }
+  #hand(p, f, from, t) {
     if (f.junk) {
       p.creel.splice(p.creel.indexOf(f), 1);
       const q = this.#p(t);

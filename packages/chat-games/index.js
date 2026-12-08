@@ -36,6 +36,7 @@ import { restoreGameText } from "./lib/restore.js";
 import { Campaigns } from "./lib/campaigns.js";
 import { Wtfw, MOODS as WEATHER_MOODS, RUDE as WEATHER_RUDE } from "./lib/wtfw.js";
 import { dropEchoes } from "./lib/echo.js";
+import { plainGive } from "./lib/fishing.js";
 import { Slots, SYMBOLS as SLOT_SYMBOLS, payRules as slotPayRules } from "./lib/slots.js";
 import { Blackjack } from "./lib/blackjack.js";
 
@@ -280,7 +281,7 @@ export default definePluginEntry({
       ducks: `When a duck shows up: ${p_}bang to shoot it, ${p_}befriend to make friends. ${p_}duckstats; ${p_}duckart on gets you the ASCII duck privately. Owners: ${p_}ducks on or off, ${p_}ducks release.`,
       fish: `${p_}fish casts a line (once every 30 seconds). When it nibbles, say reel; a big one fights: slack when it runs, reel when it tires. ` +
         `A thief going for a catch, or a seagull eyeing the bait: anyone say shoo (a gull left alone holds a grudge). ${p_}fish nick tangles your lines: tug fast. ${p_}bait and one (${p_}bait alone lists them, or just say bait worms). ${p_}stop reels in a line nothing's biting. ` +
-        `${p_}release lets your last catch go (it may come back bigger), ${p_}give nick fish (junk too: ${p_}give nick boot), ${p_}creel, ${p_}species, ${p_}fishtale for the one that got away, ${p_}fishstats, ${p_}fishboard. ` +
+        `${p_}release lets your last catch go (it may come back bigger), ${p_}give nick fish (junk too: ${p_}give nick boot; ${p_}give nick last for the one you just caught, or just say "give it to nick"), ${p_}creel, ${p_}species, ${p_}fishtale for the one that got away, ${p_}fishstats, ${p_}fishboard. ` +
         `Now and then a cast brings up a coin (5, 10, 25, or a rare 50-credit doubloon) for the slots wallet, up to 50 credits a day.`,
       achievements: `Achievements are earned across every game (defuse 10 bombs, land the legend, a week without cussing...) and announced in the channel; each one pays 10 slots credits. ${p_}achievements, or ${p_}achievements nick.`,
       bomb: `${p_}bomb nick hands someone a bomb with 20 seconds to two minutes on the clock; they cut wires by saying a colour (or ${p_}cut red). One wire defuses it, one sets it off, and the rest are tricks: duds, ones that speed the clock up or knock time off, and lucky ones that put time back on. Made friends with a duck? Now and then one waddles over and pecks out a dud for you. ${p_}bombstats. ` +
@@ -1232,6 +1233,11 @@ export default definePluginEntry({
         else if (fx.tangle && /^(?:tugs?|pulls?|heaves?|yanks?)\W*$/i.test(bare)) text = `${prefix}tug`;
         // "bait worms", "bate cheese": from someone who's been fishing lately
         else if (outdoor.fish.castRecently(line.nick) && (fm = /^(?:baits?|bates?)\s+(?:up\s+)?(?:with\s+)?(?:some\s+|a\s+)?([a-z][a-z ]{1,24}?)\W*$/i.exec(bare)) && (baitKey(fm[1]) || baitKey(fm[1].replace(/s$/, "")))) text = `${prefix}bait ${fm[1]}`;
+        // "give it to sam", "give sam the fish", "give my trout to sam": from someone who's been fishing lately
+        else if (outdoor.fish.castRecently(line.nick, 30 * 60_000) && (fm = plainGive(bare))) {
+          text = `${prefix}give ${fm.to} ${fm.what}`;
+          plainGiven.set(low(line.nick), Date.now());
+        }
         else if (fx.thief && bare.length <= 40 && /^(?:sh(?:o+|e+w+|u+)s?|scat|scram|go\s+away|get\s+(?:lost|out)|back\s+off|hey)\b/i.test(bare)) text = `${prefix}shoo`;
         // a seagull around and no duck: a bare "bang" (or "shoots the gull") is the shotgun
         else if (!outdoor.ducks.here(chan) && outdoor.fish.gullHere(chan) &&
@@ -1316,6 +1322,11 @@ export default definePluginEntry({
     const recent = new Map(); // chan -> Map(nick -> ms)
     // the last few lines per channel (3 minutes), so story cards can be picked by what was just said
     const lastLines = new Map(); // chan -> [{ nick, text, at }]
+    const plainGiven = new Map(); // nick -> when their plain words became a give
+    // talk of giving a fish that didn't become a command: the bot points to `give, once a day each
+    const giveHinted = new Map(); // nick -> day
+    const GIVE_TALK = /\b(?:give|gives|giving|hand|hands)\b/i;
+    const FISHY = /\b(?:fish|trout|salmon|halibut|grayling|burbot|lingcod|dolly|varden|catch|creel|king|sockeye|boot)\b/i;
     // someone who opted out of logging (irc-enhancements) isn't kept here either: not their lines,
     // not on disk, and nothing wild (an add-on's) picks them
     const optedOut = (nick) => { const f = globalThis[Symbol.for("openclaw.irc-enhancements.optedOut")]; return typeof f === "function" && Boolean(f(nick)); };
@@ -1868,8 +1879,27 @@ export default definePluginEntry({
 
     // Story games: a reminder to the bot when someone who has a story going is talking.
     const chanOfKey = (key) => { const m = /:group:([#&][^:]+)$/i.exec(String(key ?? "")); return m ? m[1] : ""; };
+    function giveHint(chan) {
+      if (!featureOn(cfg, chan, "fishing")) return "";
+      const last = (lastLines.get(low(chan)) ?? []).filter((x) => Date.now() - x.at < 60_000).at(-1);
+      if (!last || !GIVE_TALK.test(last.text) || String(last.text).trimStart().startsWith(prefix)) return "";
+      const k = low(last.nick);
+      if (Date.now() - (plainGiven.get(k) ?? 0) < 60_000) return ""; // it already became a give
+      if (!FISHY.test(last.text) && !outdoor.fish.castRecently(last.nick, 30 * 60_000)) return "";
+      const today = dayKey(Date.now(), streaks.timeZone);
+      if (giveHinted.get(k) === today) return "";
+      giveHinted.set(k, today);
+      return `[fishing] If ${last.nick} means giving a fish to someone: any fish or junk in their creel can be given, with ${prefix}give and a nick ` +
+        `(${prefix}give nick last for the one they just caught, or name the fish). Mention that once, briefly. Don't make up rules about what can't be given; a record stays with whoever caught it either way.`;
+    }
     api.on?.("before_prompt_build", (event, ctx) => {
       const chan = chanOfKey(ctx?.sessionKey);
+      const hint = chan ? giveHint(chan) : "";
+      const r = storyNote(event, ctx, chan);
+      if (!hint) return r;
+      return { appendContext: [r?.appendContext, hint].filter(Boolean).join("\n") };
+    });
+    function storyNote(event, ctx, chan) {
       // a DM: that person's stories, their private ones included
       const dm = chan ? "" : privateWith(ctx);
       if (dm) {
@@ -1882,7 +1912,7 @@ This is a private message with ${dm}.` } : undefined;
       const said = (lastLines.get(low(chan)) ?? []).filter((x) => Date.now() - x.at < 3 * 60_000).map((x) => x.text).join(" ");
       const note = stories.context({ nicks: aroundFor(chan, 3 * 60_000), text: said });
       return note ? { appendContext: note } : undefined;
-    });
+    }
 
     // after a reply is dropped (its game text already went out), the gateway posts its own
     // "No answer was returned" for the empty turn; that one goes too
