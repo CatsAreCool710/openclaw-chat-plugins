@@ -35,6 +35,7 @@ import { nickOf, chanFor, privateWith, isOwner, featureOn, dataDirFor, letThroug
 import { restoreGameText } from "./lib/restore.js";
 import { Campaigns } from "./lib/campaigns.js";
 import { Wtfw } from "./lib/wtfw.js";
+import { Slots, SYMBOLS as SLOT_SYMBOLS } from "./lib/slots.js";
 
 const ID = "chat-games";
 
@@ -74,6 +75,7 @@ export default definePluginEntry({
     const titles = new CustomTitles({ file: path.join(dir, "titles.json"), clean: cleanKickLine });
     const jar = new SwearJar({ file: path.join(dir, "swearjar.json") });
     const wtfw = new Wtfw({ file: path.join(dir, "wtfw.json") });
+    const slots = new Slots({ file: path.join(dir, "slots.json"), cmd: String(cfg.commandPrefix ?? "`") });
     const levels = new Levels(achievements.state); // kept with the achievements
     const owners = cfg.ownerMasks ?? [];
     // add-ons (lib/addons.js): loaded at the end of register(), once everything they can use exists
@@ -96,6 +98,7 @@ export default definePluginEntry({
       for (const g of [bingo, chain, streaks, titles, extras]) { const x = g.forget(n); if (x) parts.push(x); }
       const sj = jar.forget(n); if (sj) parts.push(sj);
       const wf = wtfw.forget(n); if (wf) parts.push(wf);
+      const sl = slots.forget(n); if (sl) parts.push(sl);
       const tw = trivia.forgetWriter(n); if (tw) parts.push(tw);
       parts.push(...addons.all("forget", n));
       // who's been around, their last lines and any held achievement news go too
@@ -214,7 +217,7 @@ export default definePluginEntry({
     // ---- Typed commands: answered straight from the games, no model run ----
     // A prefix (default `) keeps them apart from guesses: BOARD, TILES and STOPS are all words.
     // `help is one short line; `help <game> gives that game's commands.
-    const GAME_LIST = ["trivia", "words (wordle, hangman, unscramble)", "madlib", "polls", "snowball", "ducks", "fish", "bomb", "roulette", "duel", "rps", "gtn", "chain", "bingo", "dice", "8ball", "wtfw", "20q", "stories", "achievements", "levels", "jar"];
+    const GAME_LIST = ["trivia", "words (wordle, hangman, unscramble)", "madlib", "polls", "snowball", "ducks", "fish", "bomb", "roulette", "duel", "rps", "gtn", "chain", "bingo", "slots", "dice", "8ball", "wtfw", "20q", "stories", "achievements", "levels", "jar"];
     // (a let: add-ons' games join the list once they're loaded)
     let HELP = "";
     const makeHelp = (extra = []) => `Games: ${[...GAME_LIST.slice(0, 8), ...extra, ...GAME_LIST.slice(8)].join(", ")}. ` +
@@ -243,6 +246,9 @@ export default definePluginEntry({
       gtn: `Guess the number. ${p_}gtn picks a number from 1 to 100 (${p_}gtn 1000 for a bigger range), and anyone guesses by typing a number: I say higher or lower, and what range is left. ` +
         `${p_}gtn warm (or ${p_}warmer) is warmer or colder instead, compared with the last guess. ${p_}gtn stop gives up; ${p_}gtnstats, or ${p_}gtnstats nick. I don't know the number either until it's over.`,
       dice: `${p_}roll 2d6+3 rolls dice (${p_}roll d20, ${p_}roll 1-100 for a number; plain ${p_}roll is one six-sided die). ${p_}flip flips a coin.`,
+      slots: `${p_}slots pulls the lever for 5 credits (${p_}slots 20 bets 20, up to 50; ${p_}slots max). Credits are just for fun: everyone starts with 100, and if you go broke the house tops you up to 100 once a day. ` +
+        `Three of a kind pays (cherries 4 times your bet, lemons 5, bells 8, fish 10, ducks 15), two cherries pay double, one cherry gives your bet back, three bombs blow up the machine and cost a second bet, ` +
+        `and three gems pay 25 times plus the jackpot, which grows with every losing bet. ${p_}slots credits (or ${p_}slots credits nick), ${p_}slots board.`,
       wtfw: `${p_}wtfw and a place (a city, and its state or country) is the weather, the cheeky way: loud, a little rude, real numbers. A US ZIP code works too. It remembers your place (or ${p_}wtfw set place just to save it), so ${p_}wtfw alone does it again. ${p_}wtffw is the full explicit version.`,
       "8ball": `${p_}8ball and a yes or no question asks the magic 8-ball, like ${p_}8ball will it snow tomorrow?`,
       rps: `Rock paper scissors. ${p_}rps rock (or paper, or scissors) plays me on the spot. ${p_}rps nick challenges someone: you both send me your throw in a private message (${p_}rps rock), so neither of you sees the other's, and I tell the channel who won. ${p_}rps stop (or ${p_}stop) calls it off; ${p_}rpsstats, or ${p_}rpsstats nick.`,
@@ -272,7 +278,7 @@ export default definePluginEntry({
       `Tracking is only what the player wants counted: ${p_}track gold 40, ${p_}track gold +5, ${p_}track health 10 end 0 Varrow dies (an ending the bot offers when it's reached, never forces), ${p_}track darts off, ${p_}track to list. ` +
       "In light and crunchy the bot can also ask an oracle yes or no questions about the world (is the guard asleep?), which can throw in surprises; it never decides what a character does. " +
       `Several players can share a story; whoever started it owns it, and can rename it (${p_}rename New Title), add or remove players, hand it on, or reopen it after it ends. Anyone can leave a story. ${p_}forget removes a person's stories along with their other saved data.`;
-    const HELP_ALIAS = { wtffw: "wtfw", wordchain: "chain", chainstats: "chain", streaks: "streak", birthdays: "birthday", bday: "birthday", number: "gtn", numbers: "gtn", guess: "gtn", hilo: "gtn", warmer: "gtn", hotcold: "gtn", gtnstats: "gtn", guessthenumber: "gtn", roll: "dice", flip: "dice", coin: "dice", coinflip: "dice", eightball: "8ball", magic8ball: "8ball", rock: "rps", paper: "rps", scissors: "rps", roshambo: "rps", rockpaperscissors: "rps", rpsstats: "rps", wordle: "words", hangman: "words", unscramble: "words", word: "words", wordgames: "words", madlibs: "madlib", poll: "polls",
+    const HELP_ALIAS = { wtffw: "wtfw", slot: "slots", slotstats: "slots", slotmachine: "slots", jackpot: "slots", wordchain: "chain", chainstats: "chain", streaks: "streak", birthdays: "birthday", bday: "birthday", number: "gtn", numbers: "gtn", guess: "gtn", hilo: "gtn", warmer: "gtn", hotcold: "gtn", gtnstats: "gtn", guessthenumber: "gtn", roll: "dice", flip: "dice", coin: "dice", coinflip: "dice", eightball: "8ball", magic8ball: "8ball", rock: "rps", paper: "rps", scissors: "rps", roshambo: "rps", rockpaperscissors: "rps", rpsstats: "rps", wordle: "words", hangman: "words", unscramble: "words", word: "words", wordgames: "words", madlibs: "madlib", poll: "polls",
       snow: "snowball", snowballs: "snowball", duck: "ducks", bang: "ducks", befriend: "ducks", fishing: "fish", reel: "fish", slack: "fish", bait: "fish", creel: "fish", release: "fish", tug: "fish", shoo: "fish", species: "fish", gift: "fish", fishtale: "fish", tale: "fish", bombs: "bomb", cut: "bomb",
       duels: "duel", duelstats: "duel", draw: "duel", quickdraw: "duel", swearjar: "jar", swear: "jar", level: "levels", xp: "levels", rr: "roulette", story: "stories", campaign: "stories", campaigns: "stories", adventure: "stories", rpg: "stories", "20": "20q", twentyq: "20q", badges: "achievements", achievement: "achievements", twenty: "20q", questions: "20q" };
     // Every game's stats in one shape (lib/stats.js), written to stats.json each minute for the stats
@@ -830,6 +836,17 @@ export default definePluginEntry({
             `Tell it like a ${rude ? "foul-mouthed" : "cheeky"} all-caps weather app: open with a loud ALL-CAPS headline (like "${r.headline}", or your own), then this word for word: "${r.facts}" ` +
             `then one short, sarcastic line of your own. ${how} ${r.emoji} fits. Keep it about the weather. All in one message under 350 characters.`;
         }
+        // ---- slots (credits only, just for fun) ----
+        case "slots": case "slot": {
+          if (!on("slots")) return null;
+          if (["stats", "scores", "board", "top"].includes(arg)) return say(slots.board());
+          let cm;
+          if ((cm = /^(?:credits?|balance|me|money|bank)(?:\s+@?(\S+))?$/i.exec(rawArg))) return say(slots.credits(cm[1] ?? nick));
+          if (/^(?:help|rules|how)$/.test(arg)) return say(helpFor("slots"));
+          const r = slots.spin({ nick, bet: rawArg });
+          return r.ok ? say(r) : { reply: r.message };
+        }
+        case "slotstats": return on("slots") ? say(rawArg ? slots.credits(rawArg) : slots.board()) : null;
         case "8ball": case "eightball": {
           if (!on("8ball")) return null;
           const q = rawArg.replace(/[\u0000-\u001f"“”]/g, "").replace(/\s+/g, " ").trim().slice(0, 150);
@@ -951,13 +968,13 @@ export default definePluginEntry({
       "befriend", "friend", "duckart", "duckstats", "fish", "cast", "reel", "slack", "shoo", "tug", "bait", "release", "creel", "species", "fishdex", "collection", "gift",
       "fishstats", "fishboard", "fishtale", "tale", "bomb", "cut", "bombstats", "roulette", "roulettestats", "give",
       "rules", "reroll", "luck", "track", "achievements", "rename", "recap", "20q", "twentyq", "duel", "accept", "decline", "duelstats", "draw", "fire",
-      "jar", "swearjar", "wtfw", "wtffw", "level", "levels", "xp", "rspin", "rps", "rpsstats", "bingo", "chain", "wordchain", "chainstats", "streak", "streaks", "title", "birthday", "bday", "birthdays", "gtn", "guess", "gtnstats", "hilo", "warmer", "hotcold", "roll", "dice", "flip", "coin", "coinflip", "8ball", "eightball", "5050", "fifty", "play", "rr", "rrstats", "bef"]);
+      "jar", "swearjar", "wtfw", "wtffw", "slots", "slot", "slotstats", "level", "levels", "xp", "rspin", "rps", "rpsstats", "bingo", "chain", "wordchain", "chainstats", "streak", "streaks", "title", "birthday", "bday", "birthdays", "gtn", "guess", "gtnstats", "hilo", "warmer", "hotcold", "roll", "dice", "flip", "coin", "coinflip", "8ball", "eightball", "5050", "fifty", "play", "rr", "rrstats", "bef"]);
     const ALIASES = { lastletter: "chain", shiritori: "chain", guessthenumber: "gtn", guessnumber: "gtn", numbergame: "gtn", hotandcold: "hotcold", higherlower: "hilo", roshambo: "rps", rochambeau: "rps", rockpaperscissors: "rps", rockpaperscizzors: "rps", rpc: "rps", snowballz: "snowball", snowballs: "snowball", snoball: "snowball", snowbal: "snowball", sb: "snowball",
-      bombs: "bomb", fishing: "fish", duels: "duel", swear: "jar", cussjar: "jar", wtfweather: "wtfw", fuckingweather: "wtffw", setwtfw: "wtfw",
+      bombs: "bomb", fishing: "fish", duels: "duel", swear: "jar", cussjar: "jar", wtfweather: "wtfw", fuckingweather: "wtffw", setwtfw: "wtfw", slotmachine: "slots", pokies: "slots", fruitmachine: "slots",
       achievement: "achievements", badges: "achievements", stats: "level" };
     // commands that look things up rather than play: they don't count toward a daily streak
     const NOT_PLAY = new Set(["help", "games", "commands", "status", "scores", "score", "level", "levels", "xp", "rank", "achievements", "achievement", "badges",
-      "streak", "streaks", "title", "birthday", "bday", "birthdays", "duelstats", "duelscores", "rpsstats", "gtnstats", "chainstats", "jar", "swearjar", "cussjar", "wtfw", "wtffw",
+      "streak", "streaks", "title", "birthday", "bday", "birthdays", "duelstats", "duelscores", "rpsstats", "gtnstats", "chainstats", "jar", "swearjar", "cussjar", "wtfw", "wtffw", "slotstats",
       "snowstats", "snowscores", "duckstats", "duckscores", "fishstats", "fishboard", "fishscores", "creel", "species", "fishdex", "collection", "bombstats", "bombscores",
       "roulettestats", "rrstats", "20qscores", "board", "results", "duckart", "tiles"]);
     function editDistance(a, b) {
@@ -2090,7 +2107,7 @@ This is a private message with ${dm}.` } : undefined;
         },
         {
           name: "game_help",
-          description: "How the channel's games work, to explain them in your own words: trivia, words, madlib, polls, snowball, ducks, fish, bomb, duel, rps (rock paper scissors), gtn (guess the number), chain (word chain), bingo, streak, title, birthday, dice, 8ball, jar, levels, roulette, 20q, any other game in the help list, or stories (story games: saving, story cards, the rules dial, dice, luck, tracking, the oracle). No game: the list.",
+          description: "How the channel's games work, to explain them in your own words: trivia, words, madlib, polls, snowball, ducks, fish, bomb, duel, slots, rps (rock paper scissors), gtn (guess the number), chain (word chain), bingo, streak, title, birthday, dice, 8ball, jar, levels, roulette, 20q, any other game in the help list, or stories (story games: saving, story cards, the rules dial, dice, luck, tracking, the oracle). No game: the list.",
           parameters: p0({ game: { type: "string" } }),
           async execute(_id, p) {
             const k = String(p?.game ?? "").toLowerCase().replace(/^\W+/, "").split(/\s+/)[0];
@@ -2270,7 +2287,7 @@ This is a private message with ${dm}.` } : undefined;
     addons = loadAddons(cfg.addons, {
       chatCfg: cfg, dir, prefix, log, low, cmd: prefix, OPEN_FIRST,
       lib: { kickSwitches, statGames: STAT_GAMES, statExtras: STAT_EXTRAS, achievements: ACHIEVEMENTS, played: PLAYED, achievementValues: ACH_VALUES,
-        xp: XP, titles: TITLES, fishSpecials: FISH_SPECIALS, baits: BAITS, baitNames: BAIT_NAMES, baitKey, jarGuards: GUARDS, bingoPhrases: BINGO_PHRASES, eightBall: EIGHT_BALL },
+        xp: XP, titles: TITLES, fishSpecials: FISH_SPECIALS, baits: BAITS, baitNames: BAIT_NAMES, baitKey, jarGuards: GUARDS, bingoPhrases: BINGO_PHRASES, eightBall: EIGHT_BALL, slotSymbols: SLOT_SYMBOLS },
       chat: {
         commandVoice: () => cfg.commandVoice !== false,
         featureOn: (chan, f) => featureOn(cfg, chan, f),

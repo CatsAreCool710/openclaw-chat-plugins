@@ -79,6 +79,10 @@ export const ACHIEVEMENTS = [
   { id: "fish-tale", since: 5, game: "Fishing", title: "Tall tale", desc: "told the one that got away 5 times", test: (v) => at(v, "fish", "tales") >= 5 },
   { id: "madlib-25", since: 5, game: "Mad libs", title: "Wordplay", desc: "gave 25 mad lib words", test: (v) => at(v, "extras", "madlibWords") >= 25 },
   { id: "jar-burglar", since: 6, game: "Swear jar", title: "Cat burglar", desc: "got away with 5 swear jar heists", test: (v) => at(v, "swearjar", "steals") >= 5 },
+  { id: "slots-jackpot", since: 7, game: "Slots", title: "Jackpot!", desc: "won the slots jackpot", test: (v) => at(v, "slots", "jackpots") >= 1 },
+  { id: "slots-boom", since: 7, game: "Slots", title: "Kaboom", desc: "blew up the slot machine", test: (v) => at(v, "slots", "booms") >= 1 },
+  { id: "slots-100", since: 7, game: "Slots", title: "One-armed bandit", desc: "pulled the lever 100 times", test: (v) => at(v, "slots", "spins") >= 100 },
+  { id: "slots-rich", since: 7, game: "Slots", title: "High roller", desc: "had 1000 slots credits at once", test: (v) => at(v, "slots", "peak") >= 1000 },
   { id: "jar-caught", since: 6, game: "Swear jar", title: "Caught red-handed", desc: "caught stealing from the swear jar 5 times", test: (v) => at(v, "swearjar", "caught") >= 5 },
   { id: "jar-spender", since: 6, game: "Swear jar", title: "Big spender", desc: "started 3 swear jar purchases", test: (v) => at(v, "swearjar", "spends") >= 3 },
   { id: "jar-saint", since: 6, game: "Swear jar", title: "Saint", desc: "a week without cussing", test: (v) => at(v, "swearjar", "bestClean") >= 7 },
@@ -86,7 +90,7 @@ export const ACHIEVEMENTS = [
 ];
 // the games that count as playing for "Jack of all trades" (not writing questions, the jar or streaks)
 // (add-ons push their own game keys onto it, and their achievements onto ACHIEVEMENTS)
-export const PLAYED = ["trivia", "words", "snowball", "ducks", "fish", "bomb", "roulette", "20q", "quickdraw", "bombduel", "rps", "gtn", "bingo", "chain"];
+export const PLAYED = ["trivia", "words", "snowball", "ducks", "fish", "bomb", "roulette", "20q", "quickdraw", "bombduel", "rps", "gtn", "bingo", "chain", "slots"];
 const version = () => Math.max(...ACHIEVEMENTS.map((a) => a.since ?? 1));
 // add-ons' own values for their achievements: f(stats, nickLower, v) adds to v
 export const VALUES = [];

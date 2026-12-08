@@ -20,6 +20,7 @@ export const XP = {
   bombduel: { wins: 10, losses: 3 },
   rps: { wins: 3, ties: 1, losses: 1 },
   gtn: { wins: 8 },
+  slots: { wins: 1, jackpots: 40 },
   bingo: { finds: 2, stars: 5 },
   chain: { words: 1 },
   streaks: { days: 2 },

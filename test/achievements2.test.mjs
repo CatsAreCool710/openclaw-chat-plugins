@@ -17,7 +17,7 @@ fs.writeFileSync(file, JSON.stringify({ seeded: true, earned: { amy: { "trivia-5
 const A = new Achievements({ file });
 let stats = { games: [game("rps", "amy", { wins: 12, ties: 0, best: 1 }), game("trivia", "amy", { points: 60 })] };
 ok(A.check(stats).length === 0, "the first check after the update announces nothing");
-ok(A.state.earned.amy["rps-10"] && A.state.version === 6, "but amy has Paper tiger recorded");
+ok(A.state.earned.amy["rps-10"] && A.state.version === Math.max(...ACHIEVEMENTS.map((a) => a.since ?? 1)), "but amy has Paper tiger recorded");
 stats.games[0].players[0].values.ties = 5;
 const f = A.check(stats);
 ok(f.length === 1 && f[0].list.map((a) => a.title).join() === "Stalemate", "a later one is announced");

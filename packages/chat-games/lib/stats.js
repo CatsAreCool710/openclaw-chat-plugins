@@ -43,6 +43,8 @@ export const GAMES = [
     fields: [["wins", "Won"], ["losses", "Lost"], ["wires", "Wires cut"]] },
   { key: "rps", title: "Rock paper scissors", file: "rps.json", rows: (d) => d.players, rank: "wins",
     fields: [["wins", "Won"], ["losses", "Lost"], ["ties", "Tied"], ["best", "Best run"]] },
+  { key: "slots", title: "Slots", file: "slots.json", rows: (d) => d.players, rank: "credits",
+    fields: [["credits", "Credits"], ["spins", "Spins"], ["wins", "Winning spins"], ["biggest", "Biggest win"], ["jackpots", "Jackpots"], ["booms", "Machines blown up"], ["peak", "Most credits ever"]] },
   { key: "gtn", title: "Guess the number", file: "numbers.json", rows: (d) => d.players, rank: "wins",
     fields: [["wins", "Won"], ["guesses", "Guesses"], ["best", "Fewest guesses, 1 to 100", { lowerIsBetter: true, optional: true }], ["warmWins", "Won at warmer or colder"]] },
   { key: "bingo", title: "Channel bingo", file: "bingo.json", rows: (d) => d.players, rank: "finds",

@@ -14,7 +14,8 @@
 //   id, cfg (the add-on's own "config"), chatCfg (chat-games' config), dir (chat-games' data folder:
 //   keep your own file in it), prefix (the command prefix), log, low,
 //   lib: the shared lists an add-on can add to (stats games and extras, achievements, XP and level
-//     titles, fishing specials and baits, swear jar guards, bingo phrases, 8-ball answers) and helpers
+//     titles, fishing specials and baits, swear jar guards, bingo phrases, 8-ball answers, slot machine
+//     symbols) and helpers
 //     (kickSwitches for opt-in hardcore kicks),
 //   chat: what the running plugin offers, filled in by the time any hook is called (see index.js,
 //     "the add-on host"): speak, postPlain, ensureSent, aroundFor, present, featureOn, channelBusy,

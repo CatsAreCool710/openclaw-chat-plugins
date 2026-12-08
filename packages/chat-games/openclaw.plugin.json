@@ -64,7 +64,7 @@
         "additionalProperties": {
           "type": "boolean"
         },
-        "description": "Turn features off everywhere: trivia, polls, wordGames, madlibs, snowball, ducks, fishing, bomb, roulette, duels, swearJar, achievements, twentyQuestions, stories (saved story games), wtfw (the cheeky weather); or on: colorRows (IRC color tiles for each Wordle guess, sent by the irc-enhancements helper nick)"
+        "description": "Turn features off everywhere: trivia, polls, wordGames, madlibs, snowball, ducks, fishing, bomb, roulette, duels, swearJar, achievements, twentyQuestions, stories (saved story games), wtfw (the cheeky weather), slots; or on: colorRows (IRC color tiles for each Wordle guess, sent by the irc-enhancements helper nick)"
       },
       "channels": {
         "type": "object",
