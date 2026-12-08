@@ -1904,9 +1904,12 @@ export default definePluginEntry({
     api.on?.("before_prompt_build", (event, ctx) => {
       const chan = chanOfKey(ctx?.sessionKey);
       const hint = chan ? giveHint(chan) : "";
+      // add-ons' background for what was just said (a game pet's name, say), so the bot doesn't take it for a person
+      const lines = chan ? (lastLines.get(low(chan)) ?? []).filter((x) => Date.now() - x.at < 3 * 60_000).map((x) => ({ nick: x.nick, text: x.text })) : [];
+      const notes = lines.length ? addons.all("promptNote", { chan, lines }).map(String) : [];
       const r = storyNote(event, ctx, chan);
-      if (!hint) return r;
-      return { appendContext: [r?.appendContext, hint].filter(Boolean).join("\n") };
+      if (!hint && !notes.length) return r;
+      return { appendContext: [r?.appendContext, hint, ...notes].filter(Boolean).join("\n") };
     });
     function storyNote(event, ctx, chan) {
       // a DM: that person's stories, their private ones included

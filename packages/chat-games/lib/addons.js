@@ -49,8 +49,10 @@ const require = createRequire(import.meta.url);
 //   tick(): every second; started(): once, a little after startup; outgoing(o, out): a bot line going out
 //   forget(nick): drop what you keep about them, return what it was ("my game stats") or ""
 //   toolHelp(game): text for the bot's game_help tool
+//   promptNote(x): x = { chan, lines: [{ nick, text }] said there in the last few minutes }: background
+//     for the bot's next reply (what a game word or name means), or nothing
 export const HOOKS = ["commands", "aliases", "help", "helpAlias", "helpGames", "helpExtra", "notPlay", "rewrite", "late", "busy", "stopBlock", "status", "eggHint",
-  "clocks", "kicks", "snowball", "fishSpecials", "fishSpecial", "tick", "started", "outgoing", "forget", "toolHelp"];
+  "clocks", "kicks", "snowball", "fishSpecials", "fishSpecial", "tick", "started", "outgoing", "forget", "toolHelp", "promptNote"];
 
 export function loadAddons(list, host, log = console) {
   const loaded = [];
