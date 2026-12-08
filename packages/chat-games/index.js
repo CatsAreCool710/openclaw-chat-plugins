@@ -856,7 +856,7 @@ export default definePluginEntry({
           if (!on("wtfw")) return null;
           const rude = name === "wtffw";
           // wtffw is the no-holds-barred one; wtfw is the same bit, toned down
-          const how = rude ? "Go all the way: f-words, swearing, crude jokes and dirty innuendo about the weather are all welcome (the sky \"dumping its load\", shrinkage weather), the filthier and funnier the better, headline included. Aim it at the weather, never at a real person, and no slurs."
+          const how = rude ? "Go all the way: f-words, swearing, crude jokes and dirty innuendo about the weather are all welcome (the sky \"dumping its load\", shrinkage weather), the filthier and funnier the better, headline included. Your usual one-swear limit doesn't apply here: f-words in the headline and in your own line, as many as fit. Aim it at the weather, never at a real person, and no slurs."
             : "Keep it tamer than the explicit version: a mild swear (damn, hell, crap) is fine, but no f-words or anything stronger, no crude jokes and no innuendo. Loud, cheeky and sarcastic is plenty, and emoji are welcome.";
           const r = await wtfw.report({ nick, query: rawArg, remember: !optedOut(nick), explicit: rude, featureOn: (f) => featureOn(cfg, chan, f) });
           // no saved place: she may already know where they are; otherwise she asks
