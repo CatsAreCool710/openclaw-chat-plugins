@@ -186,7 +186,9 @@ export class SwearJar {
   #fav(p) { return Object.entries(p.words ?? {}).sort((a, b) => b[1] - a[1])[0]; }
   #ranked() { return Object.values(this.state.players).filter((p) => p.cents > 0).sort((a, b) => b.cents - a.cents); }
   top(n = 3) {
-    const ps = this.#ranked().slice(0, n);
+    // everyone tied with the last place shown comes along, so nobody's cut off by a tie
+    const all = this.#ranked();
+    const ps = all.filter((p, i) => i < n || (n > 0 && all[n - 1] && p.cents === all[n - 1].cents));
     return ps.length ? `Biggest contributors: ${ps.map((p) => `${p.nick} ${money(p.cents)}`).join(", ")}.` : "";
   }
   // what's been spent from the jar, so the total adds up: "$5.85 has gone in and $5.00 has come out
@@ -322,7 +324,9 @@ export class SwearJar {
     return parts.length ? ` Also: ${parts.join(", ")}.` : "";
   }
   board(n = 8) {
-    const ps = this.#ranked().slice(0, n);
+    // everyone tied with the last place shown comes along, so nobody's cut off by a tie
+    const all = this.#ranked();
+    const ps = all.filter((p, i) => i < n || (n > 0 && all[n - 1] && p.cents === all[n - 1].cents));
     return { ok: true, message: ps.length ? `Swear jar board: ${ps.map((p, i) => `${i + 1}. ${p.nick} ${money(p.cents)}`).join(", ")}.` : "Nobody's put anything in the swear jar yet." };
   }
   of(nick) {

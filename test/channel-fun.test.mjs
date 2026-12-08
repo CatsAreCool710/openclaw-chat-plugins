@@ -106,6 +106,11 @@ ok(/the timer jumps back up: 15 more seconds/.test(x.facts) && tb.deadline - bef
 ok(pa.bomb.minSeconds === 20 && pa.bomb.maxSeconds === 120, "20 seconds to 2 minutes");
 
 console.log("swear jar");
+{
+  const T = new SwearJar({ file: path.join(dir, "tie.json"), every: 100 });
+  for (const [n, k] of [["a", 3], ["b", 2], ["c", 1], ["d", 1]]) for (let j = 0; j < k; j++) T.heard(n, "fuck");
+  ok(/Biggest contributors: a .*, b .*, c .*, d .*\./.test(T.top()), "a tie for third shows both: " + T.top());
+}
 const J = new SwearJar({ file: path.join(dir, "swearjar.json"), every: 100 });
 ok(countCusses("this class is shitake, assess the Scunthorpe pass") === 0, "no false hits");
 ok(countCusses("fuck fuck fuck fuck fuck fuck fuck") === 5, "five a line at most");

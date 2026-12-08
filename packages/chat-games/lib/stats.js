@@ -29,7 +29,7 @@ export const GAMES = [
     fields: [["total", "Pounds kept"], ["fish", "Fish"], ["casts", "Casts"], ["bites", "Bites"], ["hooked", "Hooked"], ["missed", "Bites missed"],
       ["early", "Yanked too soon"], ["teased", "Nibbles that thought better of it"], ["junk", "Junk"], ["biggest", "Biggest", { get: (p) => (p.best ? `${p.best.lbs} lb ${p.best.name}` : ""), text: true }],
       ["species", "Species", { get: (p) => SPECIES.filter((n) => p.species?.[n]).length }], ["legends", "Legends landed"], ["oddballs", "Oddballs (catfish, cuddlefish and co.)"], ["released", "Released"], ["saves", "Saved from thieves"],
-      ["stolen", "Lost to thieves"], ["lost", "Got away"], ["tugWins", "Tugs of war won"], ["given", "Fish given"], ["gullsShot", "Seagulls shot"],
+      ["stolen", "Lost to thieves"], ["lost", "Got away"], ["tugWins", "Tugs of war won"], ["given", "Fish given"], ["gullsShot", "Seagulls shot"], ["gullMisses", "Shotgun misses"],
       ["gullTheft", "Bait lost to a grudging gull"], ["junkGiven", "Junk given away"], ["tales", "Fish tales told"]] },
   { key: "bomb", title: "The bomb", file: "parlor.json", rows: (d) => d.bomb, rank: "defused",
     fields: [["defused", "Defused"], ["boom", "Blown up"], ["sent", "Handed out"]] },

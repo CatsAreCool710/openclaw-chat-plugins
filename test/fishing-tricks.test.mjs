@@ -164,6 +164,34 @@ ok(A.check(buildStats(dir)).length === 0, "never twice");
 ok(new Set(ACHIEVEMENTS.map((a) => a.id)).size === ACHIEVEMENTS.length, "ids are unique");
 ok(SPECIES.length === 11, "11 species");
 
+console.log("the shotgun doesn't always work");
+{
+  const G = "#gun";
+  const thief = (name) => F.thieves.set(G, { chan: G, nick: "cal", c: { name: "pink salmon" }, lbs: 4, tag: "", thief: { name, upTo: 10, verb: "flies off" }, armed: true, deadline: t + 18_000 });
+  thief("seagull");
+  roll(0.1, 0); // a miss, the first miss line
+  let x = F.bang(G, "dee");
+  ok(x.missed && /^BOOM! dee misses by a mile\..* It's still going for the pink salmon: shoo it!$/.test(x.message) && F.thieves.has(G), x.message);
+  ok(/dee is out of shells/.test(F.bang(G, "dee").message), "one shot each");
+  roll(0.9); // a hit
+  x = F.bang(G, "eve");
+  ok(!x.missed && /^BOOM! eve takes a shotgun to the seagull/.test(x.message) && !F.thieves.has(G) && store.state.fish.players.dee.gullMisses === 1, x.message);
+  thief("brown bear");
+  roll(0.1); // it grabs the fish
+  x = F.bang(G, "dee");
+  ok(/swats cal's pink salmon off the dock/.test(x.message) && !F.thieves.has(G), x.message);
+  thief("brown bear");
+  roll(0.9);
+  ok(/barely flinches/.test(F.bang(G, "dee").message) && F.thieves.has(G), "or it just gets annoyed");
+  F.thieves.delete(G);
+  F.gulls.set(G, { nick: "cal", at: t });
+  roll(0.1, 0.99);
+  x = F.bang(G, "eve");
+  ok(x.missed && /It's still eyeing the bait\.$/.test(x.message) && F.gulls.has(G), x.message);
+  roll(0.9);
+  ok(/blasts the seagull that was eyeing the bait/.test(F.bang(G, "fay").message) && !F.gulls.has(G), "the bait gull, hit");
+}
+
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(fails ? `${fails} FAILED` : "all fishing trick tests passed");
 process.exit(fails ? 1 : 0);

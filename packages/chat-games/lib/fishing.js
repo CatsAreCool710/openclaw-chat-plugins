@@ -72,6 +72,17 @@ const NOTHING = [
 // known, so the calls don't repeat it every time
 const RUNS = ["It's running! The line's screaming off the reel.", "It's making a run for deep water!", "It's taking line, fast!"];
 const TIRES = ["It's tiring: the line's gone slow and heavy.", "It's slowing down, rolling near the surface.", "It's worn out for a second!"];
+// the shotgun doesn't always go well
+const GULL_MISS_CHANCE = 0.35;
+const BEAR_GRAB_CHANCE = 0.4;
+const GULL_MISSES = [
+  (n) => `BOOM! ${n} misses by a mile. The seagull doesn't even look up.`,
+  (n) => `Click. ${n}'s shotgun jams, and the seagull stares at ${n} like it's personal.`,
+  (n) => `BOOM! ${n} misses the seagull and blows a hole in the cooler. The drinks are fine. Mostly.`,
+  (n) => `BOOM! ${n} misses, and every other gull on the dock shows up to watch.`,
+  (n) => `${n} fires and hits a buoy. It sinks. The seagull is laughing.`,
+  (n) => `${n} grabs the shotgun by the wrong end. The seagull waits politely.`,
+];
 const THIEVES = [{ name: "seagull", upTo: 10, verb: "flaps off" }, { name: "bald eagle", upTo: 40, verb: "flies off" }, { name: "brown bear", upTo: Infinity, verb: "lumbers off" }];
 
 export class Fishing {
@@ -315,7 +326,27 @@ export class Fishing {
     const t = this.thieves.get(low(chan));
     if (t) {
       if (t.thief.name === "bald eagle") return { ok: true, message: `${nick} raises a shotgun at the bald eagle, then thinks better of it: you don't shoot a bald eagle. Shoo it off instead, quick!` };
-      if (t.thief.name === "brown bear") return { ok: true, message: `${nick} blasts a shotgun at the brown bear. It barely flinches, and now it's annoyed. Shoo it, fast!` };
+      // one shot each per thief
+      t.shotBy ??= new Set();
+      if (t.shotBy.has(low(nick))) return { ok: true, message: `${nick} is out of shells. Shoo it, quick!` };
+      t.shotBy.add(low(nick));
+      if (t.thief.name === "brown bear") {
+        // a shotgun only makes a bear angry, and sometimes it takes the fish and goes
+        if (this.rand() < BEAR_GRAB_CHANCE) {
+          this.thieves.delete(low(chan));
+          const p = this.#p(t.nick);
+          p.stolen = (p.stolen ?? 0) + 1;
+          this.store.save();
+          return { ok: true, message: `${nick} blasts a shotgun at the brown bear. Bad idea: it roars, swats ${t.nick}'s ${t.c.name} off the dock and lumbers off with it.` };
+        }
+        return { ok: true, message: `${nick} blasts a shotgun at the brown bear. It barely flinches, and now it's annoyed. Shoo it, fast!` };
+      }
+      if (this.rand() < GULL_MISS_CHANCE) {
+        const s_ = this.#p(nick);
+        s_.gullMisses = (s_.gullMisses ?? 0) + 1;
+        this.store.save();
+        return { ok: true, missed: true, message: `${pickOne(GULL_MISSES, this.rand)(nick)} It's still going for the ${t.c.name}: shoo it!` };
+      }
       this.thieves.delete(low(chan));
       const s = this.#p(nick);
       s.gullsShot = (s.gullsShot ?? 0) + 1;
@@ -323,8 +354,17 @@ export class Fishing {
       return { ok: true, message: `BOOM! ${nick} takes a shotgun to the seagull, and it's nothing but drifting feathers. ${low(nick) === low(t.nick) ? `${nick} keeps` : `${t.nick} keeps`} the ${t.c.name}, ${t.lbs} pounds!${this.#credit(t.nick, t.c, t.lbs, t.tag)}` };
     }
     if (!this.gullHere(chan)) return null;
-    this.gulls.delete(low(chan));
+    const g = this.gulls.get(low(chan));
+    g.shotBy ??= new Set();
+    if (g.shotBy.has(low(nick))) return { ok: true, message: `${nick} is out of shells. Maybe just shoo it.` };
+    g.shotBy.add(low(nick));
     const s = this.#p(nick);
+    if (this.rand() < GULL_MISS_CHANCE) {
+      s.gullMisses = (s.gullMisses ?? 0) + 1;
+      this.store.save();
+      return { ok: true, missed: true, message: `${pickOne(GULL_MISSES, this.rand)(nick)} It's still eyeing the bait.` };
+    }
+    this.gulls.delete(low(chan));
     s.gullsShot = (s.gullsShot ?? 0) + 1;
     this.store.save();
     return { ok: true, message: `BOOM! ${nick} grabs a shotgun and blasts the seagull that was eyeing the bait. A few feathers drift down onto the water.` };
