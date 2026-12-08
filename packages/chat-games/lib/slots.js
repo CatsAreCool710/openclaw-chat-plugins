@@ -1,6 +1,6 @@
 // Slots: `slots pulls the lever. Credits only (no real money): everyone starts with 100, and anyone who
 // goes broke gets topped back up to 100 once a day. Three reels of symbols from around the channel's
-// games; three of a kind pays, cherries pay back, three bombs blow up a second bet, and three gems win
+// games, said as words (an emoji row reads badly with a screen reader); three of a kind pays, cherries pay back, three bombs blow up a second bet, and three gems win
 // the progressive jackpot (a cut of every losing bet goes in). Add-ons can add symbols to SYMBOLS.
 import fs from "node:fs";
 import path from "node:path";
@@ -8,9 +8,10 @@ import { randomInt } from "node:crypto";
 
 const low = (s) => String(s ?? "").toLowerCase();
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-// emoji, the name a screen reader may not give (said in the result), weight on a reel, three-of-a-kind pays (times the bet)
+// emoji (kept for add-ons; the reels are said as names), weight on a reel, three-of-a-kind pays (times the bet);
+// one/two: what one or two of it pays when it isn't three of a kind (one: 1 is the bet back)
 export const SYMBOLS = [
-  { emoji: "🍒", name: "cherry", names: "cherries", w: 6, three: 4 },
+  { emoji: "🍒", name: "cherry", names: "cherries", w: 6, three: 4, one: 1, two: 2 },
   { emoji: "🍋", name: "lemon", names: "lemons", w: 5, three: 5 },
   { emoji: "🔔", name: "bell", names: "bells", w: 4, three: 8 },
   { emoji: "🐟", name: "fish", names: "fish", w: 3, three: 10 },
@@ -19,6 +20,19 @@ export const SYMBOLS = [
   { emoji: "💎", name: "gem", names: "gems", w: 1, three: 25, jackpot: true },
 ];
 export const START = 100;
+const list = (xs) => xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs.join("");
+// the payouts in a sentence or two, from SYMBOLS as it is now (add-ons may have added some)
+export function payRules() {
+  const plain = SYMBOLS.filter((s) => s.three && !s.jackpot && !s.boom).sort((a, b) => a.three - b.three);
+  const back = SYMBOLS.filter((s) => s.one || s.two);
+  const boom = SYMBOLS.filter((s) => s.boom), gem = SYMBOLS.filter((s) => s.jackpot);
+  return [
+    `Three of a kind pays ${list(plain.map((s, i) => `${s.names} ${s.three}${i ? "" : " times your bet"}`))}.`,
+    back.length ? `One ${list(back.map((s) => s.name)).replace(/ and /, " or ")} gives your bet back, two pay double.` : "",
+    boom.length ? `Three ${boom[0].names} blow up the machine and cost a second bet.` : "",
+    gem.length ? `Three ${gem[0].names} pay ${gem[0].three} times plus the jackpot, which grows with every losing bet.` : "",
+  ].filter(Boolean).join(" ");
+}
 const MIN_BET = 1, MAX_BET = 50, DEFAULT_BET = 5, POT_START = 100, POT_CUT = 0.1, COOLDOWN_MS = 8000;
 
 export class Slots {
@@ -56,10 +70,14 @@ export class Slots {
       if (a.jackpot) return { mult: a.three, jackpot: true, why: `THREE ${a.names.toUpperCase()}! JACKPOT!` };
       return { mult: a.three, why: `Three ${a.names}!` };
     }
-    const cherries = reels.filter((s) => s.name === "cherry").length;
-    if (cherries === 2) return { mult: 2, why: "Two cherries." };
-    if (cherries === 1) return { mult: 1, why: "A cherry: your bet back." };
-    return { mult: 0, why: "Nothing." };
+    // otherwise the best of the symbols that pay on their own (a cherry, two cherries)
+    let best = { mult: 0, why: "Nothing." };
+    for (const s of new Set(reels)) {
+      const n = reels.filter((x) => x === s).length;
+      const mult = (n === 2 ? s.two : s.one) ?? 0;
+      if (mult > best.mult) best = { mult, why: n === 2 ? `Two ${s.names}.` : `${/^[aeiou]/i.test(s.name) ? "An" : "A"} ${s.name}: your bet back.` };
+    }
+    return best;
   }
   // `slots, `slots 20, `slots max
   spin({ nick, bet: raw = "" }) {
@@ -95,15 +113,16 @@ export class Slots {
     if (net > 0) { p.wins++; p.won += net; p.biggest = Math.max(p.biggest, net); }
     p.peak = Math.max(p.peak ?? START, p.credits);
     this.save();
-    const line = reels.map((s) => s.emoji).join(" ");
-    const said = `(${reels.map((s) => s.name).join(", ")})`;
-    const result = r.jackpot ? `${r.why} ${nick} wins ${win} credits, the ${pot}-credit pot included!`
-      : r.boom ? `${r.why} ${nick} loses ${lost}.`
-      : win > bet ? `${r.why} ${nick} wins ${win}!`
-      : win === bet ? r.why : `${r.why} ${nick} loses ${bet}.`;
-    const rules = first ? ` (First spin: everyone starts with ${START} credits, just for fun. Bet ${MIN_BET} to ${MAX_BET} with ${this.cmd}slots 20. Three of a kind pays, cherries pay back, three bombs cost double, three gems win the jackpot, now ${Math.floor(this.state.pot)}.)` : "";
+    const has = `${plural(p.credits, "credit")}`;
+    const result = r.jackpot ? `${r.why} ${nick} wins ${win} credits, the ${pot}-credit pot included, and has ${has}.`
+      : r.boom ? `${r.why} ${nick} loses ${lost} and has ${has} left.`
+      : win > bet ? `${r.why} ${nick} wins ${win} and has ${has}.`
+      : win === bet ? `${r.why} ${nick} has ${has}.` : `${r.why} ${nick} loses ${bet} and has ${has} left.`;
+    const back = SYMBOLS.filter((s) => s.one).map((s) => s.name);
+    const rules = first ? ` First spin: everyone starts with ${START} credits, just for fun. Bet ${MIN_BET} to ${MAX_BET}, like ${this.cmd}slots 20. Three of a kind pays${back.length ? `, a ${list(back).replace(/ and /, " or ")} gives your bet back` : ""}, three bombs cost double, three gems win the jackpot (${Math.floor(this.state.pot)} now). ${this.cmd}slots help has the payouts.` : "";
     return { ok: true, win, bet, lost, net, jackpot: Boolean(r.jackpot), boom: Boolean(r.boom), reels: reels.map((s) => s.name),
-      message: `${note}🎰 ${nick} bets ${bet}: ${line} ${said}. ${result} ${nick} has ${plural(p.credits, "credit")}.${rules}` };
+      hint: "Don't repeat the reels or the numbers in your own sentence, and add no emoji to them.",
+      message: `${note}${nick} bets ${bet} and spins: ${reels.map((s) => s.name).join(", ")}. ${result}${rules}` };
   }
   credits(nick) {
     const p = this.state.players[low(nick)];

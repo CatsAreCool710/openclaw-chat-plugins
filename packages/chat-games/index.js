@@ -35,7 +35,7 @@ import { nickOf, chanFor, privateWith, isOwner, featureOn, dataDirFor, letThroug
 import { restoreGameText } from "./lib/restore.js";
 import { Campaigns } from "./lib/campaigns.js";
 import { Wtfw } from "./lib/wtfw.js";
-import { Slots, SYMBOLS as SLOT_SYMBOLS } from "./lib/slots.js";
+import { Slots, SYMBOLS as SLOT_SYMBOLS, payRules as slotPayRules } from "./lib/slots.js";
 
 const ID = "chat-games";
 
@@ -246,9 +246,11 @@ export default definePluginEntry({
       gtn: `Guess the number. ${p_}gtn picks a number from 1 to 100 (${p_}gtn 1000 for a bigger range), and anyone guesses by typing a number: I say higher or lower, and what range is left. ` +
         `${p_}gtn warm (or ${p_}warmer) is warmer or colder instead, compared with the last guess. ${p_}gtn stop gives up; ${p_}gtnstats, or ${p_}gtnstats nick. I don't know the number either until it's over.`,
       dice: `${p_}roll 2d6+3 rolls dice (${p_}roll d20, ${p_}roll 1-100 for a number; plain ${p_}roll is one six-sided die). ${p_}flip flips a coin.`,
-      slots: `${p_}slots pulls the lever for 5 credits (${p_}slots 20 bets 20, up to 50; ${p_}slots max). Credits are just for fun: everyone starts with 100, and if you go broke the house tops you up to 100 once a day. ` +
-        `Three of a kind pays (cherries 4 times your bet, lemons 5, bells 8, fish 10, ducks 15), two cherries pay double, one cherry gives your bet back, three bombs blow up the machine and cost a second bet, ` +
-        `and three gems pay 25 times plus the jackpot, which grows with every losing bet. ${p_}slots credits (or ${p_}slots credits nick), ${p_}slots board.`,
+      // a getter: add-ons may add symbols after this is made
+      get slots() {
+        return `${p_}slots pulls the lever for 5 credits (${p_}slots 20 bets 20, up to 50; ${p_}slots max). Credits are just for fun: everyone starts with 100, and if you go broke the house tops you up to 100 once a day. ` +
+          `${slotPayRules()} ${p_}slots credits (or ${p_}slots credits nick), ${p_}slots board.`;
+      },
       wtfw: `${p_}wtfw and a place (a city, and its state or country) is the weather, the cheeky way: loud, a little rude, real numbers. A US ZIP code works too. It remembers your place (or ${p_}wtfw set place just to save it), so ${p_}wtfw alone does it again. ${p_}wtffw is the full explicit version.`,
       "8ball": `${p_}8ball and a yes or no question asks the magic 8-ball, like ${p_}8ball will it snow tomorrow?`,
       rps: `Rock paper scissors. ${p_}rps rock (or paper, or scissors) plays me on the spot. ${p_}rps nick challenges someone: you both send me your throw in a private message (${p_}rps rock), so neither of you sees the other's, and I tell the channel who won. ${p_}rps stop (or ${p_}stop) calls it off; ${p_}rpsstats, or ${p_}rpsstats nick.`,
@@ -397,7 +399,7 @@ export default definePluginEntry({
         if (cfg.commandVoice === false) return { reply: msg };
         rememberRelay(chan, msg);
         ensureSent(chan, msg, 25_000); // no reply carried it: it goes out plainly (and a late reply is dropped)
-        return `[game command] ${nick} typed ${prefix}${name}${arg ? ` ${arg}` : ""}, and it's already done; don't call a game tool for it. ` +
+        return `[game command] ${nick} typed ${prefix}${name}${arg ? ` ${arg}` : ""}, and it's already done; don't call a game tool for it. ${r.hint ? `${r.hint} ` : ""}` +
           `Announce it as the host: this game text word for word, plus one short sentence of your own in your usual voice, all in one message under 350 characters: "${msg}"${eggHint(chan)}`;
       };
       // Told in the bot's own words around fixed facts (duck results): it describes what happened.
