@@ -134,7 +134,7 @@ export class WordGames {
   }
   #status(g) {
     if (g.kind === "hangman")
-      return `Hangman: ${this.#hangmanView(g)} (${g.word.length} letters). Misses left: ${g.lives}. Wrong letters: ${g.wrong.map((c) => c.toUpperCase()).join(", ") || "none"}.`;
+      return `Hangman: ${this.#hangmanView(g)} (${g.word.length} letters). Misses left: ${g.lives}. Wrong letters: ${g.wrong.map((c) => c.toUpperCase()).join(", ") || "none"}.${g.wrongWords?.length ? ` Wrong words: ${g.wrongWords.map((w) => w.toUpperCase()).join(", ")}.` : ""}`;
     if (g.kind === "wordle")
       return `Wordle: guess the 5-letter word, ${left(6 - g.guesses.length)}.` +
         (g.guesses.length ? ` Last: ${describeGuess(g.guesses.at(-1).word, wordleFeedback(g.guesses.at(-1).word, g.word))}. ${wordleKnown(g.guesses, g.word)}` : "");
@@ -184,6 +184,9 @@ export class WordGames {
     if (g.kind === "hangman") {
       if (t.length === g.word.length) {
         if (t === g.word) return this.#win(nick, chan, g);
+        g.wrongWords ??= [];
+        if (g.wrongWords.includes(t)) { this.#save(); return { ok: false, message: `${t.toUpperCase()} was already guessed. ${this.#status(g)}` }; }
+        g.wrongWords.push(t);
         g.lives -= 1;
       } else if (t.length === 1) {
         if (g.found.includes(t) || g.wrong.includes(t)) { this.#save(); return { ok: false, message: `${t.toUpperCase()} was already guessed. ${this.#status(g)}` }; }
@@ -207,6 +210,8 @@ export class WordGames {
         const n = g.guesses.length + 1;
         return this.#win(nick, chan, g, ` Solved in ${n} guess${n === 1 ? "" : "es"}: ${wordleRecap([...g.guesses, { word: t }], g.word)}.`);
       }
+      // not a word (when there's a word list to check against): doesn't cost a guess
+      if (this.isWord && !FIVE.includes(t) && !this.isWord(t)) { this.#save(); return { ok: false, notWord: true, message: `${t.toUpperCase()} isn't in my word list, so it doesn't count. Try another.` }; }
       const fb = wordleFeedback(t, g.word);
       if (g.guesses.some((x) => x.word === t)) { this.#save(); return { ok: false, message: `${t.toUpperCase()} was already guessed. ${this.#status(g)}` }; }
       const line = describeGuess(t, fb);

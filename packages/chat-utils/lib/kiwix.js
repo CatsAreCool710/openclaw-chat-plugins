@@ -306,6 +306,7 @@ export class Kiwix {
         title: tag(it, "title"), path: tag(it, "link"), book: tag(it, "book").replace(/\s+/g, " "),
         snippet: tag(it, "description").replace(/\s+/g, " ").slice(0, 180),
       })).filter((x) => x.path.startsWith("/content/") && !/^\/content\/[^/]+\/index\.html$/.test(x.path)
+        && !/\/toc--[^/]*$/.test(x.path) // a book's contents pages: lists of links, not answers
         && !(x.path.includes("/archlinux_") && ARCH_FOREIGN.test(x.title)));
     }
     // DevDocs have titles only, so full-text search can come back empty: try title suggestions
@@ -314,7 +315,7 @@ export class Kiwix {
         const s = await this.#get(`/suggest?content=${encodeURIComponent(b.id)}&term=${encodeURIComponent(q)}&count=8`);
         if (!s.ok) continue;
         try {
-          for (const x of JSON.parse(s.text)) if (x?.path) items.push({ title: decode(x.label ?? x.value ?? "").replace(/<[^>]+>/g, ""), path: `/content/${b.id}/${x.path}`, book: b.title, snippet: "" });
+          for (const x of JSON.parse(s.text)) if (x?.path && !/(^|\/)toc--[^/]*$/.test(x.path)) items.push({ title: decode(x.label ?? x.value ?? "").replace(/<[^>]+>/g, ""), path: `/content/${b.id}/${x.path}`, book: b.title, snippet: "" });
         } catch { /* not JSON */ }
       }
     }

@@ -21,7 +21,7 @@ export function roll(spec, rand = randomInt) {
   const terms = s.replace(/\s+/g, "").match(/^([+-]?(\d*)d(\d+)|[+-]?\d+)([+-](\d*)d(\d+)|[+-]\d+)*$/) ? s.replace(/\s+/g, "") : null;
   if (!terms) return { ok: false, text: 'Try dice like "2d6+3", "d20", a range like "1-100", or "coin".' };
   let total = 0, dice = 0;
-  const shown = [];
+  const shown = [], sets = [];
   for (const m of terms.matchAll(/([+-]?)(?:(\d*)d(\d+)|(\d+))/g)) {
     const sign = m[1] === "-" ? -1 : 1;
     if (m[3]) {
@@ -31,13 +31,14 @@ export function roll(spec, rand = randomInt) {
       if (dice > 100) return { ok: false, text: "Keep it to 100 dice of up to 1000 sides." };
       const rolls = Array.from({ length: n }, () => 1 + rand(0, sides));
       total += sign * rolls.reduce((a, b) => a + b, 0);
+      sets.push({ sides, rolls });
       shown.push(`${sign < 0 ? "minus " : ""}${n}d${sides} [${rolls.join(", ")}]`);
     } else {
       total += sign * Number(m[4]);
       shown.push(`${sign < 0 ? "minus" : "plus"} ${m[4]}`);
     }
   }
-  return { ok: true, text: `Rolled ${terms}: ${shown.join(", ")}, total ${total}.` };
+  return { ok: true, sets, text: `Rolled ${terms}: ${shown.join(", ")}, total ${total}.` };
 }
 
 export function pick(options, count = 1, rand = randomInt) {
@@ -103,9 +104,9 @@ export class Trivia {
     try {
       const j = JSON.parse(fs.readFileSync(this.file, "utf8"));
       const opens = j.opens ?? (j.open ? { [this.defaultChan]: j.open } : {});
-      return { opens, players: j.players ?? {}, streak: j.streak ?? null };
+      return { opens, players: j.players ?? {}, streak: j.streak ?? null, bank: j.bank ?? [], authors: j.authors ?? {} };
     } catch {
-      return { opens: {}, players: {}, streak: null };
+      return { opens: {}, players: {}, streak: null, bank: [], authors: {} };
     }
   }
   save() { this.#save(); }
@@ -136,17 +137,25 @@ export class Trivia {
     const want = low(category).trim();
     const cat = want ? CATEGORIES[want] ?? CATEGORIES[want.replace(/s$/, "")] : undefined;
     // an unknown category gets the list, not a surprise question, and never drops an open one
-    if (want && !cat) return { ok: false, message: `There's no "${category}" trivia category. Pick one of: ${CATEGORY_NAMES}. Or leave it out for anything.` };
+    const fromPlayers = /^(players?|mine|ours|bank|player\s+questions?|custom)$/.test(want);
+    if (want && !cat && !fromPlayers) return { ok: false, message: `There's no "${category}" trivia category. Pick one of: ${CATEGORY_NAMES}, or players for ones people here wrote. Or leave it out for anything.` };
     const stale = this.#expire();
     let skipped = "";
     if (this.open && skip) {
       const o = this.open;
       skipped = `(Skipped: the answer was ${"ABCD"[o.answerIndex]}) ${o.choices[o.answerIndex]}.) `;
+      this.#stumped(o);
       this.open = null;
       this.#save();
     }
     if (this.open)
       return { ok: false, message: `There's already an open question: ${this.#questionText(this.open)} (Say ${this.cmd ?? "`"}skip for a new one.)` };
+    if (stale) this.#stumped(stale);
+    // a question people here wrote: always when asked for, otherwise now and then (1 in 5)
+    if (this.state.bank.length && (fromPlayers || (!cat && !difficulty && this.rand(0, 100) < 20))) {
+      const r = this.#askBank(skipped, stale);
+      if (r) return r;
+    } else if (fromPlayers) return { ok: false, message: `Nobody has written any trivia questions yet. Send me one privately: ${this.cmd ?? "`"}trivia add question | right answer | wrong | wrong | wrong.` };
     let url = "https://opentdb.com/api.php?amount=1&type=multiple";
     if (cat) url += `&category=${cat}`;
     if (["easy", "medium", "hard"].includes(low(difficulty))) url += `&difficulty=${low(difficulty)}`;
@@ -191,7 +200,9 @@ export class Trivia {
     this.#at(chan);
     const stale = this.#expire();
     const o = this.open;
+    if (stale) this.#stumped(stale);
     if (!o) return { ok: false, message: stale ? `Too slow, that question timed out. It was ${stale.choices[stale.answerIndex]}.` : "There's no open trivia question." };
+    if (o.author && low(o.author) === low(nick)) return { ok: false, correct: false, own: true, message: `Nice try, ${nick}, but you wrote that one. Let someone else get it.` };
     const g = String(guess ?? "").trim();
     const letter = g.match(/^\(?([abcd])\)?[.)!]?$/i);
     let idx = letter ? "abcd".indexOf(letter[1].toLowerCase()) : -1;
@@ -220,6 +231,7 @@ export class Trivia {
       const open = o.choices.map((_, i) => i).filter((i) => !o.ruledOut.includes(i));
       if (open.length === 1) {
         // only the answer is left: no point in making someone "guess" it
+        this.#stumped(o);
         this.open = null;
         this.#save();
         return {
@@ -255,6 +267,8 @@ export class Trivia {
     }
     const st = this.state.streak.count;
     p.bestStreak = Math.max(p.bestStreak, st);
+    const bq = o.bankId && this.state.bank.find((x) => x.id === o.bankId);
+    if (bq) bq.right = (bq.right ?? 0) + 1;
     this.open = null;
     this.#save();
     return {
@@ -277,6 +291,23 @@ export class Trivia {
   }
 
   openIn(chan) { this.#at(chan); return Boolean(this.open); }
+  // 50/50: two wrong choices ruled out, once a question
+  hint(chan) {
+    this.#at(chan);
+    const o = this.open;
+    if (!o) return { ok: false, message: "There's no open trivia question." };
+    o.ruledOut ??= [];
+    if (o.fifty) return { ok: false, message: `That question already had its 50/50. Still in play: ${o.choices.map((_, i) => i).filter((i) => !o.ruledOut.includes(i)).map((i) => `${"ABCD"[i]}) ${o.choices[i]}`).join(", ")}.` };
+    const wrong = o.choices.map((_, i) => i).filter((i) => i !== o.answerIndex && !o.ruledOut.includes(i));
+    if (wrong.length < 2) return { ok: false, message: "It's already down to two, so no 50/50 left." };
+    for (let n = wrong.length - 1; n > 0; n--) { const j = this.rand(0, n + 1); [wrong[n], wrong[j]] = [wrong[j], wrong[n]]; }
+    const drop = wrong.slice(0, wrong.length - 1).slice(0, 2);
+    o.ruledOut.push(...drop);
+    o.fifty = true;
+    this.#save();
+    const left = o.choices.map((_, i) => i).filter((i) => !o.ruledOut.includes(i));
+    return { ok: true, message: `50/50: it isn't ${drop.sort().map((i) => "ABCD"[i]).join(" or ")}. Still in play: ${left.map((i) => `${"ABCD"[i]}) ${o.choices[i]}`).join(", ")}.` };
+  }
   // The open question, for a status line ("" when none).
   status(chan) {
     this.#at(chan);
@@ -286,9 +317,83 @@ export class Trivia {
     this.#at(chan);
     const o = this.open ?? this.#expire();
     if (!o) return { ok: false, message: "There's no open trivia question." };
+    this.#stumped(o);
     this.open = null;
     this.#save();
     return { ok: true, message: `Nobody got it. The answer was ${"ABCD"[o.answerIndex]}) ${o.choices[o.answerIndex]}.` };
+  }
+
+  // ---- questions people write themselves ----
+  // Sent privately (the answer mustn't be seen): "question | right answer | wrong | wrong | wrong".
+  submit({ nick, text }) {
+    const parts = String(text ?? "").replace(/[\u0000-\u001f]/g, " ").split("|").map((x) => x.trim().replace(/\s+/g, " ")).filter(Boolean);
+    const how = `Write it as: question | right answer | wrong answer | wrong answer | wrong answer.`;
+    if (parts.length !== 5) return { ok: false, message: `That needs a question, the right answer and three wrong ones, split with |. ${how}` };
+    const [question, answer, ...wrong] = parts;
+    if (question.length < 8 || question.length > 220) return { ok: false, message: "The question should be between 8 and 220 characters." };
+    if (parts.slice(1).some((x) => x.length > 60)) return { ok: false, message: "Keep each answer under 60 characters." };
+    if (new Set(parts.slice(1).map(norm)).size !== 4) return { ok: false, message: "The four answers have to be different." };
+    if (this.state.bank.some((x) => norm(x.question) === norm(question))) return { ok: false, message: "Someone already wrote that question." };
+    if (this.state.bank.filter((x) => low(x.author) === low(nick)).length >= 100) return { ok: false, message: "You've written 100 questions already; that's the limit." };
+    const id = 1 + Math.max(0, ...this.state.bank.map((x) => x.id));
+    this.state.bank.push({ id, author: nick, question, answer, wrong, added: this.now(), asked: 0, right: 0, stumped: 0 });
+    this.#author(nick).written++;
+    this.#save();
+    return { ok: true, id, message: `Thanks, ${nick}! Question ${id} is in the bank (${this.state.bank.length} in all). It'll come up now and then, or when someone asks for ${this.cmd ?? "`"}trivia players. You can't answer your own, and you get credit whenever it stumps everyone.` };
+  }
+  #author(nick) { const k = low(nick); const a = (this.state.authors[k] ??= { nick, written: 0, asked: 0, stumped: 0 }); a.nick = nick; return a; }
+  #askBank(skipped, stale) {
+    const fewest = Math.min(...this.state.bank.map((x) => x.asked ?? 0));
+    const pool = this.state.bank.filter((x) => (x.asked ?? 0) === fewest);
+    const q = pool[this.rand(0, pool.length)];
+    if (!q) return null;
+    const choices = [q.answer, ...q.wrong];
+    for (let i = choices.length - 1; i > 0; i--) { const j = this.rand(0, i + 1); [choices[i], choices[j]] = [choices[j], choices[i]]; }
+    q.asked = (q.asked ?? 0) + 1;
+    this.#author(q.author).asked++;
+    this.open = { question: q.question, choices, answerIndex: choices.indexOf(q.answer), category: `Written by ${q.author}`, difficulty: "player", askedAt: this.now(),
+      guesses: {}, ruledOut: [], author: q.author, bankId: q.id };
+    this.#save();
+    return { ok: true, message: skipped + (stale ? `(The last question timed out; the answer was ${stale.choices[stale.answerIndex]}.) ` : "") +
+      `A question from ${q.author}: ${this.#questionText(this.open)}` };
+  }
+  // nobody got a player's question: its author gets the credit
+  #stumped(o) {
+    if (!o?.bankId) return;
+    const q = this.state.bank.find((x) => x.id === o.bankId);
+    if (q) q.stumped = (q.stumped ?? 0) + 1;
+    this.#author(o.author).stumped++;
+  }
+  // an author's own list (sent privately), or an owner's view of one question
+  myQuestions(nick) {
+    const mine = this.state.bank.filter((x) => low(x.author) === low(nick));
+    if (!mine.length) return { ok: true, message: `You haven't written any trivia questions yet. ${this.cmd ?? "`"}trivia add question | right answer | wrong | wrong | wrong, privately.` };
+    return { ok: true, message: `Your questions: ${mine.map((x) => `${x.id}. ${x.question} (asked ${x.asked}, stumped ${x.stumped})`).join("; ")}.` };
+  }
+  removeQuestion({ id, nick, owner }) {
+    const i = this.state.bank.findIndex((x) => x.id === Number(id));
+    if (i < 0) return { ok: false, message: `There's no question ${id}.` };
+    const q = this.state.bank[i];
+    if (!owner && low(q.author) !== low(nick)) return { ok: false, message: "Only whoever wrote it, or an owner, can take a question out." };
+    this.state.bank.splice(i, 1);
+    const a = this.state.authors[low(q.author)];
+    if (a) a.written = Math.max(0, a.written - 1);
+    this.#save();
+    return { ok: true, message: `Question ${q.id} is out of the bank.` };
+  }
+  writers() {
+    const ws = Object.values(this.state.authors).filter((a) => a.written).sort((a, b) => b.stumped - a.stumped || b.written - a.written).slice(0, 8);
+    if (!ws.length) return { ok: true, message: "Nobody has written any trivia questions yet." };
+    return { ok: true, message: `Trivia writers: ${ws.map((a) => `${a.nick} (${a.written} written, stumped everyone ${a.stumped} times)`).join(", ")}.` };
+  }
+  forgetWriter(nick) {
+    const k = low(nick);
+    const before = this.state.bank.length;
+    this.state.bank = this.state.bank.filter((x) => low(x.author) !== k);
+    const had = before !== this.state.bank.length || Boolean(this.state.authors[k]);
+    delete this.state.authors[k];
+    if (had) this.#save();
+    return had ? "trivia questions" : "";
   }
 
   scores({ period = "all", nick } = {}) {
@@ -312,11 +417,15 @@ export class Trivia {
 }
 
 // ---------------- 8-ball and fortunes ----------------
-const EIGHT_BALL = [
+// (add-ons may push lines of their own)
+export const EIGHT_BALL = [
   "It is certain.", "Without a doubt.", "Yes, definitely.", "You may rely on it.", "As I see it, yes.", "Most likely.",
   "Outlook good.", "Signs point to yes.", "Reply hazy, try again.", "Ask again later.", "Better not tell you now.",
   "Cannot predict now.", "Concentrate and ask again.", "Don't count on it.", "My reply is no.", "My sources say no.",
   "Outlook not so good.", "Very doubtful.",
+  // and a few of the channel's own
+  "The cat nods. That's a yes.", "A duck just shook its head. No.", "The swear jar says no, and it would know.",
+  "The fish aren't biting on that one. No.", "Yes, but bring snacks.", "The bomb says ask again after you cut the red wire.",
 ];
 const FORTUNES = [
   "A pleasant surprise is waiting for you.", "Your next typo will be legendary.", "Today is a good day to finally read the manual.",

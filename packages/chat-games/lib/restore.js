@@ -23,14 +23,23 @@ function talksFacts(sentence, gameText) {
 
 // texts: game texts handed to the bot this turn (oldest first). Returns the fixed message, or
 // undefined when every game text is already in it.
+// the form of a game text that's in the message: as given, or without its final full stop (the bot
+// often ends its message on the game text and drops the "."), else null
+function found(msg, t) {
+  if (!t) return null;
+  if (msg.includes(t)) return t;
+  const core = t.replace(/[.!?]+$/, "");
+  return core !== t && core.length >= 12 && msg.includes(core) ? core : null;
+}
+
 export function restoreGameText(message, texts) {
   const msg = norm(message);
-  const missing = texts.map(norm).filter((t) => t && !msg.includes(t));
+  const missing = texts.map(norm).filter((t) => t && !found(msg, t));
   if (!missing.length) return undefined;
   // game text she did pass on stays exactly where she put it (shielded from the sentence filter)
   let rest = msg;
   const kept = [];
-  for (const t of texts.map(norm)) if (t && rest.includes(t)) { rest = rest.replace(t, `\u0000${kept.length}\u0000`); kept.push(t); }
+  for (const t of texts.map(norm)) { const f = found(rest, t); if (f) { rest = rest.replace(f, `\u0000${kept.length}\u0000`); kept.push(f); } }
   const sentences = rest.split(/(?<=[.!?\u0000])\s+/).filter(Boolean);
   const flavor = sentences.filter((s) => /\u0000\d+\u0000/.test(s) || !texts.some((t) => talksFacts(s, t)));
   const back = flavor.join(" ").replace(/\u0000(\d+)\u0000/g, (_, i) => kept[Number(i)]);

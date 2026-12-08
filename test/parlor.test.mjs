@@ -9,7 +9,7 @@ const ok = (c, l) => { console.log(`  ${c ? "OK " : "BAD"} ${l}`); if (!c) fails
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "parlor-"));
 let t = Date.UTC(2026, 11, 7, 18);
 let r = 0;
-const P = makeParlor({ file: path.join(dir, "p.json"), now: () => t, rand: () => r });
+const P = makeParlor({ file: path.join(dir, "p.json"), now: () => t, rand: () => r, bomb: { minSeconds: 30, maxSeconds: 90 } });
 const here = new Set(["bob", "amy"]);
 const present = (n) => here.has(n.toLowerCase());
 
@@ -20,7 +20,7 @@ x = P.bomb.plant({ chan: "#c", from: "amy", target: "", present });
 ok(!x.ok && /`bomb/.test(x.message), "needs a nick");
 r = 0; // 3 wires, 30 seconds; with rand 0 the third wire is a dud
 x = P.bomb.plant({ chan: "#c", from: "amy", target: "bob", botNick: "Juniper", present });
-ok(x.ok && x.wires.length === 3 && x.seconds === 30 && /^The wires are \w+, \w+ and \w+\. bob, the timer says 30 seconds: cut one by saying its colour\.$/.test(x.facts), "planted: " + x.facts);
+ok(x.ok && x.wires.length === 3 && x.seconds === 30 && /^The wires are \w+, \w+ and \w+\. bob, the timer says 30 seconds: cut one by saying its colour\. One wire defuses it, one sets it off, and the others do something odd\. First bomb\? Just type a colour, like \w+\.$/.test(x.facts), "planted (with the first-bomb tip): " + x.facts);
 const b = P.bomb.get("#c");
 const role = (r0) => Object.keys(b.roles).find((w) => b.roles[w] === r0);
 ok(role("defuse") && role("boom") && role("dud") && role("defuse") === b.good, "one defuses, one blows, the rest are tricks");

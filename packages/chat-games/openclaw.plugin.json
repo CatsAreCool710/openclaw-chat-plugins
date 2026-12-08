@@ -1,7 +1,7 @@
 {
   "id": "chat-games",
   "name": "Chat Games",
-  "description": "Dice and random picks, magic 8-ball, trivia with lasting scores, word games, polls, outdoor games (snowballs, ducks, fishing) and parlor games (the bomb, Russian roulette, 20 Questions), per channel.",
+  "description": "Dice and random picks, magic 8-ball, trivia with lasting scores, word games, polls, outdoor games (snowballs, ducks, fishing) and parlor games (the bomb, Russian roulette, 20 Questions) and saved story games, per channel, plus add-ons of your own.",
   "activation": {
     "onStartup": true
   },
@@ -25,7 +25,22 @@
       "twenty_q_start",
       "twenty_q_ask",
       "twenty_q_guess",
-      "twenty_q_status"
+      "twenty_q_status",
+      "campaign_start",
+      "campaign_load",
+      "campaign_save",
+      "campaign_end",
+      "campaign_list",
+      "campaign_card",
+      "story_rules",
+      "story_check",
+      "story_luck",
+      "story_track",
+      "story_oracle",
+      "game_help",
+      "player_stats",
+      "campaign_manage",
+      "bomb_kick_message"
     ]
   },
   "configSchema": {
@@ -49,7 +64,7 @@
         "additionalProperties": {
           "type": "boolean"
         },
-        "description": "Turn features off everywhere: trivia, polls, wordGames, madlibs, snowball, ducks, fishing, bomb, roulette, twentyQuestions; or on: colorRows (IRC color tiles for each Wordle guess, sent by the irc-enhancements helper nick)"
+        "description": "Turn features off everywhere: trivia, polls, wordGames, madlibs, snowball, ducks, fishing, bomb, roulette, duels, swearJar, achievements, twentyQuestions, stories (saved story games); or on: colorRows (IRC color tiles for each Wordle guess, sent by the irc-enhancements helper nick)"
       },
       "channels": {
         "type": "object",
@@ -143,6 +158,24 @@
             "type": "number",
             "description": "Questions per game, guesses included (default 20)."
           }
+        }
+      },
+      "addons": {
+        "type": "array",
+        "description": "Add-ons: games of your own, kept outside this package (see lib/addons.js). Each is the path to an add-on's ES module, or { path, config } to hand it settings of its own.",
+        "items": {
+          "anyOf": [
+            { "type": "string" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["path"],
+              "properties": {
+                "path": { "type": "string", "description": "The add-on's ES module (~ is your home folder)." },
+                "config": { "type": "object", "description": "Settings for that add-on, as it describes them." }
+              }
+            }
+          ]
         }
       }
     }

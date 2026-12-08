@@ -22,5 +22,10 @@ const stopped = "Game over. The word was VOCAL.";
 ok(restoreGameText("Quitter! The word was RIVER, you were nowhere close. Better luck next time, Jerry.", [stopped]) === `${stopped} Quitter! Better luck next time, Jerry.`, "a made-up answer is dropped, the host's teasing kept");
 ok(restoreGameText("Game on, nerds. LOL good luck.", ["New wordle game!"]) === "New wordle game! Game on, nerds.", "capital-letter words are treated as game words");
 ok(restoreGameText("I love this one. A classic! Your E is gone.", [game]) === `${game} I love this one. A classic!`, "the words I and A don't count as game letters");
+// tonight's duck: she ended on the tail and dropped its final full stop; it went out twice
+const tail = "`bang to shoot it, `befriend to make friends.";
+const duck = "🦆 It rode in on that terrible connection you just complained about, arriving three packets at a time. Take your shot, or shake its webbed foot. `bang to shoot it, `befriend to make friends";
+ok(restoreGameText(duck, [tail]) === undefined, "a dropped final full stop isn't a missing game text");
+ok(restoreGameText("Quack. `bang to shoot", [tail]) === `${tail} Quack. \`bang to shoot`, "a cut-off tail still counts as missing");
 console.log(fails ? `${fails} FAILED` : "all restore tests passed");
 process.exit(fails ? 1 : 0);

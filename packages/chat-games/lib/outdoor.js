@@ -3,6 +3,7 @@
 // nick and kept in one JSON file.
 import fs from "node:fs";
 import path from "node:path";
+import { Fishing } from "./fishing.js";
 
 const low = (s) => String(s ?? "").toLowerCase();
 const cleanNick = (s) => String(s ?? "").replace(/[\u0000-\u001f]/g, "").trim().replace(/[.!?,:;]+$/, "").slice(0, 30);
@@ -55,9 +56,10 @@ const MISS = [
 ];
 
 export class Snowballs {
-  constructor(store, { rand = Math.random, now = () => Date.now(), hitChance = 0.65, critChance = 0.08, cooldownMs = 8000 } = {}) {
-    Object.assign(this, { store, rand, now, hitChance, critChance, cooldownMs });
+  constructor(store, { rand = Math.random, now = () => Date.now(), hitChance = 0.65, critChance = 0.08, cooldownMs = 8000, backMs = 30_000, backCooldownMs = 3000 } = {}) {
+    Object.assign(this, { store, rand, now, hitChance, critChance, cooldownMs, backMs, backCooldownMs });
     this.last = new Map();
+    this.hitBy = new Map(); // nick -> { from, at }: who hit them last, so they can throw it back
   }
   #p(nick) {
     const s = this.store.state.snow;
@@ -66,42 +68,68 @@ export class Snowballs {
     s[k].nick = nick;
     return s[k];
   }
-  throw({ from, target, botNick }) {
+  // thing: something other than a snowball ("rocky rocks", from a /me); yellow: you know what it is.
+  // back: returning fire at whoever just hit you (better odds, no cooldown).
+  // curdled: a snowball with something nasty packed in (better odds of a crit); an add-on can pass
+  // { what: "a snowball packed with ..." } to say what
+  throw({ from, target, botNick, thing = "", yellow = false, back = false, curdled = false }) {
     let t = cleanNick(target);
     const now = this.now();
     const wait = this.cooldownMs - (now - (this.last.get(low(from)) ?? -Infinity));
-    if (wait > 0) return { ok: false, quiet: true, message: `${from}, you're still packing your next one. Give it ${Math.ceil(wait / 1000)} seconds.` };
+    // throwing it back is quicker than packing a new one, but not instant (no ping-pong spam)
+    const waitBack = this.backCooldownMs - (now - (this.last.get(low(from)) ?? -Infinity));
+    if (back && waitBack > 0) return { ok: false, quiet: true, message: `${from}, you're still scooping it up. Give it ${Math.ceil(waitBack / 1000)} second${Math.ceil(waitBack / 1000) === 1 ? "" : "s"}.` };
+    if (wait > 0 && !back) return { ok: false, quiet: true, message: `${from}, you're still packing your next one. Give it ${Math.ceil(wait / 1000)} second${Math.ceil(wait / 1000) === 1 ? "" : "s"}.` };
     if (!t) return { ok: false, quiet: true, message: `Throw it at whom? Say \`snowball and a nick.` };
     this.last.set(low(from), now);
+    const sour = curdled && !thing && !yellow;
+    const what = thing ? String(thing).replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40) : yellow ? "a yellow snowball" : sour ? (curdled?.what ?? "a snowball packed with something curdled") : "a snowball";
     const me = this.#p(from);
-    me.thrown++;
+    if (thing) me.things = (me.things ?? 0) + 1; else me.thrown++;
     if (low(t) === low(from) || /^(me|myself)$/i.test(t)) {
       this.store.save();
-      return { ok: true, message: `${from} throws a snowball straight up and it lands right back on their own head. Bold strategy.` };
+      return { ok: true, message: `${from} throws ${what} straight up and it lands right back on their own head. Bold strategy.` };
     }
     if (botNick && low(t) === low(botNick)) {
-      const them = this.#p(from);
-      them.taken++;
+      me.taken++;
       this.store.save();
-      return { ok: true, atBot: true, message: `${from} throws a snowball at ${botNick}, who catches it, packs it tighter and sends it straight back. ${from} gets hit.` };
+      return { ok: true, atBot: true, message: `${from} throws ${what} at ${botNick}, who catches it and sends it straight back. ${from} gets hit${yellow ? ", and it's still yellow" : ""}.` };
     }
     const r = this.rand();
     const wk = weekKey(now);
     if (me.week !== wk) { me.week = wk; me.wHits = 0; }
-    let message;
-    if (r < this.critChance) {
-      me.hits++; me.crits++; me.wHits++;
+    const hitChance = back ? Math.max(this.hitChance, 0.85) : this.hitChance;
+    const lead = back ? `${from} throws it right back at ${t}` : `${from} throws ${what} at ${t}`;
+    let message, hit = false;
+    if (r < (sour ? Math.max(this.critChance, 0.3) : this.critChance) || (r < hitChance && yellow)) {
+      hit = true;
+      if (thing) me.thingHits = (me.thingHits ?? 0) + 1; else { me.hits++; me.crits++; me.wHits++; }
       this.#p(t).taken++;
-      message = `${from} throws a snowball at ${t}. ${pickOne(CRIT, this.rand).replaceAll("{t}", t)}.`;
-    } else if (r < this.hitChance) {
-      me.hits++; me.wHits++;
+      if (yellow) { me.yellow = (me.yellow ?? 0) + 1; this.#p(t).yellowed = (this.#p(t).yellowed ?? 0) + 1; }
+      message = yellow ? `${lead}. CRITICAL HIT! It's yellow, it's warm-ish, and it's all over ${t}. Nobody's touching ${t} for a while.`
+        : thing ? `${lead}. CRITICAL HIT! Right on target, and ${t} will be feeling that one.` : `${lead}. ${pickOne(CRIT, this.rand).replaceAll("{t}", t)}.`;
+    } else if (r < hitChance) {
+      hit = true;
+      if (thing) me.thingHits = (me.thingHits ?? 0) + 1; else { me.hits++; me.wHits++; }
       this.#p(t).taken++;
-      message = `${from} throws a snowball at ${t}, and ${pickOne(HIT, this.rand).replaceAll("{t}", t)}.`;
+      message = thing ? `${lead}, and it bonks ${t} right on the head.` : `${lead}, and ${pickOne(HIT, this.rand).replaceAll("{t}", t)}.`;
     } else {
-      message = `${from} throws a snowball at ${t}, but ${pickOne(MISS, this.rand).replaceAll("{t}", t)}.`;
+      message = thing ? `${lead}, but ${t} ducks and it sails off into a snowbank.` : `${lead}, but ${pickOne(MISS, this.rand).replaceAll("{t}", t)}.`;
     }
+    // whoever just got hit can throw it back for a few seconds
+    if (hit && !thing) this.hitBy.set(low(t), { from, at: now }); else if (back) this.hitBy.delete(low(from));
+    if (back) { me.returns = (me.returns ?? 0) + 1; this.hitBy.delete(low(from)); }
     this.store.save();
-    return { ok: true, message: `${message} ${from} has ${plural(me.hits, "hit")} from ${plural(me.thrown, "throw")}.` };
+    const tally = thing ? `${from} has hit ${plural(me.thingHits ?? 0, "target")} with things that aren't snowballs.` : `${from} has ${plural(me.hits, "hit")} from ${plural(me.thrown, "throw")}.`;
+    if (sour && hit) message += ` It's curdled, and ${t} can smell it.`;
+    return { ok: true, hit, curdled: sour, message: `${message} ${tally}${hit && !thing ? ` ${t}, you can throw it back!` : ""}` };
+  }
+  // throw it back at whoever just hit you (within backMs)
+  canThrowBack(nick) { const h = this.hitBy.get(low(nick)); return Boolean(h && this.now() - h.at < this.backMs); }
+  throwBack({ from, botNick, yellow = false, curdled = false }) {
+    const h = this.hitBy.get(low(from));
+    if (!h || this.now() - h.at >= this.backMs) return { ok: false, quiet: true, message: `Nobody's hit you lately, ${from}. Throw one with \`snowball and a nick.` };
+    return this.throw({ from, target: h.from, botNick, yellow, back: true, curdled });
   }
   stats(nick) {
     const s = this.store.state.snow;
@@ -198,7 +226,8 @@ export class Ducks {
   // Called every few seconds: returns [{ chan, kind, text, art }] to announce: kind "arrive" (a duck
   // is spotted, but can't be shot or befriended until announced(chan) says the news is out) or
   // "leave". text is the plain fallback for when the bot can't say it in its own words.
-  tick() {
+  // busy(chan): another game is going on there; a duck that's due waits a few minutes
+  tick({ busy } = {}) {
     const out = [];
     const now = this.now();
     for (const c of Object.values(this.store.state.ducks.chans)) {
@@ -215,6 +244,7 @@ export class Ducks {
       if (!c.on || c.duck || now < c.nextAt) continue;
       // only while people are around: otherwise try again a little later
       if (now - (this.activity.get(low(c.chan)) ?? 0) > this.activeMinutes * 60_000) { c.nextAt = now + 5 * 60_000; continue; }
+      if (busy?.(c.chan)) { c.nextAt = now + 3 * 60_000; continue; }
       c.duck = { at: null, spotted: now };
       out.push({ chan: c.chan, kind: "arrive", text: `🦆 ${pickOne(DUCK_IN, this.rand)} ${ARRIVE_TAIL}`, art: pickOne(ART_IN, this.rand) });
     }
@@ -231,6 +261,8 @@ export class Ducks {
     return { ok: true, kind: "arrive", chan: c.chan, text, message: text, art: pickOne(ART_IN, this.rand) };
   }
   // A spotted duck waiting for its announcement?
+  here(chan) { return Boolean(this.store.state.ducks.chans[low(chan)]?.duck); }
+  friendsOf(nick) { return this.store.state.ducks.players[low(nick)]?.friends ?? 0; }
   isWaiting(chan) { const d = this.store.state.ducks.chans[low(chan)]?.duck; return Boolean(d && d.at == null); }
   // The announcement is out on IRC: the clock starts now, and people can shoot or befriend it.
   announced(chan) {
@@ -245,7 +277,7 @@ export class Ducks {
     const now = this.now();
     if (!c?.duck || c.duck.at == null) return { ok: false, quiet: true, message: kind === "bang" ? `There's no duck, ${nick}. You fired at an empty sky.` : `There's no duck to befriend right now, ${nick}.` };
     const wait = (this.reload.get(low(nick)) ?? 0) - now;
-    if (wait > 0) return { ok: false, quiet: true, message: `${nick}, ${kind === "bang" ? "you're still reloading" : "the duck needs a moment"}. Try again in ${Math.ceil(wait / 1000)} seconds.` };
+    if (wait > 0) return { ok: false, quiet: true, message: `${nick}, ${kind === "bang" ? "you're still reloading" : "the duck needs a moment"}. Try again in ${Math.ceil(wait / 1000)} second${Math.ceil(wait / 1000) === 1 ? "" : "s"}.` };
     const p = this.#p(nick);
     const secs = Math.max(0.1, (now - c.duck.at) / 1000);
     const good = this.rand() < (kind === "bang" ? this.hitChance : this.friendChance);
@@ -286,89 +318,8 @@ export class Ducks {
   }
 }
 
-// ---------------- fishing ----------------
-// Weight ranges in pounds. Weights are rough, for fun, loosely after a big northern river and its inlet.
-export const CATCHES = [
-  { name: "sockeye salmon", w: 22, min: 4, max: 12 },
-  { name: "pink salmon", w: 14, min: 3, max: 6 },
-  { name: "silver salmon", w: 12, min: 6, max: 16 },
-  { name: "rainbow trout", w: 10, min: 2, max: 15 },
-  { name: "Dolly Varden", w: 9, min: 1, max: 8 },
-  { name: "Arctic grayling", w: 5, min: 1, max: 4 },
-  { name: "burbot", w: 3, min: 2, max: 10 },
-  { name: "king salmon", w: 4, min: 20, max: 90, big: true },
-  { name: "Pacific halibut", w: 4, min: 10, max: 250, big: true },
-  { name: "lingcod", w: 2, min: 8, max: 40 },
-  { name: "old rubber boot", w: 4, junk: true },
-  { name: "tangled ball of somebody else's fishing line", w: 3, junk: true },
-  { name: "soggy fishing regulations booklet", w: 2, junk: true },
-  { name: "pair of sunglasses someone lost last summer", w: 2, junk: true },
-  { name: "moose antler", w: 1, junk: true, rare: true },
-  { name: "legendary golden halibut", w: 0.4, min: 150, max: 400, big: true, legend: true },
-];
-const NOTHING = [
-  "The line goes slack. Nothing but cold water.",
-  "Something nibbled, then thought better of it.",
-  "A seagull eyes the bait, but nothing bites.",
-];
-
-export class Fishing {
-  constructor(store, { rand = Math.random, now = () => Date.now(), cooldownMs = 30_000, nothingChance = 0.15 } = {}) {
-    Object.assign(this, { store, rand, now, cooldownMs, nothingChance });
-    this.last = new Map();
-  }
-  #p(nick) { const p = this.store.state.fish.players; p[low(nick)] ??= { nick, casts: 0, fish: 0, junk: 0, total: 0, best: null }; p[low(nick)].nick = nick; return p[low(nick)]; }
-  cast(nick) {
-    const now = this.now();
-    const wait = this.cooldownMs - (now - (this.last.get(low(nick)) ?? -Infinity));
-    if (wait > 0) return { ok: false, quiet: true, message: `${nick}, your line is still in the water. Give it ${Math.ceil(wait / 1000)} seconds.` };
-    this.last.set(low(nick), now);
-    const p = this.#p(nick);
-    p.casts++;
-    if (this.rand() < this.nothingChance) { this.store.save(); return { ok: true, message: `${nick} casts a line. ${pickOne(NOTHING, this.rand)}` }; }
-    const total = CATCHES.reduce((a, c) => a + c.w, 0);
-    let r = this.rand() * total, c = CATCHES[0];
-    for (const x of CATCHES) { if ((r -= x.w) < 0) { c = x; break; } }
-    if (c.junk) {
-      p.junk++;
-      this.store.save();
-      return { ok: true, message: `${nick} casts a line and reels in... a ${c.name}.${c.rare ? " Rare! Somebody frame that." : " Not exactly dinner."}` };
-    }
-    // bigger fish are rarer: skew the weight toward the low end
-    const lbs = Math.round((c.min + (c.max - c.min) * this.rand() ** 2) * 10) / 10;
-    p.fish++;
-    p.total = Math.round((p.total + lbs) * 10) / 10;
-    const pb = !p.best || lbs > p.best.lbs;
-    if (pb) p.best = { name: c.name, lbs };
-    const rec = this.store.state.fish.records;
-    // the first of a species only sets the mark; a record has to beat someone's earlier catch
-    const prev = rec[c.name];
-    const first = !prev;
-    const record = Boolean(prev) && lbs > prev.lbs;
-    if (first || record) rec[c.name] = { nick, lbs, at: now };
-    this.store.save();
-    const beat = !record ? "" : low(prev.nick) === low(nick) ? `beating ${nick}'s own ${prev.lbs} pounds` : `beating ${prev.nick}'s ${prev.lbs} pounds`;
-    const extra = [
-      first ? `That's the first ${c.name} caught in here.` : "",
-      record ? `That's a new channel record for ${c.name}, ${beat}!` : "",
-      pb && !record && p.fish > 1 ? "A new personal best!" : "",
-    ].filter(Boolean).join(" ");
-    const a = /^[aeiou]/i.test(c.name) ? "an" : "a";
-    return { ok: true, big: Boolean(c.big), legend: Boolean(c.legend), message: `${nick} casts a line and lands ${a} ${c.name}, ${lbs} pounds!${c.legend ? " The legend is real!" : ""}${extra ? ` ${extra}` : ""}` };
-  }
-  stats(nick) {
-    const p = this.store.state.fish.players[low(cleanNick(nick))];
-    if (!p) return { ok: true, message: `${cleanNick(nick)} hasn't been fishing yet.` };
-    return { ok: true, message: `${p.nick}: ${plural(p.fish, "fish", "fish")} from ${plural(p.casts, "cast")}, ${p.total} pounds in all, ${plural(p.junk, "piece")} of junk${p.best ? `, biggest a ${p.best.lbs} pound ${p.best.name}` : ""}.` };
-  }
-  board() {
-    const ps = Object.values(this.store.state.fish.players).filter((p) => p.best);
-    if (!ps.length) return { ok: true, message: "Nobody has caught a fish yet." };
-    const big = ps.sort((a, b) => b.best.lbs - a.best.lbs).slice(0, 5).map((p, i) => `${i + 1}. ${p.nick}, ${p.best.lbs} pound ${p.best.name}`).join("; ");
-    const most = Object.values(this.store.state.fish.players).filter((p) => p.total > 0).sort((a, b) => b.total - a.total).slice(0, 3).map((p) => `${p.nick} ${p.total} pounds`).join(", ");
-    return { ok: true, message: `Biggest catches: ${big}. Most pounds caught: ${most}.` };
-  }
-}
+// ---------------- fishing: lib/fishing.js ----------------
+export { Fishing, CATCHES, SPECIES, BAITS } from "./fishing.js";
 
 export function makeOutdoor({ file, rand, now, ducks = {}, snow = {}, fish = {} } = {}) {
   const store = new Store(file);

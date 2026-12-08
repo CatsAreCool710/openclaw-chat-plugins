@@ -33,19 +33,45 @@ class Store {
   }
 }
 
+// ---------------- hardcore kicks ----------------
+// Two locks, both off by default: an owner turns hardcore on for a channel, and each player turns
+// kicks on for themself. Nobody else can opt someone in, and the bot has no tool for any of this.
+export function kickSwitches(store, key, { cmd, game, what, plural: name }) {
+  const st = () => (store.state[key] ??= { chans: {}, players: {} });
+  return {
+    hardcore(chan, want, by) {
+      const k = st(), c = low(chan);
+      if (!want) return { ok: true, message: `${name} are ${k.chans[c] ? "on" : "off"} in ${chan}. When they're on, anyone who has said ${cmd}${game} kick on gets kicked by ${what}.` };
+      if (want === "on") k.chans[c] = { by, at: Date.now() }; else delete k.chans[c];
+      store.save();
+      return { ok: true, message: want === "on" ? `${name} are on in ${chan}. Only people who say ${cmd}${game} kick on get kicked by ${what}.` : `${name} are off in ${chan}. Nobody gets kicked.` };
+    },
+    kickMe(nick, want) {
+      const k = st(), n = low(nick);
+      if (!want) return { ok: true, message: `${nick}: ${game} kicks are ${k.players[n] ? "on" : "off"} for you. ${cmd}${game} kick ${k.players[n] ? "off" : "on"} to switch.` };
+      if (want === "on") k.players[n] = { nick, at: Date.now() }; else delete k.players[n];
+      store.save();
+      return { ok: true, message: want === "on" ? `${nick}: ${game} kicks on. Where ${name.toLowerCase()} are on, ${what} kicks you out. ${cmd}${game} kick off to stop.` : `${nick}: ${game} kicks off. Nobody will kick you for a ${game}.` };
+    },
+    shouldKick(chan, nick) { const k = st(); return Boolean(k.chans[low(chan)] && k.players[low(nick)]); },
+    forget(nick) { const k = st(); if (!k.players[low(nick)]) return false; delete k.players[low(nick)]; return true; },
+  };
+}
+
 // ---------------- the bomb ----------------
 // Someone hands a bomb to someone who's around. It starts ticking when the bot's announcement is
-// actually sent (armed), with a random 30 to 90 seconds on the clock. One wire defuses it and one
-// sets it off; any others are tricks: a dud, one that speeds the clock up, one that knocks time off
+// actually sent (armed), with a random 20 seconds to 2 minutes on the clock. One wire defuses it and one
+// sets it off; any others are tricks: a dud, one that speeds the clock up, one that knocks time off, one that puts time back
 // (or another live one). After a trick the bomb keeps ticking and the holder cuts again.
-const WIRES = ["red", "blue", "green", "yellow", "white", "black", "orange", "purple"];
-const TRICKS = ["dud", "faster", "lose", "boom"];
+export const WIRES = ["red", "blue", "green", "yellow", "white", "black", "orange", "purple"];
+const TRICKS = ["dud", "faster", "lose", "boom", "more", "more"];
 export class Bombs {
-  constructor(store, { rand = Math.random, now = () => Date.now(), minSeconds = 30, maxSeconds = 90, minWires = 3, maxWires = 5, cooldownMs = 60_000, unannouncedMs = 120_000, cmd = "`" } = {}) {
+  constructor(store, { rand = Math.random, now = () => Date.now(), minSeconds = 20, maxSeconds = 120, minWires = 3, maxWires = 5, cooldownMs = 60_000, unannouncedMs = 120_000, cmd = "`" } = {}) {
     if (maxSeconds < minSeconds) maxSeconds = minSeconds;
     Object.assign(this, { store, rand, now, minSeconds, maxSeconds, minWires, maxWires, cooldownMs, unannouncedMs, cmd });
     this.live = new Map(); // chan -> { from, target, wires, roles, good, seconds, cut, planted, at, deadline }
     this.last = new Map();
+    this.kicks = kickSwitches(store, "bombKick", { cmd, game: "bomb", what: "a bomb going off on you", plural: "Hardcore bombs" });
   }
   #p(nick) {
     const s = this.store.state.bomb;
@@ -57,6 +83,8 @@ export class Bombs {
   get(chan) { return this.live.get(low(chan)) ?? null; }
   isWaiting(chan) { const b = this.get(chan); return Boolean(b && b.at == null); }
   isArmed(chan) { const b = this.get(chan); return Boolean(b && b.at != null); }
+  // the clock stands still while the bot is telling a move (shift pushes the deadline on)
+  shift(chan, ms) { const b = this.get(chan); if (b?.deadline != null && ms > 0) b.deadline += ms; }
   // the wires still uncut
   left(chan) { const b = this.get(chan); return b ? b.wires.filter((w) => !b.cut.includes(w)) : []; }
   plant({ chan, from, target, botNick, present }) {
@@ -65,7 +93,7 @@ export class Bombs {
     if (old && (old.at != null || now - old.planted < this.unannouncedMs))
       return { ok: false, quiet: true, message: `There's already a bomb ticking here, in ${old.target}'s hands.` };
     const wait = this.cooldownMs - (now - (this.last.get(low(from)) ?? -Infinity));
-    if (wait > 0) return { ok: false, quiet: true, message: `${from}, you're still building the next one. Give it ${Math.ceil(wait / 1000)} seconds.` };
+    if (wait > 0) return { ok: false, quiet: true, message: `${from}, you're still building the next one. Give it ${plural(Math.ceil(wait / 1000), "second")}.` };
     let t = cleanNick(target), back = false;
     if (!t) return { ok: false, quiet: true, message: `Hand it to whom? Say ${this.cmd}bomb and a nick.` };
     if (/^(me|myself)$/i.test(t)) t = from;
@@ -73,6 +101,17 @@ export class Bombs {
     else if (low(t) !== low(from) && present && !present(t))
       return { ok: false, quiet: true, message: `${t} hasn't said anything here lately, so there's nobody to hand it to.` };
     this.last.set(low(from), now);
+    this.#p(from).sent++;
+    return { ...this.#build(chan, from, t), back, self: low(t) === low(from) && !back };
+  }
+  // A bomb nobody sent (reeled up out of the river): it's in the target's hands, and nobody's sent count goes up.
+  washUp({ chan, target }) {
+    const old = this.get(chan);
+    if (old && (old.at != null || this.now() - old.planted < this.unannouncedMs)) return { ok: false, quiet: true, message: `There's already a bomb ticking here, in ${old.target}'s hands.` };
+    return { ...this.#build(chan, "", cleanNick(target)), back: false, self: false, washedUp: true };
+  }
+  #build(chan, from, t) {
+    const now = this.now();
     const n = this.minWires + Math.floor(this.rand() * (this.maxWires - this.minWires + 1));
     const wires = shuffle(WIRES, this.rand).slice(0, n);
     const order = shuffle(wires, this.rand);
@@ -80,10 +119,13 @@ export class Bombs {
     for (const w of order.slice(2)) roles[w] = pickOne(TRICKS, this.rand);
     const seconds = this.minSeconds + Math.floor(this.rand() * (this.maxSeconds - this.minSeconds + 1));
     this.live.set(low(chan), { from, target: t, wires, roles, good: order[0], seconds, cut: [], planted: now, at: null, deadline: null });
-    this.#p(from).sent++;
     this.store.save();
-    const facts = `The wires are ${andList(wires)}. ${t}, the timer says ${seconds} seconds: cut one by saying its colour.`;
-    return { ok: true, from, target: t, back, self: low(t) === low(from) && !back, wires, seconds, facts };
+    // someone who's never had a bomb gets told how, in so many words
+    const was = this.store.state.bomb[low(t)];
+    const first = !was || !((was.defused ?? 0) + (was.boom ?? 0));
+    const facts = `The wires are ${andList(wires)}. ${t}, the timer says ${seconds} seconds: cut one by saying its colour. One wire defuses it, one sets it off, and the others do something odd.` +
+      `${first ? ` First bomb? Just type a colour, like ${wires[0]}.` : ""}`;
+    return { ok: true, from, target: t, wires, seconds, facts };
   }
   // the announcement is out: the clock starts now
   arm(chan) {
@@ -111,6 +153,16 @@ export class Bombs {
     const secs = () => Math.max(1, Math.round((b.deadline - now) / 1000));
     const still = () => this.left(chan);
     const role = b.roles[c];
+    // now and then (one roll a bomb, at the first trick wire) a duck someone made friends with
+    // waddles over and pecks out one harmless wire
+    let peck = "";
+    const roll = role !== "defuse" && role !== "boom" && !b.peckRolled && (this.allies?.(b.target) ?? 0) > 0;
+    if (roll) b.peckRolled = true;
+    if (roll && this.rand() < (this.peckChance ?? 0.15)) {
+      const w = b.wires.find((x) => !b.cut.includes(x) && b.roles[x] !== "defuse" && b.roles[x] !== "boom");
+      if (w) { b.cut.push(w); b.pecked = w; peck = ` Then one of ${b.target}'s duck friends waddles up and pecks clean through the ${w} wire: a dud, one fewer to worry about.`; }
+    }
+    const withPeck = (r) => (peck && r.facts && !r.boom ? { ...r, pecked: b.pecked, facts: `${r.facts.replace(/ Still there: .*$/, "")}${peck} Still there: ${andList(still())}.` } : r);
     if (role === "defuse") {
       this.live.delete(low(chan));
       p.defused++;
@@ -122,23 +174,30 @@ export class Bombs {
     const keepGoing = "It's still ticking: keep the pressure on, and keep it short.";
     if (role === "faster") {
       b.deadline = now + (b.deadline - now) / 2;
-      return { ok: true, trick: role, hint: keepGoing,
-        facts: `${b.target} cut the ${c} wire, and the ticking speeds up: half the time is gone, ${secs()} seconds left. Still there: ${andList(still())}.` };
+      return withPeck({ ok: true, trick: role, hint: keepGoing,
+        facts: `${b.target} cut the ${c} wire, and the ticking speeds up: half the time is gone, ${secs()} seconds left. Still there: ${andList(still())}.` });
     }
     if (role === "lose") {
       const k = 10 + Math.floor(this.rand() * 11);
       b.deadline -= k * 1000;
       if (b.deadline - now <= 0) return end(`${b.target} cut the ${c} wire, and the timer drops ${k} seconds, straight to zero.`);
-      return { ok: true, trick: role, hint: keepGoing,
-        facts: `${b.target} cut the ${c} wire, and the timer jumps: ${k} seconds gone, ${secs()} left. Still there: ${andList(still())}.` };
+      return withPeck({ ok: true, trick: role, hint: keepGoing,
+        facts: `${b.target} cut the ${c} wire, and the timer jumps: ${k} seconds gone, ${secs()} left. Still there: ${andList(still())}.` });
+    }
+    if (role === "more") {
+      // winds the clock back up: 15 to 30 more seconds
+      const k = 15 + Math.floor(this.rand() * 16);
+      b.deadline += k * 1000;
+      return withPeck({ ok: true, trick: role, hint: "A lucky break, but it's still ticking: keep it short.",
+        facts: `${b.target} cut the ${c} wire, and the timer jumps back up: ${k} more seconds, ${secs()} left. Still there: ${andList(still())}.` });
     }
     // a dud
-    return { ok: true, trick: role, hint: keepGoing,
-      facts: `${b.target} cut the ${c} wire. Nothing happens, and it's still ticking: ${secs()} seconds left. Still there: ${andList(still())}.` };
+    return withPeck({ ok: true, trick: role, hint: keepGoing,
+      facts: `${b.target} cut the ${c} wire. Nothing happens, and it's still ticking: ${secs()} seconds left. Still there: ${andList(still())}.` });
   }
   #boom(b, lead) {
     const p = this.#p(b.target);
-    return { ok: true, boom: true, hint: "The bomb went off: make the explosion big.",
+    return { ok: true, boom: true, target: b.target, hint: "The bomb went off: make the explosion big.",
       facts: `${lead} BOOM! It was the ${b.good} one. ${b.target} has been blown up ${plural(p.boom, "time")}.` };
   }
   // armed bombs whose time is up (they go off); bombs never announced are quietly dropped
@@ -155,6 +214,10 @@ export class Bombs {
     if (out.length) this.store.save();
     return out;
   }
+  // Hardcore: being blown up gets you kicked from the channel (see kickSwitches below).
+  hardcore(chan, want, by) { return this.kicks.hardcore(chan, want, by); }
+  kickMe(nick, want) { return this.kicks.kickMe(nick, want); }
+  shouldKick(chan, nick) { return this.kicks.shouldKick(chan, nick); }
   stats(nick) {
     const s = this.store.state.bomb;
     if (nick) {
@@ -178,7 +241,10 @@ export class Bombs {
 export class Roulette {
   constructor(store, { rand = Math.random, now = () => Date.now(), chambers = 6, cooldownMs = 5000, jamChance = 0.07, misfireChance = 0.15, slipChance = 0.05 } = {}) {
     Object.assign(this, { store, rand, now, chambers, cooldownMs, jamChance, misfireChance, slipChance });
-    this.guns = new Map(); // chan -> { bullet, pos }
+    // chan -> { bullet, pos }: kept in the saved state, so a restart or reload doesn't hand out a
+    // fresh cylinder (it used to, and nearly every pull was chamber 1 again)
+    const guns = () => (this.store.state.rouletteGuns ??= {});
+    this.guns = { has: (k) => k in guns(), get: (k) => guns()[k], set: (k, v) => { guns()[k] = v; }, delete: (k) => { delete guns()[k]; } };
     this.last = new Map();
   }
   #p(nick) {
@@ -193,15 +259,21 @@ export class Roulette {
     if (!this.guns.has(k)) this.guns.set(k, { bullet: Math.floor(this.rand() * this.chambers), pos: 0 });
     return this.guns.get(k);
   }
+  // where the gun stands, for a status line (never where the bullet is)
+  status(chan) {
+    const g = this.guns.get(low(chan));
+    return g ? `Roulette: ${plural(g.pos, "pull")} since the last spin, ${plural(this.chambers - g.pos, "chamber")} left to go.` : "";
+  }
   spin(chan, nick) {
     this.guns.delete(low(chan));
     this.#gun(chan);
+    this.store.save();
     return { ok: true, facts: `${nick} spins the cylinder. One bullet, ${this.chambers} chambers, nobody knows where.` };
   }
   pull({ chan, nick }) {
     const now = this.now();
     const wait = this.cooldownMs - (now - (this.last.get(low(nick)) ?? -Infinity));
-    if (wait > 0) return { ok: false, quiet: true, message: `${nick}, your hands are still shaking. Give it ${Math.ceil(wait / 1000)} seconds.` };
+    if (wait > 0) return { ok: false, quiet: true, message: `${nick}, your hands are still shaking. Give it ${plural(Math.ceil(wait / 1000), "second")}.` };
     this.last.set(low(nick), now);
     const g = this.#gun(chan);
     const p = this.#p(nick);
@@ -239,11 +311,23 @@ export class Roulette {
     if (this.rand() < this.slipChance) {
       this.guns.delete(low(chan));
       this.#gun(chan);
+      this.store.save();
       return { ok: true, slipped: true, hint: "The odds just reset: nobody knows anything now.",
         facts: `${click} Then the cylinder slips and spins on its own: one bullet, ${this.chambers} chambers, nobody knows where.` };
     }
     return { ok: true, hint: left <= 2 ? "The odds are getting bad for whoever goes next." : "",
       facts: `${click} ${odds(left)}` };
+  }
+  // hand the gun to someone: nothing changes in the cylinder, it's just their turn to sweat
+  handTo({ chan, nick, to, present, botNick }) {
+    const t = cleanNick(to).replace(/^@/, "");
+    if (!t || low(t) === low(nick)) return null;
+    if (botNick && low(t) === low(botNick)) return { ok: true, facts: `${nick} offers the gun to ${t}, who politely declines. It's still ${nick}'s turn.` };
+    if (present && !present(t)) return { ok: false, quiet: true, message: `${t} hasn't said anything here lately.` };
+    const g = this.#gun(chan);
+    const left = this.chambers - g.pos;
+    return { ok: true, handed: t, hint: "Build the dread for whoever just got the gun; keep it short.",
+      facts: `${nick} slides the gun across to ${t}. ${left === 1 ? "The last chamber is the loaded one." : `${left} chambers left, one of them loaded.`} ${t}: ${this.cmd ?? "`"}rr to pull.` };
   }
   stats(nick) {
     const s = this.store.state.roulette;
@@ -375,6 +459,7 @@ export function makeParlor({ file, rand, now, bomb = {}, roulette = {}, twentyq 
       if (s.bomb[k]) { delete s.bomb[k]; parts.push("bomb stats"); }
       if (s.roulette[k]) { delete s.roulette[k]; parts.push("roulette stats"); }
       if (s.twentyq[k]) { delete s.twentyq[k]; parts.push("20 Questions wins"); }
+      if (s.bombKick?.players?.[k]) { delete s.bombKick.players[k]; parts.push("bomb kick setting"); }
       if (parts.length) store.save();
       return parts.join(", ");
     },

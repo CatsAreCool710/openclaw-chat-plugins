@@ -7,6 +7,7 @@
   "files": [
     "index.js",
     "lib/",
+    "examples/",
     "openclaw.plugin.json",
     "README.md"
   ],
