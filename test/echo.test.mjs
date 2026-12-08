@@ -1,5 +1,5 @@
 // The bot's own sentence repeating the game text (replies like ones seen in a channel).
-import { dropEchoes } from "../packages/chat-games/lib/echo.js";
+import { dropEchoes, dropHonestly, splitAtGameTexts } from "../packages/chat-games/lib/echo.js";
 
 let fails = 0;
 const ok = (c, l) => { console.log(`  ${c ? "OK " : "BAD"} ${l}`); if (!c) fails++; };
@@ -29,6 +29,22 @@ is(dropEchoes(fine, [plain]), fine, "nothing repeated: left alone");
 is(dropEchoes("No game text here, 7.6 seconds.", [plain]), "No game text here, 7.6 seconds.", "no game text in it: left alone");
 const g = "amy keeps the pink salmon, 5.9 pounds!";
 is(dropEchoes(`${g.slice(0, -1)}, and that's the best of the night`, [g]), `${g.slice(0, -1)}, and that's the best of the night`, "game text without its full stop");
+
+console.log("honestly");
+is(dropHonestly("Oh sure. Honestly at this point it might as well order a sandwich."), "Oh sure. At this point it might as well order a sandwich.", "no comma");
+is(dropHonestly("Honestly, that's fine."), "That's fine.", "with a comma");
+is(dropHonestly("It was, honestly, fine."), "It was, fine.", "in the middle");
+is(dropHonestly("I honestly don't know."), "I honestly don't know.", "left alone when it isn't the opener");
+
+console.log("two games in one reply");
+const castT = "bob casts a line and waits for a bite.";
+const feedT = "cy tosses the duck some bread. It gobbles the lot.";
+const both = `🎣 The line is out and the wait begins, ${castT} Here's hoping whatever bites hasn't read the reviews. 🦆 ${feedT} That duck has no manners.`;
+const parts = splitAtGameTexts(both, [feedT, castT]);
+ok(parts.length === 2 && parts[0] === `🎣 The line is out and the wait begins, ${castT} Here's hoping whatever bites hasn't read the reviews.` &&
+  parts[1] === `🦆 ${feedT} That duck has no manners.`, `one message each, lead-ins kept: ${JSON.stringify(parts)}`);
+ok(splitAtGameTexts(`Wow. ${castT}`, [castT, feedT]).length === 1, "one game's text: left alone");
+ok(splitAtGameTexts(`${castT}${feedT}`, [castT, feedT]).length === 2, "back to back with no sentence between: split at the second");
 
 console.log(fails ? `${fails} FAILED` : "all echo tests passed");
 process.exit(fails ? 1 : 0);

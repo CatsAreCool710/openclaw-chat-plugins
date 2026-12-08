@@ -74,3 +74,45 @@ export function dropEchoes(text, gameTexts = []) {
   if (!changed) return cur;
   return kept.join("").replace(/\s{2,}/g, " ").trim();
 }
+
+// "Honestly" is a filler the bot is told to drop and keeps reaching for. It comes off her own words,
+// with or without a comma after it ("Honestly, that's..." and "Honestly at this point...").
+export function dropHonestly(text) {
+  return String(text ?? "")
+    .replace(/(^|[.!?…]["'”’)]*\s+)Honestly,?\s+(\w)/g, (_, a, c) => a + c.toUpperCase())
+    .replace(/,\s*honestly,\s*/gi, ", ")
+    .replace(/\s+—\s*honestly,?\s+/gi, " — ")
+    .replace(/,\s*honestly(?=[.!?])/gi, "");
+}
+
+// Two games' texts in one reply (two moves that came in together, answered in one go): it reads as
+// one muddle, so it goes out as one message per game. Each cut is at the last sentence end before the
+// next game's text, so the bot's lead-in for it goes along with it. Returns the parts (one if there's
+// nothing to split).
+export function splitAtGameTexts(text, gameTexts = []) {
+  const cur = String(text ?? "");
+  const low = cur.toLowerCase();
+  const spans = [];
+  for (const g of gameTexts) {
+    const core = String(g ?? "").trim().replace(/[.!?]+$/, "");
+    if (core.length < 12) continue;
+    const at = low.indexOf(core.toLowerCase());
+    if (at >= 0) spans.push({ at, end: at + core.length });
+  }
+  spans.sort((a, b) => a.at - b.at);
+  const cuts = [];
+  for (let i = 1; i < spans.length; i++) {
+    const from = spans[i - 1].end, to = spans[i].at;
+    if (to <= from) continue; // overlapping: one covers the other
+    const between = cur.slice(from, to);
+    let cut = -1;
+    for (const m of between.matchAll(/[.!?…]["'”’)]*\s+/g)) cut = from + m.index + m[0].length;
+    cuts.push(cut >= 0 ? cut : to);
+  }
+  if (!cuts.length) return [cur];
+  const parts = [];
+  let last = 0;
+  for (const c of cuts) { parts.push(cur.slice(last, c).trim()); last = c; }
+  parts.push(cur.slice(last).trim());
+  return parts.filter(Boolean);
+}

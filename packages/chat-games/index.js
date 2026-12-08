@@ -35,7 +35,7 @@ import { nickOf, chanFor, privateWith, isOwner, featureOn, dataDirFor, letThroug
 import { restoreGameText } from "./lib/restore.js";
 import { Campaigns } from "./lib/campaigns.js";
 import { Wtfw, MOODS as WEATHER_MOODS, RUDE as WEATHER_RUDE } from "./lib/wtfw.js";
-import { dropEchoes } from "./lib/echo.js";
+import { dropEchoes, dropHonestly, splitAtGameTexts } from "./lib/echo.js";
 import { plainGive } from "./lib/fishing.js";
 import { Slots, SYMBOLS as SLOT_SYMBOLS, payRules as slotPayRules } from "./lib/slots.js";
 import { Blackjack } from "./lib/blackjack.js";
@@ -2034,12 +2034,18 @@ This is a private message with ${dm}.` } : undefined;
       // (never inside game text, which doesn't use it)
       {
         const cur = String(out ?? o.text ?? "");
-        const cleaned = cur
-          .replace(/(^|[.!?]\s+)Honestly,\s+(\w)/g, (_, a, c) => a + c.toUpperCase())
-          .replace(/,\s*honestly,\s*/gi, ", ")
-          .replace(/\s+—\s*honestly,?\s+/gi, " — ")
-          .replace(/,\s*honestly(?=[.!?])/gi, "");
+        const cleaned = dropHonestly(cur);
         if (cleaned !== cur) { out = cleaned; log.info?.(`${ID}: took "honestly" out of a reply in ${o.chan}`); }
+      }
+      // two games' texts in one reply (a cast and a feed answered together): one message each, the
+      // later ones a moment after
+      if (game) {
+        const parts = splitAtGameTexts(String(out ?? o.text ?? ""), fx.texts ?? []);
+        if (parts.length > 1) {
+          out = parts[0];
+          log.info?.(`${ID}: split a reply carrying ${parts.length} games' texts in ${o.chan}`);
+          parts.slice(1).forEach((t, i) => setTimeout(() => postPlain(o.chan, t), 1200 * (i + 1)).unref?.());
+        }
       }
       // irc-enhancements splits chatty replies into several lines; game lines stay whole
       if (story && globalThis[Symbol.for("openclaw.irc-enhancements.outgoingLines")] === true) return { text: out, lines: true };
