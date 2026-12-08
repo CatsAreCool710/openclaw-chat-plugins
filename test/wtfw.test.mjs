@@ -1,4 +1,4 @@
-// `wtfw: the sweary weather. Open-Meteo is faked here; the numbers and words are checked, and the moods.
+// `wtfw: the cheeky weather. Open-Meteo is faked here; the numbers and words are checked, and the moods.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -42,9 +42,9 @@ let r = await W.report({ nick: "Amy", query: "Springfield, MO" });
 ok(r.ok && r.place === "Springfield, Missouri", `the state picks the right one: ${r.place}`);
 ok(/countryCode=US/.test(calls[0]), "US places are searched in the US");
 ok(r.facts === "Springfield, Missouri: -25°F (feels like -38°F), overcast, wind 7 mph from the north. Today -20/-31°F, 10% chance of rain or snow. Tomorrow snow, -10/-28°F, 60% chance of rain or snow.", r.facts);
-ok(r.mood === "arctic" && r.headline === "IT'S FUCKING ARCTIC." && r.emoji === "🥶", `${r.mood}: ${r.headline}`);
+ok(r.mood === "arctic" && r.headline === "IT'S COLD AS HELL." && r.emoji === "🥶", `${r.mood}: ${r.headline}`);
 ok(/fahrenheit/.test(calls[1]) && /mph/.test(calls[1]), "US: °F and mph");
-ok(Wtfw.plain(r).startsWith("🥶 IT'S FUCKING ARCTIC. Springfield, Missouri: -25°F") && Wtfw.plain(r).endsWith("Your nose hairs just froze together."), "the plain version");
+ok(Wtfw.plain(r).startsWith("🥶 IT'S COLD AS HELL. Springfield, Missouri: -25°F") && Wtfw.plain(r).endsWith("Your nose hairs just froze together."), "the plain version");
 
 console.log("remembered");
 calls = [];
@@ -82,11 +82,11 @@ ok(!/feels like/.test((await W.report({ nick: "amy" })).facts), "no feels-like w
 
 console.log("when things go wrong");
 r = await W.report({ nick: "eve", query: "Springfield, Narnia" });
-ok(!r.ok && /can't find a fucking place called "Springfield, Narnia"/.test(r.message), r.message);
+ok(!r.ok && /can't find a place called "Springfield, Narnia"/.test(r.message), r.message);
 ok(!(await W.report({ nick: "eve", query: "Nowhereville" })).ok, "no results");
 down = true; t += 11 * 60_000;
 r = await W.report({ nick: "amy" });
-ok(!r.ok && /look out a fucking window/.test(r.message) && /ECONNREFUSED/.test(r.error), r.message);
+ok(!r.ok && /look out a damn window/.test(r.message) && /ECONNREFUSED/.test(r.error), r.message);
 ok(W.forget("AMY") === "weather place" && !W.state.places.amy && W.forget("amy") === "", "forget");
 
 fs.rmSync(dir, { recursive: true, force: true });

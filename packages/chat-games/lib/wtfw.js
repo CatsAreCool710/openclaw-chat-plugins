@@ -1,5 +1,5 @@
-// `wtfw: the weather, the sweary way. The facts come from Open-Meteo (free, no key), fetched here so
-// the numbers are real; the bot tells it like a shouty all-caps weather site, swearing and emoji welcome.
+// `wtfw: the weather, the cheeky way. The facts come from Open-Meteo (free, no key), fetched here so
+// the numbers are real; the bot tells it like a cheeky all-caps weather app (a damn or a hell now and then, not a swear fest).
 // `wtfw place (or `wtfw set place) remembers your place, so `wtfw alone does it again. Places come the
 // way people type them: "Fairbanks, AK", "Portsmouth UK", "46580 in usa" (a US ZIP code, via zippopotam.us).
 import fs from "node:fs";
@@ -23,18 +23,18 @@ const fromDir = (deg) => COMPASS[Math.round(((Number(deg) % 360) + 360) % 360 / 
 
 // the mood: what it is, mostly, judged in Fahrenheit and mph whatever the units shown
 const MOODS = {
-  thunder: { emoji: "⛈️", heads: ["IT'S FUCKING THUNDERING.", "THE SKY IS SCREAMING. STAY THE FUCK INSIDE."], quips: ["Unplug something.", "Zeus is pissed and he's aiming."] },
-  snow: { emoji: "❄️", heads: ["IT'S FUCKING SNOWING.", "MORE GODDAMN SNOW."], quips: ["Shovel's by the door.", "Pretty for about four minutes."] },
-  wet: { emoji: "🌧️", heads: ["IT'S FUCKING WET.", "IT'S PISSING DOWN."], quips: ["Your socks are already doomed.", "Ducks are thrilled. Nobody else is."] },
-  fog: { emoji: "🌫️", heads: ["WHERE THE FUCK DID EVERYTHING GO?", "IT'S FUCKING SOUP OUT THERE."], quips: ["Headlights on, genius.", "Somewhere out there is a road."] },
-  arctic: { emoji: "🥶", heads: ["IT'S FUCKING ARCTIC.", "YOUR FACE WILL FALL OFF."], quips: ["Your nose hairs just froze together.", "Even the ravens filed a complaint."] },
-  freezing: { emoji: "🥶", heads: ["IT'S FUCKING FREEZING.", "COLD AS SHIT."], quips: ["Wear the ugly hat.", "Plug the car in."] },
-  cold: { emoji: "🧥", heads: ["IT'S FUCKING COLD.", "IT'S NIPPY AS HELL."], quips: ["Jacket. Now.", "Hot cocoa weather, at least."] },
-  gale: { emoji: "💨", heads: ["IT'S FUCKING BLOWING.", "HOLD ONTO YOUR SHIT."], quips: ["Your trash bins are in the next county.", "Umbrellas need not apply."] },
-  hell: { emoji: "🔥", heads: ["IT'S HOT AS FUCKING HELL.", "THE SUN WANTS YOU DEAD."], quips: ["Stay in the shade, you lizard.", "Drink some damn water."] },
-  hot: { emoji: "🥵", heads: ["IT'S FUCKING HOT.", "SWEATY AS BALLS."], quips: ["Shorts, sunscreen, no regrets.", "The asphalt is soft. That's bad."] },
-  nice: { emoji: "😎", heads: ["IT'S FUCKING NICE.", "GET YOUR ASS OUTSIDE."], quips: ["Enjoy it, it won't last.", "Go touch some grass."] },
-  meh: { emoji: "🤷", heads: ["IT'S FUCKING MEH.", "IT'S WEATHER, I GUESS."], quips: ["Wear whatever.", "Nothing to see here."] },
+  thunder: { emoji: "⛈️", heads: ["THUNDER. STAY INSIDE.", "THE SKY IS YELLING AGAIN."], quips: ["Unplug something.", "Zeus is in a mood."] },
+  snow: { emoji: "❄️", heads: ["IT'S SNOWING. AGAIN.", "MORE DAMN SNOW."], quips: ["Shovel's by the door.", "Pretty for about four minutes."] },
+  wet: { emoji: "🌧️", heads: ["IT'S WET OUT.", "GRAB A DAMN UMBRELLA."], quips: ["Your socks are already doomed.", "Ducks are thrilled. Nobody else is."] },
+  fog: { emoji: "🌫️", heads: ["WHERE DID EVERYTHING GO?", "IT'S SOUP OUT THERE."], quips: ["Headlights on.", "Somewhere out there is a road."] },
+  arctic: { emoji: "🥶", heads: ["IT'S COLD AS HELL.", "YOUR FACE WILL FALL OFF."], quips: ["Your nose hairs just froze together.", "Even the ravens filed a complaint."] },
+  freezing: { emoji: "🥶", heads: ["IT'S FREEZING.", "COLD AS HECK."], quips: ["Wear the ugly hat.", "Plug the car in."] },
+  cold: { emoji: "🧥", heads: ["IT'S COLD.", "IT'S NIPPY OUT."], quips: ["Jacket. Now.", "Hot cocoa weather, at least."] },
+  gale: { emoji: "💨", heads: ["IT'S BLOWING A GALE.", "HOLD ONTO YOUR HAT."], quips: ["Your trash bins are in the next county.", "Umbrellas need not apply."] },
+  hell: { emoji: "🔥", heads: ["IT'S HOT AS HELL.", "THE SUN WANTS YOU DEAD."], quips: ["Stay in the shade, you lizard.", "Drink some damn water."] },
+  hot: { emoji: "🥵", heads: ["IT'S HOT.", "SWEATY OUT THERE."], quips: ["Shorts, sunscreen, no regrets.", "The asphalt is soft. That's bad."] },
+  nice: { emoji: "😎", heads: ["IT'S ACTUALLY NICE.", "GET YOUR BUTT OUTSIDE."], quips: ["Enjoy it, it won't last.", "Go touch some grass."] },
+  meh: { emoji: "🤷", heads: ["IT'S MEH.", "IT'S WEATHER, I GUESS."], quips: ["Wear whatever.", "Nothing to see here."] },
 };
 function moodOf({ code, feelsF, mph }) {
   if (code >= 95) return "thunder";
@@ -122,11 +122,11 @@ export class Wtfw {
     try {
       if (q) {
         place = await this.geocode(q);
-        if (!place) return { ok: false, message: `${nick}: I can't find a fucking place called "${q}". Try a city, and its state or country.` };
+        if (!place) return { ok: false, message: `${nick}: I can't find a place called "${q}". Try a city, and its state or country.` };
         if (remember) { this.state.places[k] = { ...place, nick }; this.save(); }
       } else {
         place = this.state.places[k];
-        if (!place) return { ok: false, message: `${nick}: wtfw where? Say it with a place (a city, and its state or country), and I'll remember it for you.` };
+        if (!place) return { ok: false, needsPlace: true, message: `${nick}: wtfw where? Say it with a place (a city, and its state or country), and I'll remember it for you.` };
       }
       const d = await this.forecast(place);
       const c = d.current ?? {}, day = d.daily ?? {};
@@ -143,7 +143,7 @@ export class Wtfw {
         `Tomorrow ${SKY(Number(day.weather_code?.[1]))}, ${r(day.temperature_2m_max?.[1])}/${r(day.temperature_2m_min?.[1])}${deg}${pp(1)}.`;
       return { ok: true, place: place.name, mood, emoji: m.emoji, headline: pick(m.heads, this.rand), quip: pick(m.quips, this.rand), facts };
     } catch (e) {
-      return { ok: false, error: String(e?.message ?? e), message: `${nick}: the weather service is down. Go look out a fucking window.` };
+      return { ok: false, error: String(e?.message ?? e), message: `${nick}: the weather service is down. Go look out a damn window.` };
     }
   }
   // the plain version (no bot voice): headline, facts, quip

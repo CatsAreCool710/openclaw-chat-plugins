@@ -243,7 +243,7 @@ export default definePluginEntry({
       gtn: `Guess the number. ${p_}gtn picks a number from 1 to 100 (${p_}gtn 1000 for a bigger range), and anyone guesses by typing a number: I say higher or lower, and what range is left. ` +
         `${p_}gtn warm (or ${p_}warmer) is warmer or colder instead, compared with the last guess. ${p_}gtn stop gives up; ${p_}gtnstats, or ${p_}gtnstats nick. I don't know the number either until it's over.`,
       dice: `${p_}roll 2d6+3 rolls dice (${p_}roll d20, ${p_}roll 1-100 for a number; plain ${p_}roll is one six-sided die). ${p_}flip flips a coin.`,
-      wtfw: `${p_}wtfw and a place (a city, and its state or country) is the weather, the sweary way: loud, rude and real numbers. A US ZIP code works too. It remembers your place (or ${p_}wtfw set place just to save it), so ${p_}wtfw alone does it again.`,
+      wtfw: `${p_}wtfw and a place (a city, and its state or country) is the weather, the cheeky way: loud, a little rude, real numbers. A US ZIP code works too. It remembers your place (or ${p_}wtfw set place just to save it), so ${p_}wtfw alone does it again.`,
       "8ball": `${p_}8ball and a yes or no question asks the magic 8-ball, like ${p_}8ball will it snow tomorrow?`,
       rps: `Rock paper scissors. ${p_}rps rock (or paper, or scissors) plays me on the spot. ${p_}rps nick challenges someone: you both send me your throw in a private message (${p_}rps rock), so neither of you sees the other's, and I tell the channel who won. ${p_}rps stop (or ${p_}stop) calls it off; ${p_}rpsstats, or ${p_}rpsstats nick.`,
       jar: `Every cuss said in the channel goes in the swear jar, priced by how strong it is: 5 cents for a heck, 50 cents for an f-word, a dollar for the worst. ${p_}jar for the total and what it could buy, ${p_}jar me or ${p_}jar nick for one person, ${p_}jar top for the board, ${p_}jar words for the channel's favourites, ${p_}jar word shit for one word, ${p_}jar prices for the price list. ` +
@@ -808,17 +808,23 @@ export default definePluginEntry({
           if (!on("dice")) return null;
           return say(`${nick} flips a coin. ${roll("coin").text.replace(/^Coin flip: (\w+)\./, "It lands on $1.")}`);
         }
-        // the weather, the sweary way: looked up here (real numbers), told in the bot's voice
+        // the weather, the cheeky way: looked up here (real numbers), told in the bot's voice
         case "wtfw": {
           if (!on("wtfw")) return null;
           const r = await wtfw.report({ nick, query: rawArg, remember: !optedOut(nick) });
+          // no saved place: she may already know where they are; otherwise she asks
+          if (r.needsPlace && cfg.commandVoice !== false)
+            return `[wtfw] ${nick} typed ${prefix}wtfw with no place, and hasn't saved one with me. If you already know where ${nick} lives (they've told you, or it's in what you know about them), ` +
+              "look up the weather there with your weather skill and tell it the cheeky way: a cheeky ALL-CAPS headline, the real numbers (place, temperature, feels-like, sky, wind, today's high and low), " +
+              `then one short, sarcastic line; emoji welcome, and at most a mild swear (damn, hell), never an f-word pile-up; about the weather, never aimed at anyone; all in one message under 350 characters. Add that ${prefix}wtfw set and their place saves it. ` +
+              `If you don't know where they are, just ask, in one short line, and say ${prefix}wtfw and a place (a city, or a US ZIP code) works and gets remembered.`;
           if (!r.ok) { if (r.error) log.warn?.(`${ID}: wtfw failed: ${r.error}`); return { reply: r.message }; }
           if (cfg.commandVoice === false) return { reply: Wtfw.plain(r) };
           rememberRelay(chan, r.facts);
-          ensureSent(chan, r.facts, 25_000);
-          return `[wtfw] ${nick} typed ${prefix}wtfw${rawArg ? ` ${rawArg}` : ""}: the weather, the sweary way. It's already looked up; don't call any tools or skills. ` +
-            `Tell it like a shouty, swearing all-caps weather site: open with an ALL-CAPS headline with some swearing in it (like "${r.headline}", or your own), then this word for word: "${r.facts}" ` +
-            `then one short, sarcastic line of your own. Swearing and emoji welcome (${r.emoji} fits); keep it about the weather, never aimed at anyone. All in one message under 350 characters.`;
+          ensureSent(chan, r.facts, 25_000, { plain: Wtfw.plain(r) });
+          return `[wtfw] ${nick} typed ${prefix}wtfw${rawArg ? ` ${rawArg}` : ""}: the weather, the cheeky way. It's already looked up; don't call any tools or skills. ` +
+            `Tell it like a cheeky all-caps weather app: open with a loud ALL-CAPS headline (like "${r.headline}", or your own), then this word for word: "${r.facts}" ` +
+            `then one short, sarcastic line of your own. Emoji welcome (${r.emoji} fits) and a mild swear now and then (damn, hell) is fine, but don't pile on the f-words; keep it about the weather, never aimed at anyone. All in one message under 350 characters.`;
         }
         case "8ball": case "eightball": {
           if (!on("8ball")) return null;
@@ -1673,7 +1679,8 @@ export default definePluginEntry({
     const relayed = new Map(); // chan -> [{ text, at, runId }]
     // game text that has to reach the channel: if no reply has carried it (it's still waiting in
     // relayed) after ms, it goes out plainly and is dropped, so it can't turn up in a later reply
-    function ensureSent(chan, text, ms) {
+    // plain: a fuller text to post instead (it must contain the game text), e.g. `wtfw's headline and quip
+    function ensureSent(chan, text, ms, { plain } = {}) {
       const k = low(chan);
       const entry = (relayed.get(k) ?? []).findLast?.((x) => x.text === String(text)) ?? (relayed.get(k) ?? []).filter((x) => x.text === String(text)).at(-1);
       if (!entry) return;
@@ -1682,7 +1689,7 @@ export default definePluginEntry({
         if (!list.includes(entry)) return; // a reply carried it
         relayed.set(k, list.filter((x) => x !== entry));
         log.info?.(`${ID}: no reply carried the game text in ${chan}; posting it plainly`);
-        postPlain(chan, entry.text);
+        postPlain(chan, plain ?? entry.text);
       }, ms).unref?.();
     }
     function rememberRelay(chan, text, runId) {
