@@ -103,7 +103,7 @@ export const ACHIEVEMENTS = [
   { id: "bingo-variety", since: 11, game: "Bingo", title: "Way with words", desc: "turned over 25 different bingo squares", test: (v) => Object.keys(v.said ?? {}).length >= 25 },
   { id: "fish-coin5", since: 10, game: "Fishing", title: "Pocket change", desc: "fished up 5 coins", test: (v) => at(v, "fish", "coins") >= 5 },
   { id: "fish-gold", since: 10, game: "Fishing", title: "Treasure diver", desc: "fished up a gold coin or a doubloon", test: (v) => at(v, "fish", "goldCoins") >= 1 },
-  { id: "slots-side", since: 10, game: "Slots", title: "Side hustle", desc: "got 100 credits from fishing, bingo and achievements", test: (v) => at(v, "slots", "bonusTotal") >= 100 },
+  { id: "slots-side", since: 10, game: "Slots", title: "Side hustle", desc: "got 100 credits from fishing, bingo, achievements and the swear jar", test: (v) => at(v, "slots", "bonusTotal") >= 100 },
   { id: "lvl-5", since: 9, game: "Everything", title: "Rising star", desc: "reached level 5", test: (v) => v.level >= 5 },
   { id: "lvl-10", since: 9, game: "Everything", title: "Double digits", desc: "reached level 10", test: (v) => v.level >= 10 },
   { id: "days-30", since: 9, game: "Everything", title: "Part of the furniture", desc: "played on 30 different days", test: (v) => at(v, "streaks", "days") >= 30 },

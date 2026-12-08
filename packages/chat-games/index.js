@@ -275,7 +275,7 @@ export default definePluginEntry({
       rps: `Rock paper scissors. ${p_}rps rock (or paper, or scissors) plays me on the spot. ${p_}rps nick challenges someone: you both send me your throw in a private message (${p_}rps rock), so neither of you sees the other's, and I tell the channel who won. ${p_}rps stop (or ${p_}stop) calls it off; ${p_}rpsstats, or ${p_}rpsstats nick.`,
       jar: `Every cuss said in the channel goes in the swear jar, priced by how strong it is: 5 cents for a heck, 50 cents for an f-word, a dollar for the worst. ${p_}jar for the total and what it could buy, ${p_}jar me or ${p_}jar nick for one person, ${p_}jar top for the board, ${p_}jar words for the channel's favourites, ${p_}jar word shit for one word, ${p_}jar prices for the price list. ` +
         `${p_}jar spend buys the biggest thing the jar can afford (from $5): owners just do it, anyone else starts a vote, and two more ${p_}jar yes within two minutes. ${p_}jar receipts lists what's been bought and stolen. ` +
-        `${p_}jar steal tries to swipe some (once an hour): get caught and you pay double back, and watch out for duck friends keeping watch. ` +
+        `${p_}jar steal tries to swipe some (once an hour): get caught and you pay double back, and watch out for duck friends keeping watch. A clean getaway also pays a slots credit for every 5 cents (up to 50 a day). ` +
         `A whole day and 20 lines without cussing makes you a saint, and your next cuss is free. People who opted out of logging aren't counted.`,
       levels: `Everything you do in every game earns XP (achievements are worth ${25}, story scenes count too), and levels come with titles. ${p_}level, or ${p_}level nick; ${p_}levels for the top players.`,
       ducks: `When a duck shows up: ${p_}bang to shoot it, ${p_}befriend to make friends. ${p_}duckstats; ${p_}duckart on gets you the ASCII duck privately. Owners: ${p_}ducks on or off, ${p_}ducks release.`,
@@ -309,6 +309,7 @@ export default definePluginEntry({
     const announce = (chan, lines) => { if (lines.length && chan) Promise.resolve(helperSend()?.(lines.map((text) => ({ to: chan, text })))).catch((e) => log.warn?.(`${ID}: post failed: ${e}`)); };
     // and achievements: worked out from the same stats; new ones are announced in the main channel, in the bot's voice (voiceAnnounce)
     const ACH_PAY = 10;
+    const JAR_CENTS_PER_CREDIT = 5;
     const saveStats = () => {
       try {
         const fresh = achievements.check(buildStats(dir, { achievements: achievements.export() }));
@@ -972,6 +973,11 @@ export default definePluginEntry({
             const ducks = aroundFor(chan).filter((n) => ![nick, botNick].some((x) => low(x) === low(n)) && outdoor.ducks.friendsOf(n) > 0);
             const r = jar.steal(nick, { ducks });
             if (r.quiet) return { reply: r.message };
+            // a clean getaway pays into the slots wallet: a credit for every 5 cents (within today's cap)
+            if (r.got && on("slots")) {
+              const paid = slots.bonus(nick, "jar", Math.max(1, Math.round(r.got / JAR_CENTS_PER_CREDIT)));
+              if (paid) r.message += ` That's ${paid} credit${paid === 1 ? "" : "s"} for the slots wallet.`;
+            }
             return say(r);
           }
           return say(jar.of(rawArg));

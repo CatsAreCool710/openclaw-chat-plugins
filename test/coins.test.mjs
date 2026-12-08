@@ -43,10 +43,11 @@ ok(S.bonusLeft("amy", "fish") === BONUS_CAPS.fish, "a full cap to start");
 ok(S.bonus("amy", "fish", 25) === 25 && S.player("amy").credits === START + 25, "paid in, on top of the starting credits");
 ok(S.bonus("amy", "fish", 50) === BONUS_CAPS.fish - 25 && S.bonus("amy", "fish", 5) === 0, "capped for the day");
 ok(S.bonus("amy", "bingo", 10) === 10, "each kind has its own cap");
+ok(S.bonus("amy", "jar", 30) === 30 && S.bonus("amy", "jar", 30) === BONUS_CAPS.jar - 30 && S.bonus("amy", "jar", 1) === 0, "swear jar getaways: capped too");
 ok(S.bonus("amy", "nonsense", 10) === 0 && S.bonus("amy", "bingo", -5) === 0 && S.bonus("amy", "bingo", "x") === 0, "nothing for an unknown kind or a bad amount");
 t += 24 * 3600_000;
 ok(S.bonusLeft("amy", "fish") === BONUS_CAPS.fish && S.bonus("amy", "fish", 5) === 5, "a new day, a new cap");
-ok(S.player("amy").bonusTotal === BONUS_CAPS.fish + 15, `the total is kept (${S.player("amy").bonusTotal})`);
+ok(S.player("amy").bonusTotal === BONUS_CAPS.fish + 15 + BONUS_CAPS.jar, `the total is kept (${S.player("amy").bonusTotal})`);
 
 console.log("bingo catchphrases");
 {
