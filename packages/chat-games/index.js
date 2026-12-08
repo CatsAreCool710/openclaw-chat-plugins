@@ -1077,18 +1077,33 @@ export default definePluginEntry({
       if (typeof kick !== "function") return false;
       const k = low(chan);
       if (pendingKicks.has(k)) return false; // one at a time per channel
-      // after the explosion has been told (longer when the bot is writing the line)
-      const timer = setTimeout(() => {
+      // half a second after the explosion's message goes out (kickAfterTold); this timer is only in case
+      // no message naming them goes out at all
+      const fire = () => {
         const p = pendingKicks.get(k);
+        if (!p || p.fire !== fire) return;
         pendingKicks.delete(k);
         const lines = KICK_LINES[game];
-        const reason = p?.line || lines[Math.floor(Math.random() * lines.length)];
+        const reason = p.line || lines[Math.floor(Math.random() * lines.length)];
         const r = kick({ chan, nick, reason, game });
-        log.info?.(`${ID}: ${game} kick of ${nick} in ${chan} (${p?.line ? "the bot's line" : "a stock line"}): ${r?.ok ? "done" : r?.why}`);
-      }, ask && cfg.commandVoice !== false ? 12_000 : 4_000);
+        log.info?.(`${ID}: ${game} kick of ${nick} in ${chan} (${p.line ? "the bot's line" : "a stock line"}): ${r?.ok ? "done" : r?.why}`);
+      };
+      const timer = setTimeout(fire, ask && cfg.commandVoice !== false ? 45_000 : 8_000);
       timer.unref?.();
-      pendingKicks.set(k, { nick, game, line: "", timer });
+      pendingKicks.set(k, { nick, game, line: "", timer, fire });
       return ask && cfg.commandVoice !== false;
+    }
+    // a message naming the one being kicked went out in chan: the explosion's been told, so the kick
+    // follows half a second after it (a little longer for a long message the server sends in pieces)
+    function kickAfterTold(chan, text) {
+      const p = pendingKicks.get(low(chan));
+      if (!p || p.told || !text) return;
+      const esc = String(p.nick).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (!new RegExp(`(^|[^\\w])${esc}(?![\\w])`, "i").test(String(text))) return;
+      p.told = true;
+      clearTimeout(p.timer);
+      p.timer = setTimeout(p.fire, 500 + 800 * Math.max(0, Math.ceil(String(text).length / 420) - 1));
+      p.timer.unref?.();
     }
     const bombResult = (chan, r, tell) => {
       if (r?.pecked) { const t_ = parlor.bomb.get(chan)?.target; if (t_) extras.add(t_, "duckPecks"); }
@@ -1640,7 +1655,7 @@ export default definePluginEntry({
       releaseFor(chan, t);
       const send = helperSend();
       if (!send) { log.info?.(`${ID}: nothing can post plainly in ${chan}`); return Promise.resolve(false); }
-      return Promise.resolve().then(() => send([{ to: chan, text: t }])).then(() => true, (e) => { log.warn?.(`${ID}: plain post failed: ${e}`); return false; });
+      return Promise.resolve().then(() => send([{ to: chan, text: t }])).then(() => { kickAfterTold(chan, t); return true; }, (e) => { log.warn?.(`${ID}: plain post failed: ${e}`); return false; });
     }
     const squash = (s) => String(s ?? "").replace(/[\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
     // does a message (squashed) carry this game text? A missing full stop at the end doesn't count
@@ -2053,6 +2068,8 @@ This is a private message with ${dm}.` } : undefined;
           parts.slice(1).forEach((t, i) => setTimeout(() => postPlain(o.chan, t), 1200 * (i + 1)).unref?.());
         }
       }
+      // a hardcore kick waiting on this message goes half a second after it
+      kickAfterTold(o.chan, String(out ?? o.text ?? ""));
       // irc-enhancements splits chatty replies into several lines; game lines stay whole
       if (story && globalThis[Symbol.for("openclaw.irc-enhancements.outgoingLines")] === true) return { text: out, lines: true };
       if (game && globalThis[Symbol.for("openclaw.irc-enhancements.outgoingWhole")] === true) return { text: out, whole: true };
