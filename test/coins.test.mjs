@@ -1,6 +1,7 @@
 // Credits from other games: coins fished up, and the wallet's daily cap for each kind of bonus.
 import { Fishing, CATCHES, COINS } from "../packages/chat-games/lib/fishing.js";
 import { Slots, BONUS_CAPS, START } from "../packages/chat-games/lib/slots.js";
+import { Achievements } from "../packages/chat-games/lib/achievements.js";
 
 let fails = 0;
 const ok = (c, l) => { console.log(`  ${c ? "OK " : "BAD"} ${l}`); if (!c) fails++; };
@@ -46,6 +47,16 @@ ok(S.bonus("amy", "nonsense", 10) === 0 && S.bonus("amy", "bingo", -5) === 0 && 
 t += 24 * 3600_000;
 ok(S.bonusLeft("amy", "fish") === BONUS_CAPS.fish && S.bonus("amy", "fish", 5) === 5, "a new day, a new cap");
 ok(S.player("amy").bonusTotal === BONUS_CAPS.fish + 15, `the total is kept (${S.player("amy").bonusTotal})`);
+
+console.log("bingo catchphrases");
+{
+  const A = new Achievements({ file: "" });
+  const stats = (said) => ({ games: [{ key: "bingo", players: [{ nick: "amy", values: { finds: 1 } }] }], bingoSaid: { amy: said } });
+  A.check(stats({ dude: 3 })); // the first check only records
+  const got = A.check(stats({ dude: 10, ...Object.fromEntries(Array.from({ length: 25 }, (_, i) => [`p${i}`, 1])) }));
+  const ids = got.flatMap((x) => x.list.map((a) => a.id));
+  ok(ids.includes("bingo-catch") && ids.includes("bingo-variety"), `the same square 10 times, and 25 different ones: ${ids}`);
+}
 
 console.log(fails ? `${fails} FAILED` : "all coin tests passed");
 process.exit(fails ? 1 : 0);

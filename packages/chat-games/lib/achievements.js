@@ -98,6 +98,9 @@ export const ACHIEVEMENTS = [
   { id: "ach-10", since: 9, meta: true, game: "Everything", title: "Trophy shelf", desc: "earned 10 achievements", test: (v) => v.achCount >= 10 },
   { id: "ach-25", since: 9, meta: true, game: "Everything", title: "Trophy room", desc: "earned 25 achievements", test: (v) => v.achCount >= 25 },
   // credits from other games (since: 10)
+  // a catchphrase: the same bingo square, turned over again and again across cards
+  { id: "bingo-catch", since: 11, game: "Bingo", title: "Catchphrase", desc: "turned over the same bingo square 10 times", test: (v) => Math.max(0, ...Object.values(v.said ?? {}).map(Number).filter(Number.isFinite)) >= 10 },
+  { id: "bingo-variety", since: 11, game: "Bingo", title: "Way with words", desc: "turned over 25 different bingo squares", test: (v) => Object.keys(v.said ?? {}).length >= 25 },
   { id: "fish-coin5", since: 10, game: "Fishing", title: "Pocket change", desc: "fished up 5 coins", test: (v) => at(v, "fish", "coins") >= 5 },
   { id: "fish-gold", since: 10, game: "Fishing", title: "Treasure diver", desc: "fished up a gold coin or a doubloon", test: (v) => at(v, "fish", "goldCoins") >= 1 },
   { id: "slots-side", since: 10, game: "Slots", title: "Side hustle", desc: "got 100 credits from fishing, bingo and achievements", test: (v) => at(v, "slots", "bonusTotal") >= 100 },
@@ -161,6 +164,7 @@ function valuesFor(stats, nick) {
   v.level = (stats.levels ?? []).find((x) => low(x.nick) === k)?.level ?? 0;
   v.firstPlaces = (stats.games ?? []).filter((g) => !NOT_BOARDS.has(g.key) && g.players.length >= 2 && low(g.players[0].nick) === k && (Number(g.players[0].values[g.rank]) || 0) > 0).length;
   v.records = (stats.records ?? []).filter((r) => low(r.nick) === k).length;
+  v.said = stats.bingoSaid?.[k] ?? {}; // bingo phrase -> times they turned it over
   for (const f of VALUES) { try { f(stats, k, v); } catch { /* an add-on's problem */ } }
   return v;
 }

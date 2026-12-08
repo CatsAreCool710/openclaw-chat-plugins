@@ -112,7 +112,10 @@ export function buildStats(dir, { help, achievements, now = Date.now() } = {}) {
     cards: Object.values(c.cards ?? {}).map((k) => ({ name: k.name, text: k.text })),
     counters: Object.values(c.counters ?? {}), scenes: c.scenes ?? [],
   })).sort((a, b) => b.updated - a.updated);
-  const out = { version: 1, generated: now, games, records, pets: [], stories, ...(achievements ? { achievements } : {}), ...(help ? { help } : {}) };
+  // how often each person turned over each bingo phrase (for achievements; kept out of stats.json)
+  const bingoSaid = {};
+  for (const [k, p] of Object.entries(data("bingo.json").players ?? {})) if (p?.said && typeof p.said === "object") bingoSaid[k] = p.said;
+  const out = { version: 1, generated: now, games, records, pets: [], stories, bingoSaid, ...(achievements ? { achievements } : {}), ...(help ? { help } : {}) };
   // add-ons fill in their own extras (pets, a lore book...) before levels are worked out
   for (const f of EXTRAS) { try { f(data, out); } catch { /* an add-on's problem, not the stats' */ } }
   out.levels = levelsFrom(out, data("titles.json").titles ?? {});
