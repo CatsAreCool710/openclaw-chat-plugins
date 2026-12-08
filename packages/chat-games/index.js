@@ -1822,6 +1822,9 @@ export default definePluginEntry({
         if (!list.includes(entry)) return; // a reply carried it
         relayed.set(k, list.filter((x) => x !== entry));
         log.info?.(`${ID}: no reply carried the game text in ${chan}; posting it plainly`);
+        // the game text itself counts as out too, so a late reply carrying it (with its own headline
+        // round it, say) is dropped rather than posted as a second copy
+        if (plain) markSent(chan, entry.text, null);
         postPlain(chan, plain ?? entry.text);
       }, ms).unref?.();
     }
