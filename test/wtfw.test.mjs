@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { Wtfw, MOODS } from "../packages/chat-games/lib/wtfw.js";
+import { Wtfw, MOODS, RUDE } from "../packages/chat-games/lib/wtfw.js";
 
 let fails = 0;
 const ok = (c, l) => { console.log(`  ${c ? "OK " : "BAD"} ${l}`); if (!c) fails++; };
@@ -50,6 +50,13 @@ console.log("the explicit version");
 r = await W.report({ nick: "Amy", query: "Springfield, MO", explicit: true });
 ok(r.ok && r.explicit && r.headline === "IT'S FUCKING ARCTIC." && /froze/.test(r.quip) && r.facts.startsWith("Springfield, Missouri: -25°F"), `${r.headline} ${r.quip}`);
 ok(/I can't find a fucking place/.test((await W.report({ nick: "x", query: "Nowhereville", explicit: true })).message), "explicit errors too");
+
+console.log("wtfw keeps to a mild swear, wtffw goes all the way");
+{
+  const clean = Object.values(MOODS).flatMap((m) => [...m.heads, ...m.quips]);
+  ok(!clean.some((x) => /fuck|shit|\bass\b|goddamn|sex|nipple|shrink|load|balls/i.test(x)), "no f-words, crude jokes or innuendo in the wtfw lines");
+  ok(Object.keys(RUDE).every((k) => MOODS[k]) && Object.values(RUDE).some((m) => m.quips.some((q) => /shrinkage|load/i.test(q))), "wtffw has its innuendo, for every mood wtfw has");
+}
 
 console.log("remembered");
 calls = [];

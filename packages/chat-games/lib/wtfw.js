@@ -39,19 +39,20 @@ export const MOODS = {
   meh: { emoji: "🤷", heads: ["IT'S MEH.", "IT'S WEATHER, I GUESS."], quips: ["Wear whatever.", "Nothing to see here."] },
 };
 // `wtffw: the full explicit version
-const RUDE = {
-  thunder: { heads: ["IT'S FUCKING THUNDERING.", "THE SKY IS SCREAMING. STAY THE FUCK INSIDE."], quips: ["Unplug your shit.", "Zeus is pissed and he's aiming at you."] },
-  snow: { heads: ["IT'S FUCKING SNOWING.", "MORE GODDAMN SNOW."], quips: ["Shovel's by the door, dipshit.", "Pretty for four minutes, then a pain in the ass."] },
-  wet: { heads: ["IT'S FUCKING WET.", "IT'S PISSING DOWN."], quips: ["Your socks are fucked.", "Ducks are thrilled. Everyone else can fuck off inside."] },
-  fog: { heads: ["WHERE THE FUCK DID EVERYTHING GO?", "IT'S FUCKING SOUP OUT THERE."], quips: ["Headlights on, genius.", "Somewhere out there is a road. Good fucking luck."] },
-  arctic: { heads: ["IT'S FUCKING ARCTIC.", "COLD AS A WITCH'S TIT."], quips: ["Your nose hairs just froze together.", "Even the ravens are saying fuck this."] },
-  freezing: { heads: ["IT'S FUCKING FREEZING.", "COLD AS SHIT."], quips: ["Wear the ugly fucking hat.", "Plug the damn car in."] },
-  cold: { heads: ["IT'S FUCKING COLD.", "IT'S NIPPY AS HELL."], quips: ["Jacket. Now. Jesus.", "Shit-ass cocoa weather."] },
-  gale: { heads: ["IT'S FUCKING BLOWING.", "HOLD ONTO YOUR SHIT."], quips: ["Your trash bins are in the next fucking county.", "Umbrellas can go fuck themselves."] },
-  hell: { heads: ["IT'S HOT AS FUCKING HELL.", "THE SUN WANTS YOU FUCKING DEAD."], quips: ["Stay in the shade, you sweaty lizard.", "Drink some goddamn water."] },
-  hot: { heads: ["IT'S FUCKING HOT.", "SWEATY AS BALLS."], quips: ["Swamp-ass season.", "The asphalt is soft. That's fucked."] },
-  nice: { heads: ["IT'S FUCKING NICE.", "GET YOUR ASS OUTSIDE."], quips: ["Enjoy it, it won't fucking last.", "Go touch some grass, damn it."] },
-  meh: { heads: ["IT'S FUCKING MEH.", "IT'S WEATHER. WHO GIVES A SHIT."], quips: ["Wear whatever the hell you want.", "Nothing to see here. Fuck off."] },
+// the explicit version's lines (wtffw); MOODS above keeps to a mild swear, nothing crude
+export const RUDE = {
+  thunder: { heads: ["IT'S FUCKING THUNDERING.", "THE SKY IS SCREAMING. STAY THE FUCK INSIDE."], quips: ["Unplug your shit.", "Zeus is pissed and he's aiming at you.", "The sky's banging so hard the neighbors are complaining."] },
+  snow: { heads: ["IT'S FUCKING SNOWING.", "MORE GODDAMN SNOW."], quips: ["Shovel's by the door, dipshit.", "Pretty for four minutes, then a pain in the ass.", "Mother Nature's blowing her load all over your driveway."] },
+  wet: { heads: ["IT'S FUCKING WET.", "IT'S PISSING DOWN."], quips: ["Your socks are fucked.", "Ducks are thrilled. Everyone else can fuck off inside.", "Dripping wet, and not the fun kind."] },
+  fog: { heads: ["WHERE THE FUCK DID EVERYTHING GO?", "IT'S FUCKING SOUP OUT THERE."], quips: ["Headlights on, genius.", "Somewhere out there is a road. Good fucking luck.", "Thick, moist and everywhere. Nobody asked for this."] },
+  arctic: { heads: ["IT'S FUCKING ARCTIC.", "COLD AS A WITCH'S TIT."], quips: ["Your nose hairs just froze together.", "Even the ravens are saying fuck this.", "Cold enough to shrink everything that matters. Wear the long johns."] },
+  freezing: { heads: ["IT'S FUCKING FREEZING.", "COLD AS SHIT."], quips: ["Wear the ugly fucking hat.", "Plug the damn car in.", "Nipples could cut glass out there."] },
+  cold: { heads: ["IT'S FUCKING COLD.", "IT'S NIPPY AS HELL."], quips: ["Jacket. Now. Jesus.", "Shit-ass cocoa weather.", "Shrinkage weather. Plan accordingly."] },
+  gale: { heads: ["IT'S FUCKING BLOWING.", "HOLD ONTO YOUR SHIT."], quips: ["Your trash bins are in the next fucking county.", "Umbrellas can go fuck themselves.", "It's blowing like it's getting paid by the hour."] },
+  hell: { heads: ["IT'S HOT AS FUCKING HELL.", "THE SUN WANTS YOU FUCKING DEAD."], quips: ["Stay in the shade, you sweaty lizard.", "Drink some goddamn water.", "Hot, sticky and sweaty, and not the fun kind."] },
+  hot: { heads: ["IT'S FUCKING HOT.", "SWEATY AS BALLS."], quips: ["Swamp-ass season.", "The asphalt is soft. That's fucked.", "Hot enough that everything's sticking to everything."] },
+  nice: { heads: ["IT'S FUCKING NICE.", "GET YOUR ASS OUTSIDE."], quips: ["Enjoy it, it won't fucking last.", "Go touch some grass, damn it.", "Weather this nice should come with a cigarette after."] },
+  meh: { heads: ["IT'S FUCKING MEH.", "IT'S WEATHER. WHO GIVES A SHIT."], quips: ["Wear whatever the hell you want.", "Nothing to see here. Fuck off.", "Like bad sex: over before you notice, and nobody's impressed."] },
 };
 function moodOf({ code, feelsF, mph }) {
   if (code >= 95) return "thunder";
