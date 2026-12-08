@@ -8,7 +8,7 @@ import path from "node:path";
 // would otherwise reach the shared prototype and corrupt every record
 const low = (s) => { const k = String(s ?? "").toLowerCase(); return k === "__proto__" || k === "constructor" ? `${k}\u2063` : k; };
 // the counters the games keep here (add-ons may add their own: any short camelCase name works)
-export const FIELDS = ["snakeEyes", "crits", "oracle", "clockWins", "lateNights", "madlibWords", "pollVotes", "wordleWins", "hangmanWins", "unscrambleWins", "curdled", "duckPecks"];
+export const FIELDS = ["snakeEyes", "crits", "oracle", "clockWins", "lateNights", "madlibWords", "pollVotes", "wordleWins", "hangmanWins", "unscrambleWins", "curdled", "duckPecks", "weather", "fortunes", "earlyBirds", "octoberGames"];
 const FIELD_NAME = /^[a-z][a-zA-Z0-9]{1,30}$/;
 
 // what a dice roll was worth: { snakeEyes, crits } from roll()'s sets

@@ -14,7 +14,7 @@ const total = SYMBOLS.reduce((a, s) => a + s.w, 0);
 const at = (name) => { let n = 0; for (const s of SYMBOLS) { if (s.name === name) return n; n += s.w; } throw new Error(name); };
 let q = [];
 const reels = (...names) => { q = names.map(at); };
-const S = new Slots({ file, now: () => t, rand: (n) => { if (n !== total) throw new Error("reel size"); return q.length ? q.shift() : at("lemon"); } });
+const S = new Slots({ file, now: () => t, chance: () => 999, rand: (n) => { if (n !== total) throw new Error("reel size"); return q.length ? q.shift() : at("lemon"); } });
 const spin = (nick, bet = "", ...names) => { t += 10_000; reels(...names); return S.spin({ nick, bet }); };
 const credits = (nick) => S.state.players[nick.toLowerCase()]?.credits;
 
@@ -77,13 +77,72 @@ ok(/^Three of a kind pays cherries 4 times your bet, lemons 5, bells 8, fish 10 
   ok(rtp > 0.8 && rtp < 1.05, `pays back about ${(rtp * 100).toFixed(0)}%`);
 }
 
+console.log("machine tricks, kicks and dirty tricks");
+{
+  let cq = [];
+  const T = new Slots({ cooldownMs: 0, chance: (n) => (cq.length ? cq.shift() : n - 1), rand: (n) => (q.length ? q.shift() : at("lemon")) });
+  const go = (...names) => { reels(...names); return T.spin({ nick: "tia", bet: "10" }); };
+  go("lemon", "bell", "fish"); // the first spin never leaves a trick
+  // trick roll (0 = yes), then which: hot is first in TRICKS
+  cq = [0, 0];
+  let r = go("lemon", "bell", "fish");
+  ok(r.trick === "hot" && /your next spin pays double winnings\.$/.test(r.message), `a trick is said at once: ${r.message}`);
+  r = go("lemon", "lemon", "lemon");
+  ok(r.used === "hot" && r.win === 90 && /Double winnings!/.test(r.message), `double winnings, not a doubled stake (${r.win}): ${r.message}`);
+  cq = [0, 1]; go("lemon", "bell", "fish"); // free (weights: hot 1, free 2)
+  const before = T.player("tia").credits;
+  r = go("lemon", "bell", "fish");
+  ok(r.used === "free" && r.lost === 0 && T.player("tia").credits === before && /The token covers it\./.test(r.message), "a free spin costs nothing when it loses");
+  cq = [0, 3]; go("lemon", "bell", "fish"); // nudge
+  r = go("duck", "duck", "bell");
+  ok(r.used === "nudge" && r.reels.join() === "duck,duck,duck" && /nudges over to match/.test(r.message), "a wobbly reel nudges to make three");
+  cq = [0, 3]; go("lemon", "bell", "fish");
+  r = go("bomb", "bomb", "bell");
+  ok(!r.boom && /nothing to nudge toward/.test(r.message), "but never into three bombs");
+  cq = [0, 5]; go("gem", "bell", "fish"); // sticky, on gem
+  r = go("gem", "gem"); // only two reels are drawn
+  ok(r.used === "sticky" && r.jackpot, "a sticky first reel stays put");
+  cq = [0, 7]; go("lemon", "bell", "fish"); // cold
+  r = go("lemon", "lemon", "lemon");
+  ok(r.used === "cold" && r.win === 30 && /pays half/.test(r.message), `a cold machine halves the winnings (${r.win})`);
+  r = go("lemon", "bell", "fish");
+  ok(!r.used, "a trick lasts one spin");
+  // kick: once a day
+  cq = [0, 4];
+  const c0 = T.player("tia").credits;
+  r = T.kick("tia");
+  ok(r.ok && /coughs up 5 credits/.test(r.message) && T.player("tia").credits === c0 + 5, r.message);
+  ok(!T.kick("tia").ok, "one kick a day");
+  // rig: a third get away with it, the rest are caught
+  cq = [0];
+  r = T.rig("tia");
+  ok(r.ok && /Nobody saw a thing/.test(r.message) && T.player("tia").next?.kind === "hot", r.message);
+  ok(/photo pinned up/.test(T.rig("tia").message), "one try a day");
+  const T2 = new Slots({ cooldownMs: 0, chance: () => 2 });
+  T2.spin({ nick: "uma", bet: "5" });
+  const u0 = T2.player("uma").credits;
+  r = T2.rig("uma");
+  ok(r.ok && /security guard/.test(r.message) && T2.player("uma").credits === u0 - 10 && T2.player("uma").next.kind === "cold" && T2.player("uma").rigCaught === 1, r.message);
+  // the easter egg
+  reels("lemon", "bell", "fish");
+  ok(/^There are no sevens on this machine/.test(T.spin({ nick: "tia", bet: "777" }).message), "777");
+}
+// over many spins with tricks on, the house still keeps a little
+{
+  const H = new Slots({ cooldownMs: 0 });
+  let spent = 0, back = 0;
+  for (let i = 0; i < 200000; i++) { const p = H.player("x"); if (p) p.credits = 1e6; const x = H.spin({ nick: "x", bet: "10" }); H.state.pot = 100; spent += 10; back += 10 - x.lost + (x.win ? x.win - 10 : 0); }
+  const rtp = back / spent;
+  ok(rtp > 0.9 && rtp < 0.995, `with tricks it pays back about ${(rtp * 100).toFixed(1)}%`);
+}
+
 // an add-on's symbol that pays like a cherry
 {
   SYMBOLS.push({ emoji: "🦔", name: "hedgie", names: "hedgies", w: 1, three: 20, one: 1, two: 2 });
   const tot = SYMBOLS.reduce((a, s) => a + s.w, 0);
   const pos = (name) => { let n = 0; for (const s of SYMBOLS) { if (s.name === name) return n; n += s.w; } };
   let q2 = [];
-  const H = new Slots({ cooldownMs: 0, rand: (n) => { if (n !== tot) throw new Error("reel size"); return q2.shift(); } });
+  const H = new Slots({ cooldownMs: 0, chance: () => 999, rand: (n) => { if (n !== tot) throw new Error("reel size"); return q2.shift(); } });
   q2 = [pos("lemon"), pos("hedgie"), pos("bell")];
   ok(/spins: lemon, hedgie, bell\. A hedgie: your bet back\./.test(H.spin({ nick: "dee", bet: "5" }).message), "one pays the bet back");
   q2 = [pos("hedgie"), pos("hedgie"), pos("bell")];

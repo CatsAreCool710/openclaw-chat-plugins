@@ -150,7 +150,23 @@ export class Blackjack {
     const lead = `${h.nick} doubles to ${h.bet} and draws ${aName(c)}: ${describe(h.player)}.`;
     return this.#settle(h, total(h.player).total > 21 ? "bust" : "stand", total(h.player).total > 21 ? `${lead} Bust!` : lead);
   }
-  // how: stand (the dealer plays it out), bust, charlie, blackjack, bothBlackjack, dealerBlackjack
+  // `bj peek: a dirty trick, once a hand. Half the time they get a look at the dealer's face-down
+  // card; the other half the dealer catches them and the hand is forfeit.
+  peek({ nick }) {
+    const h = this.hand(nick);
+    if (!h) return this.#none(nick);
+    if (h.peeked) return { ok: false, quiet: true, message: `${h.nick}, the dealer is watching you very closely now. ${this.#ask(h)}` };
+    h.peeked = true;
+    const s = this.#stats(this.wallet.player(h.nick));
+    s.peeks = (s.peeks ?? 0) + 1;
+    if (this.rand(2) === 0) {
+      this.save();
+      return { ok: true, done: false, message: `${h.nick} drops a card on the floor and, bending down to get it, sneaks a look: the dealer's face-down card is ${aName(h.dealer[1])}. ${this.#ask(h)}` };
+    }
+    s.caughtPeeking = (s.caughtPeeking ?? 0) + 1;
+    return this.#settle(h, "caught", `${h.nick} leans over for a sneaky look at the dealer's face-down card, and the dealer slaps a hand down on it.`);
+  }
+  // how: stand (the dealer plays it out), bust, charlie, blackjack, bothBlackjack, dealerBlackjack, caught (peeking)
   #settle(h, how, lead, rules = "") {
     const p = this.wallet.player(h.nick);
     const pt = total(h.player).total;
@@ -166,6 +182,7 @@ export class Blackjack {
     else if (how === "charlie") outcome = "win";
     else if (how === "blackjack") { outcome = "blackjack"; dealer = ` Blackjack! The dealer had ${list(h.dealer.map(cardName))}.`; }
     else if (how === "bothBlackjack") { outcome = "push"; dealer = ` Blackjack, but the dealer has one too: ${list(h.dealer.map(cardName))}.`; }
+    else if (how === "caught") { outcome = "lose"; dealer = ` Caught cheating: the hand is forfeit.`; }
     else { outcome = "lose"; dealer = ` The dealer turns over ${aName(h.dealer[1])}: blackjack.`; }
     const back = outcome === "win" ? h.bet * 2 : outcome === "blackjack" ? h.bet + Math.floor((h.bet * 3) / 2) : outcome === "push" ? h.bet : 0;
     const net = back - h.bet;

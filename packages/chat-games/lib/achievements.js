@@ -93,6 +93,48 @@ export const ACHIEVEMENTS = [
   { id: "jar-spender", since: 6, game: "Swear jar", title: "Big spender", desc: "started 3 swear jar purchases", test: (v) => at(v, "swearjar", "spends") >= 3 },
   { id: "jar-saint", since: 6, game: "Swear jar", title: "Saint", desc: "a week without cussing", test: (v) => at(v, "swearjar", "bestClean") >= 7 },
   { id: "poll-10", since: 5, game: "Polls", title: "Civic duty", desc: "voted in 10 polls", test: (v) => at(v, "extras", "pollVotes") >= 10 },
+  // across every game
+  { id: "all-every", since: 9, game: "Everything", title: "Renaissance player", desc: "played every game", test: (v) => PLAYED.every((g) => v[g]) },
+  { id: "ach-10", since: 9, meta: true, game: "Everything", title: "Trophy shelf", desc: "earned 10 achievements", test: (v) => v.achCount >= 10 },
+  { id: "ach-25", since: 9, meta: true, game: "Everything", title: "Trophy room", desc: "earned 25 achievements", test: (v) => v.achCount >= 25 },
+  { id: "lvl-5", since: 9, game: "Everything", title: "Rising star", desc: "reached level 5", test: (v) => v.level >= 5 },
+  { id: "lvl-10", since: 9, game: "Everything", title: "Double digits", desc: "reached level 10", test: (v) => v.level >= 10 },
+  { id: "days-30", since: 9, game: "Everything", title: "Part of the furniture", desc: "played on 30 different days", test: (v) => at(v, "streaks", "days") >= 30 },
+  { id: "days-100", since: 9, game: "Everything", title: "Fixture", desc: "played on 100 different days", test: (v) => at(v, "streaks", "days") >= 100 },
+  { id: "outdoors", since: 9, game: "Everything", title: "Great outdoors", desc: "caught a fish, met a duck and landed a snowball",
+    test: (v) => at(v, "fish", "fish") >= 1 && at(v, "ducks", "shot") + at(v, "ducks", "friends") >= 1 && at(v, "snowball", "hits") >= 1 },
+  { id: "casino", since: 9, game: "Everything", title: "Night at the casino", desc: "spun the slots, played blackjack and pulled the trigger at roulette",
+    test: (v) => at(v, "slots", "spins") >= 1 && at(v, "blackjack", "hands") >= 1 && at(v, "roulette", "pulls") >= 1 },
+  { id: "top-board", since: 9, game: "Everything", title: "Top of the class", desc: "first on 3 different scoreboards", test: (v) => v.firstPlaces >= 3 },
+  { id: "wordnerd", since: 9, game: "Word games", title: "Word nerd", desc: "won a wordle, a hangman and an unscramble",
+    test: (v) => at(v, "extras", "wordleWins") >= 1 && at(v, "extras", "hangmanWins") >= 1 && at(v, "extras", "unscrambleWins") >= 1 },
+  { id: "early-bird", since: 9, game: "Everything", title: "Early bird", desc: "played a game between 5 and 8 in the morning", test: (v) => at(v, "extras", "earlyBirds") >= 1 },
+  // one game at a time
+  { id: "qd-10", since: 9, game: "Duels", title: "Gunslinger", desc: "won 10 quick-draw duels", test: (v) => at(v, "quickdraw", "wins") >= 10 },
+  { id: "bd-wires", since: 9, game: "Duels", title: "Wire cutter", desc: "cut 25 wires in bomb duels", test: (v) => at(v, "bombduel", "wires") >= 25 },
+  { id: "rr-misfire", since: 9, game: "Russian roulette", title: "Click. Phew.", desc: "saved by a misfire 3 times", test: (v) => at(v, "roulette", "misfires") >= 3 },
+  { id: "snow-back", since: 9, game: "Snowballs", title: "Boomerang", desc: "threw 10 snowballs back", test: (v) => at(v, "snowball", "returns") >= 10 },
+  { id: "snow-things", since: 9, game: "Snowballs", title: "Kitchen sink", desc: "threw 10 things that weren't snowballs", test: (v) => at(v, "snowball", "things") >= 10 },
+  { id: "duck-pacifist", since: 9, game: "Ducks", title: "Duck pacifist", desc: "befriended 10 ducks and never shot one", test: (v) => at(v, "ducks", "friends") >= 10 && at(v, "ducks", "shot") === 0 },
+  { id: "duck-frenemy", since: 9, game: "Ducks", title: "It's complicated", desc: "shot 10 ducks and befriended 10", test: (v) => at(v, "ducks", "shot") >= 10 && at(v, "ducks", "friends") >= 10 },
+  { id: "fish-100", since: 9, game: "Fishing", title: "Hundred-pounder", desc: "landed a fish of 100 pounds or more", test: (v) => parseFloat(v.fish?.biggest) >= 100 },
+  { id: "fish-record", since: 9, game: "Fishing", title: "Record breaker", desc: "holds a fishing record", test: (v) => v.records >= 1 },
+  { id: "fish-odd", since: 9, game: "Fishing", title: "Weird fishing", desc: "landed 3 oddballs", test: (v) => at(v, "fish", "oddballs") >= 3 },
+  { id: "bj-push", since: 9, game: "Blackjack", title: "Stalemate at the table", desc: "pushed 10 blackjack hands", test: (v) => at(v, "blackjack", "pushes") >= 10 },
+  { id: "bj-bust", since: 9, game: "Blackjack", title: "Hit me again", desc: "went bust 25 times", test: (v) => at(v, "blackjack", "busts") >= 25 },
+  { id: "bj-50", since: 9, game: "Blackjack", title: "Card shark", desc: "won 50 blackjack hands", test: (v) => at(v, "blackjack", "wins") >= 50 },
+  { id: "slots-big", since: 9, game: "Slots", title: "Big win", desc: "won 200 credits on one spin", test: (v) => at(v, "slots", "biggest") >= 200 },
+  { id: "slots-rig", since: 9, game: "Slots", title: "Inside job", desc: "rigged the slot machine 3 times without getting caught", test: (v) => at(v, "slots", "rigWins") >= 3 },
+  { id: "bj-caught", since: 9, game: "Blackjack", title: "Banned from the casino", desc: "caught peeking at the dealer's card 5 times", test: (v) => at(v, "blackjack", "caughtPeeking") >= 5 },
+  { id: "slots-tricks", since: 9, game: "Slots", title: "The machine likes you", desc: "the slot machine played 10 tricks on you", test: (v) => at(v, "slots", "tricks") >= 10 },
+  { id: "bingo-5", since: 9, game: "Channel bingo", title: "Full house", desc: "helped finish 5 bingo lines", test: (v) => at(v, "bingo", "wins") >= 5 },
+  { id: "chain-100", since: 9, game: "Word chain", title: "Chain reaction", desc: "played 100 words in word chains", test: (v) => at(v, "chain", "words") >= 100 },
+  { id: "weather-25", since: 9, game: "Weather", title: "Storm chaser", desc: "checked the weather 25 times", test: (v) => at(v, "extras", "weather") >= 25 },
+  { id: "8ball-100", since: 9, game: "The magic 8-ball", title: "Prophet", desc: "asked the 8-ball 100 questions", test: (v) => at(v, "extras", "oracle") >= 100 },
+  { id: "fortune-25", since: 9, game: "Fortunes", title: "Fortune cookie", desc: "opened 25 fortune cookies", test: (v) => at(v, "extras", "fortunes") >= 25 },
+  { id: "writer-asked", since: 9, game: "Trivia", title: "Crowd pleaser", desc: "their trivia questions were asked 50 times", test: (v) => at(v, "writers", "asked") >= 50 },
+  { id: "jar-100c", since: 9, game: "Swear jar", title: "Swearing up a storm", desc: "100 cusses", test: (v) => at(v, "swearjar", "cusses") >= 100 },
+  { id: "jar-pecked", since: 9, game: "Swear jar", title: "Pecked", desc: "pecked by the swear jar's duck guard 3 times", test: (v) => at(v, "swearjar", "pecked") >= 3 },
 ];
 // the games that count as playing for "Jack of all trades" (not writing questions, the jar or streaks)
 // (add-ons push their own game keys onto it, and their achievements onto ACHIEVEMENTS)
@@ -100,6 +142,8 @@ export const PLAYED = ["trivia", "words", "snowball", "ducks", "fish", "bomb", "
 const version = () => Math.max(...ACHIEVEMENTS.map((a) => a.since ?? 1));
 // add-ons' own values for their achievements: f(stats, nickLower, v) adds to v
 export const VALUES = [];
+// boards where being first isn't a contest
+const NOT_BOARDS = new Set(["extras", "writers", "swearjar", "streaks"]);
 
 // everything about one player, by game: { trivia: { points... }, fish: {...}, pet, storyScenes, storyEnded }
 function valuesFor(stats, nick) {
@@ -110,6 +154,9 @@ function valuesFor(stats, nick) {
   const st = (stats.stories ?? []).filter((c) => c.players.some((x) => low(x) === k));
   v.storyScenes = Math.max(0, ...st.map((c) => c.sceneCount ?? 0));
   v.storyEnded = st.some((c) => c.status === "ended");
+  v.level = (stats.levels ?? []).find((x) => low(x.nick) === k)?.level ?? 0;
+  v.firstPlaces = (stats.games ?? []).filter((g) => !NOT_BOARDS.has(g.key) && g.players.length >= 2 && low(g.players[0].nick) === k && (Number(g.players[0].values[g.rank]) || 0) > 0).length;
+  v.records = (stats.records ?? []).filter((r) => low(r.nick) === k).length;
   for (const f of VALUES) { try { f(stats, k, v); } catch { /* an add-on's problem */ } }
   return v;
 }
@@ -140,8 +187,14 @@ export class Achievements {
     for (const [k, nick] of nicks) {
       const v = valuesFor(stats, nick);
       const mine = (this.state.earned[k] ??= {});
-      const got = ACHIEVEMENTS.filter((a) => !mine[a.id] && a.test(v));
+      const test = (a) => { try { return a.test(v); } catch { return false; } };
+      const got = ACHIEVEMENTS.filter((a) => !a.meta && !mine[a.id] && test(a));
       for (const a of got) mine[a.id] = { at: now };
+      // the ones about achievements themselves, counting what was just earned
+      v.achCount = Object.keys(mine).length;
+      const meta = ACHIEVEMENTS.filter((a) => a.meta && !mine[a.id] && test(a));
+      for (const a of meta) mine[a.id] = { at: now };
+      got.push(...meta);
       const told = got.filter((a) => !quiet.has(a.id));
       if (told.length) fresh.push({ nick, list: told });
     }

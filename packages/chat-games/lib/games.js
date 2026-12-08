@@ -140,7 +140,8 @@ export class Trivia {
     const cat = want ? CATEGORIES[want] ?? CATEGORIES[want.replace(/s$/, "")] : undefined;
     // an unknown category gets the list, not a surprise question, and never drops an open one
     const fromPlayers = /^(players?|mine|ours|bank|player\s+questions?|custom)$/.test(want);
-    if (want && !cat && !fromPlayers) return { ok: false, message: `There's no "${category}" trivia category. Pick one of: ${CATEGORY_NAMES}, or players for ones people here wrote. Or leave it out for anything.` };
+    const fromLore = /^(?:lore|channel|us)$/.test(want);
+    if (want && !cat && !fromPlayers && !fromLore) return { ok: false, message: `There's no "${category}" trivia category. Pick one of: ${CATEGORY_NAMES}, or players for ones people here wrote. Or leave it out for anything.` };
     const stale = this.#expire();
     let skipped = "";
     if (this.open && skip) {
@@ -153,6 +154,9 @@ export class Trivia {
     if (this.open)
       return { ok: false, message: `There's already an open question: ${this.#questionText(this.open)} (Say ${this.cmd ?? "`"}skip for a new one.)` };
     if (stale) this.#stumped(stale);
+    // the channel's own lore: when asked for, otherwise now and then (1 in 10)
+    if (LORE_TRIVIA.length && !this.open && (fromLore || (!cat && !difficulty && this.rand(0, 100) < 10))) return this.#askLore(skipped, stale);
+    if (fromLore) return { ok: false, message: "There's no channel lore trivia yet." };
     // a question people here wrote: always when asked for, otherwise now and then (1 in 5)
     if (this.state.bank.length && (fromPlayers || (!cat && !difficulty && this.rand(0, 100) < 20))) {
       const r = this.#askBank(skipped, stale);
@@ -344,6 +348,19 @@ export class Trivia {
     return { ok: true, id, message: `Thanks, ${nick}! Question ${id} is in the bank (${this.state.bank.length} in all). It'll come up now and then, or when someone asks for ${this.cmd ?? "`"}trivia players. You can't answer your own, and you get credit whenever it stumps everyone.` };
   }
   #author(nick) { const k = low(nick); const a = (this.state.authors[k] ??= { nick, written: 0, asked: 0, stumped: 0 }); a.nick = nick; return a; }
+  #askLore(skipped, stale) {
+    this.loreAsked ??= new Map();
+    const fewest = Math.min(...LORE_TRIVIA.map((x) => this.loreAsked.get(x.question) ?? 0));
+    const pool = LORE_TRIVIA.filter((x) => (this.loreAsked.get(x.question) ?? 0) === fewest);
+    const q = pool[this.rand(0, pool.length)];
+    this.loreAsked.set(q.question, fewest + 1);
+    const choices = [q.answer, ...q.wrong];
+    for (let i = choices.length - 1; i > 0; i--) { const j = this.rand(0, i + 1); [choices[i], choices[j]] = [choices[j], choices[i]]; }
+    this.open = { question: q.question, choices, answerIndex: choices.indexOf(q.answer), category: "Channel lore", difficulty: "lore", askedAt: this.now(), guesses: {}, ruledOut: [] };
+    this.#save();
+    return { ok: true, message: skipped + (stale ? `(The last question timed out; the answer was ${stale.choices[stale.answerIndex]}.) ` : "") +
+      `A channel lore question: ${this.#questionText(this.open)}` };
+  }
   #askBank(skipped, stale) {
     const fewest = Math.min(...this.state.bank.map((x) => x.asked ?? 0));
     const pool = this.state.bank.filter((x) => (x.asked ?? 0) === fewest);
@@ -428,7 +445,11 @@ export const EIGHT_BALL = [
   // and a few of the channel's own
   "The cat nods. That's a yes.", "A duck just shook its head. No.", "The swear jar says no, and it would know.",
   "The fish aren't biting on that one. No.", "Yes, but bring snacks.", "The bomb says ask again after you cut the red wire.",
+  "Good ol' yes.", "Reply hazy. Reboot and ask again.", "Ask again after the endpoint wakes up.",
 ];
+// Trivia about the channel itself, asked now and then (or with `trivia lore). Add-ons add their own:
+// { question, answer, wrong: [three wrong answers] }
+export const LORE_TRIVIA = [];
 const FORTUNES = [
   "A pleasant surprise is waiting for you.", "Your next typo will be legendary.", "Today is a good day to finally read the manual.",
   "Someone in this channel secretly admires your nick.", "You will soon find the setting you were looking for.",

@@ -24,10 +24,10 @@ const COMPASS = ["north", "northeast", "east", "southeast", "south", "southwest"
 const fromDir = (deg) => COMPASS[Math.round(((Number(deg) % 360) + 360) % 360 / 45) % 8];
 
 // the mood: what it is, mostly, judged in Fahrenheit and mph whatever the units shown
-const MOODS = {
+export const MOODS = {
   thunder: { emoji: "⛈️", heads: ["THUNDER. STAY INSIDE.", "THE SKY IS YELLING AGAIN."], quips: ["Unplug something.", "Zeus is in a mood."] },
   snow: { emoji: "❄️", heads: ["IT'S SNOWING. AGAIN.", "MORE DAMN SNOW."], quips: ["Shovel's by the door.", "Pretty for about four minutes."] },
-  wet: { emoji: "🌧️", heads: ["IT'S WET OUT.", "GRAB A DAMN UMBRELLA."], quips: ["Your socks are already doomed.", "Ducks are thrilled. Nobody else is."] },
+  wet: { emoji: "🌧️", heads: ["IT'S WET OUT.", "GRAB A DAMN UMBRELLA."], quips: ["Your socks are already doomed.", "Ducks are thrilled. Nobody else is.", "Good ol' rain."] },
   fog: { emoji: "🌫️", heads: ["WHERE DID EVERYTHING GO?", "IT'S SOUP OUT THERE."], quips: ["Headlights on.", "Somewhere out there is a road."] },
   arctic: { emoji: "🥶", heads: ["IT'S COLD AS HELL.", "YOUR FACE WILL FALL OFF."], quips: ["Your nose hairs just froze together.", "Even the ravens filed a complaint."] },
   freezing: { emoji: "🥶", heads: ["IT'S FREEZING.", "COLD AS HECK."], quips: ["Wear the ugly hat.", "Plug the car in."] },

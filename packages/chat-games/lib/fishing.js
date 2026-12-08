@@ -34,6 +34,8 @@ export const CATCHES = [
   { name: "soggy fishing regulations booklet", w: 2, junk: true },
   { name: "pair of sunglasses someone lost last summer", w: 2, junk: true },
   { name: "moose antler", w: 1, junk: true, rare: true },
+  { name: "USB stick labelled backup FINAL2", w: 1, junk: true },
+  { name: "pair of earbuds still mumbling in eSpeak", w: 1, junk: true },
   // oddballs: real catches (weighed, kept, records) with a joke, but not in the species collection
   { name: "catfish", w: 0.8, min: 2, max: 20, silly: true, quip: "It looks you dead in the eye and meows. Then it demands to be fed." },
   { name: "cuddlefish", w: 0.8, min: 1, max: 6, silly: true, quip: "It wraps all its arms around your wrist and refuses to let go. It just wants a hug." },

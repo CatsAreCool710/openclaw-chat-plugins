@@ -20,7 +20,13 @@ export const PHRASES = [
   "popcorn", "pancakes", "sandwich", "duck", "fishing", "salmon", "trivia", "bomb", "snowball", "cheese", "cat", "dog",
   "nap", "tired", "sleepy", "music", "podcast", "audiobook", "game", "movie", "dinner", "breakfast", "chocolate", "cookie",
   "thank you", "congrats", "oops", "typo", "same", "fair enough", "honestly", "anyway", "welcome back", "long day", "weekend", "Monday",
+  "y'all", "insane", "dammit", "speaking of", "reminds me", "fun fact", "oh no", "holy cow", "mate", "dude", "yay", "lmao", "hugs",
+  "Tailscale", "TeamTalk", "irssi", "Mumble", "Raspberry Pi",
 ];
+// other ways of saying a phrase that turn its square over too (add-ons may add their own)
+export const ALSO = {
+  "dammit": ["damn it"], "holy cow": ["holy crap", "holy shit"], "raspberry pi": ["the pi"], "y'all": ["yall"], "good night": ["goodnight"],
+};
 const SIZE = 4, CELLS = SIZE * SIZE;
 const LINES = (() => {
   const l = [];
@@ -31,7 +37,8 @@ const LINES = (() => {
   return l;
 })();
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const matcher = (p) => new RegExp(`(?<![\\p{L}\\p{N}])${esc(low(p)).replace(/\s+/g, "[\\s-]+")}(?![\\p{L}\\p{N}])`, "iu");
+const one = (p) => esc(low(p)).replace(/\s+/g, "[\\s-]+").replace(/'/g, "['\u2019]?");
+const matcher = (p) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${[p, ...(ALSO[low(p)] ?? [])].map(one).join("|")})(?![\\p{L}\\p{N}])`, "iu");
 export function cleanPhrase(raw) {
   const t = String(raw ?? "").replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().replace(/^["']|["']$/g, "");
   if (t.length < 2 || t.length > 30) return { ok: false, message: "A bingo phrase is 2 to 30 characters." };
@@ -88,7 +95,12 @@ export class Bingo {
     if (i < 0) return null;
     r.cells[i].by = nick;
     r.lastFind[low(nick)] = this.now();
-    this.#p(nick).finds++;
+    const fp = this.#p(nick);
+    fp.finds++;
+    // which squares each person has turned over, by phrase (for achievements about a phrase)
+    fp.said ??= {};
+    const pk = low(r.cells[i].phrase);
+    fp.said[pk] = (fp.said[pk] ?? 0) + 1;
     const line = LINES.find((l) => l.cells.every((c) => r.cells[c].by));
     if (!line) { this.save(); return { found: { square: i + 1, phrase: r.cells[i].phrase, nick } }; }
     return { found: { square: i + 1, phrase: r.cells[i].phrase, nick }, won: this.#finish(chan, r, line) };
