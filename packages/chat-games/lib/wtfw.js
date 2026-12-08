@@ -36,6 +36,21 @@ const MOODS = {
   nice: { emoji: "😎", heads: ["IT'S ACTUALLY NICE.", "GET YOUR BUTT OUTSIDE."], quips: ["Enjoy it, it won't last.", "Go touch some grass."] },
   meh: { emoji: "🤷", heads: ["IT'S MEH.", "IT'S WEATHER, I GUESS."], quips: ["Wear whatever.", "Nothing to see here."] },
 };
+// `wtffw: the full explicit version
+const RUDE = {
+  thunder: { heads: ["IT'S FUCKING THUNDERING.", "THE SKY IS SCREAMING. STAY THE FUCK INSIDE."], quips: ["Unplug your shit.", "Zeus is pissed and he's aiming at you."] },
+  snow: { heads: ["IT'S FUCKING SNOWING.", "MORE GODDAMN SNOW."], quips: ["Shovel's by the door, dipshit.", "Pretty for four minutes, then a pain in the ass."] },
+  wet: { heads: ["IT'S FUCKING WET.", "IT'S PISSING DOWN."], quips: ["Your socks are fucked.", "Ducks are thrilled. Everyone else can fuck off inside."] },
+  fog: { heads: ["WHERE THE FUCK DID EVERYTHING GO?", "IT'S FUCKING SOUP OUT THERE."], quips: ["Headlights on, genius.", "Somewhere out there is a road. Good fucking luck."] },
+  arctic: { heads: ["IT'S FUCKING ARCTIC.", "COLD AS A WITCH'S TIT."], quips: ["Your nose hairs just froze together.", "Even the ravens are saying fuck this."] },
+  freezing: { heads: ["IT'S FUCKING FREEZING.", "COLD AS SHIT."], quips: ["Wear the ugly fucking hat.", "Plug the damn car in."] },
+  cold: { heads: ["IT'S FUCKING COLD.", "IT'S NIPPY AS HELL."], quips: ["Jacket. Now. Jesus.", "Shit-ass cocoa weather."] },
+  gale: { heads: ["IT'S FUCKING BLOWING.", "HOLD ONTO YOUR SHIT."], quips: ["Your trash bins are in the next fucking county.", "Umbrellas can go fuck themselves."] },
+  hell: { heads: ["IT'S HOT AS FUCKING HELL.", "THE SUN WANTS YOU FUCKING DEAD."], quips: ["Stay in the shade, you sweaty lizard.", "Drink some goddamn water."] },
+  hot: { heads: ["IT'S FUCKING HOT.", "SWEATY AS BALLS."], quips: ["Swamp-ass season.", "The asphalt is soft. That's fucked."] },
+  nice: { heads: ["IT'S FUCKING NICE.", "GET YOUR ASS OUTSIDE."], quips: ["Enjoy it, it won't fucking last.", "Go touch some grass, damn it."] },
+  meh: { heads: ["IT'S FUCKING MEH.", "IT'S WEATHER. WHO GIVES A SHIT."], quips: ["Wear whatever the hell you want.", "Nothing to see here. Fuck off."] },
+};
 function moodOf({ code, feelsF, mph }) {
   if (code >= 95) return "thunder";
   if ([71, 73, 75, 77, 85, 86].includes(code)) return "snow";
@@ -115,14 +130,14 @@ export class Wtfw {
     return data;
   }
   // the report: { ok, facts, headline, emoji, quip, place } or { ok: false, message }
-  async report({ nick, query = "", remember = true } = {}) {
+  async report({ nick, query = "", remember = true, explicit = false } = {}) {
     const k = low(nick);
     let place = null;
     const q = String(query ?? "").replace(/[\u0000-\u001f]/g, "").trim().replace(/^set\s+/i, "").slice(0, 80);
     try {
       if (q) {
         place = await this.geocode(q);
-        if (!place) return { ok: false, message: `${nick}: I can't find a place called "${q}". Try a city, and its state or country.` };
+        if (!place) return { ok: false, message: `${nick}: I can't find a ${explicit ? "fucking " : ""}place called "${q}". Try a city, and its state or country.` };
         if (remember) { this.state.places[k] = { ...place, nick }; this.save(); }
       } else {
         place = this.state.places[k];
@@ -141,9 +156,10 @@ export class Wtfw {
       const facts = `${place.name}: ${r(c.temperature_2m)}${deg}${feels}, ${SKY(Number(c.weather_code))}, ${wind}. ` +
         `Today ${r(day.temperature_2m_max?.[0])}/${r(day.temperature_2m_min?.[0])}${deg}${pp(0)}. ` +
         `Tomorrow ${SKY(Number(day.weather_code?.[1]))}, ${r(day.temperature_2m_max?.[1])}/${r(day.temperature_2m_min?.[1])}${deg}${pp(1)}.`;
-      return { ok: true, place: place.name, mood, emoji: m.emoji, headline: pick(m.heads, this.rand), quip: pick(m.quips, this.rand), facts };
+      const lines = explicit ? RUDE[mood] : m;
+      return { ok: true, explicit, place: place.name, mood, emoji: m.emoji, headline: pick(lines.heads, this.rand), quip: pick(lines.quips, this.rand), facts };
     } catch (e) {
-      return { ok: false, error: String(e?.message ?? e), message: `${nick}: the weather service is down. Go look out a damn window.` };
+      return { ok: false, error: String(e?.message ?? e), message: `${nick}: the weather service is down. Go look out a ${explicit ? "fucking" : "damn"} window.` };
     }
   }
   // the plain version (no bot voice): headline, facts, quip

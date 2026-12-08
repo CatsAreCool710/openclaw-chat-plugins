@@ -46,6 +46,11 @@ ok(r.mood === "arctic" && r.headline === "IT'S COLD AS HELL." && r.emoji === "�
 ok(/fahrenheit/.test(calls[1]) && /mph/.test(calls[1]), "US: °F and mph");
 ok(Wtfw.plain(r).startsWith("🥶 IT'S COLD AS HELL. Springfield, Missouri: -25°F") && Wtfw.plain(r).endsWith("Your nose hairs just froze together."), "the plain version");
 
+console.log("the explicit version");
+r = await W.report({ nick: "Amy", query: "Springfield, MO", explicit: true });
+ok(r.ok && r.explicit && r.headline === "IT'S FUCKING ARCTIC." && /froze/.test(r.quip) && r.facts.startsWith("Springfield, Missouri: -25°F"), `${r.headline} ${r.quip}`);
+ok(/I can't find a fucking place/.test((await W.report({ nick: "x", query: "Nowhereville", explicit: true })).message), "explicit errors too");
+
 console.log("remembered");
 calls = [];
 r = await W.report({ nick: "amy" });

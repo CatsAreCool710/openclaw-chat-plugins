@@ -243,7 +243,7 @@ export default definePluginEntry({
       gtn: `Guess the number. ${p_}gtn picks a number from 1 to 100 (${p_}gtn 1000 for a bigger range), and anyone guesses by typing a number: I say higher or lower, and what range is left. ` +
         `${p_}gtn warm (or ${p_}warmer) is warmer or colder instead, compared with the last guess. ${p_}gtn stop gives up; ${p_}gtnstats, or ${p_}gtnstats nick. I don't know the number either until it's over.`,
       dice: `${p_}roll 2d6+3 rolls dice (${p_}roll d20, ${p_}roll 1-100 for a number; plain ${p_}roll is one six-sided die). ${p_}flip flips a coin.`,
-      wtfw: `${p_}wtfw and a place (a city, and its state or country) is the weather, the cheeky way: loud, a little rude, real numbers. A US ZIP code works too. It remembers your place (or ${p_}wtfw set place just to save it), so ${p_}wtfw alone does it again.`,
+      wtfw: `${p_}wtfw and a place (a city, and its state or country) is the weather, the cheeky way: loud, a little rude, real numbers. A US ZIP code works too. It remembers your place (or ${p_}wtfw set place just to save it), so ${p_}wtfw alone does it again. ${p_}wtffw is the full explicit version.`,
       "8ball": `${p_}8ball and a yes or no question asks the magic 8-ball, like ${p_}8ball will it snow tomorrow?`,
       rps: `Rock paper scissors. ${p_}rps rock (or paper, or scissors) plays me on the spot. ${p_}rps nick challenges someone: you both send me your throw in a private message (${p_}rps rock), so neither of you sees the other's, and I tell the channel who won. ${p_}rps stop (or ${p_}stop) calls it off; ${p_}rpsstats, or ${p_}rpsstats nick.`,
       jar: `Every cuss said in the channel goes in the swear jar, priced by how strong it is: 5 cents for a heck, 50 cents for an f-word, a dollar for the worst. ${p_}jar for the total and what it could buy, ${p_}jar me or ${p_}jar nick for one person, ${p_}jar top for the board, ${p_}jar words for the channel's favourites, ${p_}jar word shit for one word, ${p_}jar prices for the price list. ` +
@@ -272,7 +272,7 @@ export default definePluginEntry({
       `Tracking is only what the player wants counted: ${p_}track gold 40, ${p_}track gold +5, ${p_}track health 10 end 0 Varrow dies (an ending the bot offers when it's reached, never forces), ${p_}track darts off, ${p_}track to list. ` +
       "In light and crunchy the bot can also ask an oracle yes or no questions about the world (is the guard asleep?), which can throw in surprises; it never decides what a character does. " +
       `Several players can share a story; whoever started it owns it, and can rename it (${p_}rename New Title), add or remove players, hand it on, or reopen it after it ends. Anyone can leave a story. ${p_}forget removes a person's stories along with their other saved data.`;
-    const HELP_ALIAS = { wordchain: "chain", chainstats: "chain", streaks: "streak", birthdays: "birthday", bday: "birthday", number: "gtn", numbers: "gtn", guess: "gtn", hilo: "gtn", warmer: "gtn", hotcold: "gtn", gtnstats: "gtn", guessthenumber: "gtn", roll: "dice", flip: "dice", coin: "dice", coinflip: "dice", eightball: "8ball", magic8ball: "8ball", rock: "rps", paper: "rps", scissors: "rps", roshambo: "rps", rockpaperscissors: "rps", rpsstats: "rps", wordle: "words", hangman: "words", unscramble: "words", word: "words", wordgames: "words", madlibs: "madlib", poll: "polls",
+    const HELP_ALIAS = { wtffw: "wtfw", wordchain: "chain", chainstats: "chain", streaks: "streak", birthdays: "birthday", bday: "birthday", number: "gtn", numbers: "gtn", guess: "gtn", hilo: "gtn", warmer: "gtn", hotcold: "gtn", gtnstats: "gtn", guessthenumber: "gtn", roll: "dice", flip: "dice", coin: "dice", coinflip: "dice", eightball: "8ball", magic8ball: "8ball", rock: "rps", paper: "rps", scissors: "rps", roshambo: "rps", rockpaperscissors: "rps", rpsstats: "rps", wordle: "words", hangman: "words", unscramble: "words", word: "words", wordgames: "words", madlibs: "madlib", poll: "polls",
       snow: "snowball", snowballs: "snowball", duck: "ducks", bang: "ducks", befriend: "ducks", fishing: "fish", reel: "fish", slack: "fish", bait: "fish", creel: "fish", release: "fish", tug: "fish", shoo: "fish", species: "fish", gift: "fish", fishtale: "fish", tale: "fish", bombs: "bomb", cut: "bomb",
       duels: "duel", duelstats: "duel", draw: "duel", quickdraw: "duel", swearjar: "jar", swear: "jar", level: "levels", xp: "levels", rr: "roulette", story: "stories", campaign: "stories", campaigns: "stories", adventure: "stories", rpg: "stories", "20": "20q", twentyq: "20q", badges: "achievements", achievement: "achievements", twenty: "20q", questions: "20q" };
     // Every game's stats in one shape (lib/stats.js), written to stats.json each minute for the stats
@@ -809,22 +809,26 @@ export default definePluginEntry({
           return say(`${nick} flips a coin. ${roll("coin").text.replace(/^Coin flip: (\w+)\./, "It lands on $1.")}`);
         }
         // the weather, the cheeky way: looked up here (real numbers), told in the bot's voice
-        case "wtfw": {
+        // `wtffw: the same, fully explicit
+        case "wtfw": case "wtffw": {
           if (!on("wtfw")) return null;
-          const r = await wtfw.report({ nick, query: rawArg, remember: !optedOut(nick) });
+          const rude = name === "wtffw";
+          const how = rude ? "Go full explicit: f-words welcome, crude and filthy about the weather, but never aimed at anyone and no slurs."
+            : "Emoji welcome, and at most a mild swear (damn, hell), never an f-word pile-up.";
+          const r = await wtfw.report({ nick, query: rawArg, remember: !optedOut(nick), explicit: rude });
           // no saved place: she may already know where they are; otherwise she asks
           if (r.needsPlace && cfg.commandVoice !== false)
-            return `[wtfw] ${nick} typed ${prefix}wtfw with no place, and hasn't saved one with me. If you already know where ${nick} lives (they've told you, or it's in what you know about them), ` +
-              "look up the weather there with your weather skill and tell it the cheeky way: a cheeky ALL-CAPS headline, the real numbers (place, temperature, feels-like, sky, wind, today's high and low), " +
-              `then one short, sarcastic line; emoji welcome, and at most a mild swear (damn, hell), never an f-word pile-up; about the weather, never aimed at anyone; all in one message under 350 characters. Add that ${prefix}wtfw set and their place saves it. ` +
-              `If you don't know where they are, just ask, in one short line, and say ${prefix}wtfw and a place (a city, or a US ZIP code) works and gets remembered.`;
+            return `[wtfw] ${nick} typed ${prefix}${name} with no place, and hasn't saved one with me. If you already know where ${nick} lives (they've told you, or it's in what you know about them), ` +
+              `look up the weather there with your weather skill and tell it like a ${rude ? "foul-mouthed" : "cheeky"} all-caps weather app: a loud ALL-CAPS headline, the real numbers (place, temperature, feels-like, sky, wind, today's high and low), ` +
+              `then one short, sarcastic line. ${how} All in one message under 350 characters. Add that ${prefix}wtfw set and their place saves it. ` +
+              `If you don't know where they are, just ask, in one short line, and say ${prefix}${name} and a place (a city, or a US ZIP code) works and gets remembered.`;
           if (!r.ok) { if (r.error) log.warn?.(`${ID}: wtfw failed: ${r.error}`); return { reply: r.message }; }
           if (cfg.commandVoice === false) return { reply: Wtfw.plain(r) };
           rememberRelay(chan, r.facts);
           ensureSent(chan, r.facts, 25_000, { plain: Wtfw.plain(r) });
-          return `[wtfw] ${nick} typed ${prefix}wtfw${rawArg ? ` ${rawArg}` : ""}: the weather, the cheeky way. It's already looked up; don't call any tools or skills. ` +
-            `Tell it like a cheeky all-caps weather app: open with a loud ALL-CAPS headline (like "${r.headline}", or your own), then this word for word: "${r.facts}" ` +
-            `then one short, sarcastic line of your own. Emoji welcome (${r.emoji} fits) and a mild swear now and then (damn, hell) is fine, but don't pile on the f-words; keep it about the weather, never aimed at anyone. All in one message under 350 characters.`;
+          return `[wtfw] ${nick} typed ${prefix}${name}${rawArg ? ` ${rawArg}` : ""}: the weather, the ${rude ? "fully explicit" : "cheeky"} way. It's already looked up; don't call any tools or skills. ` +
+            `Tell it like a ${rude ? "foul-mouthed" : "cheeky"} all-caps weather app: open with a loud ALL-CAPS headline (like "${r.headline}", or your own), then this word for word: "${r.facts}" ` +
+            `then one short, sarcastic line of your own. ${how} ${r.emoji} fits. Keep it about the weather. All in one message under 350 characters.`;
         }
         case "8ball": case "eightball": {
           if (!on("8ball")) return null;
@@ -947,13 +951,13 @@ export default definePluginEntry({
       "befriend", "friend", "duckart", "duckstats", "fish", "cast", "reel", "slack", "shoo", "tug", "bait", "release", "creel", "species", "fishdex", "collection", "gift",
       "fishstats", "fishboard", "fishtale", "tale", "bomb", "cut", "bombstats", "roulette", "roulettestats", "give",
       "rules", "reroll", "luck", "track", "achievements", "rename", "recap", "20q", "twentyq", "duel", "accept", "decline", "duelstats", "draw", "fire",
-      "jar", "swearjar", "wtfw", "level", "levels", "xp", "rspin", "rps", "rpsstats", "bingo", "chain", "wordchain", "chainstats", "streak", "streaks", "title", "birthday", "bday", "birthdays", "gtn", "guess", "gtnstats", "hilo", "warmer", "hotcold", "roll", "dice", "flip", "coin", "coinflip", "8ball", "eightball", "5050", "fifty", "play", "rr", "rrstats", "bef"]);
+      "jar", "swearjar", "wtfw", "wtffw", "level", "levels", "xp", "rspin", "rps", "rpsstats", "bingo", "chain", "wordchain", "chainstats", "streak", "streaks", "title", "birthday", "bday", "birthdays", "gtn", "guess", "gtnstats", "hilo", "warmer", "hotcold", "roll", "dice", "flip", "coin", "coinflip", "8ball", "eightball", "5050", "fifty", "play", "rr", "rrstats", "bef"]);
     const ALIASES = { lastletter: "chain", shiritori: "chain", guessthenumber: "gtn", guessnumber: "gtn", numbergame: "gtn", hotandcold: "hotcold", higherlower: "hilo", roshambo: "rps", rochambeau: "rps", rockpaperscissors: "rps", rockpaperscizzors: "rps", rpc: "rps", snowballz: "snowball", snowballs: "snowball", snoball: "snowball", snowbal: "snowball", sb: "snowball",
-      bombs: "bomb", fishing: "fish", duels: "duel", swear: "jar", cussjar: "jar", wtfweather: "wtfw", fuckingweather: "wtfw", setwtfw: "wtfw",
+      bombs: "bomb", fishing: "fish", duels: "duel", swear: "jar", cussjar: "jar", wtfweather: "wtfw", fuckingweather: "wtffw", setwtfw: "wtfw",
       achievement: "achievements", badges: "achievements", stats: "level" };
     // commands that look things up rather than play: they don't count toward a daily streak
     const NOT_PLAY = new Set(["help", "games", "commands", "status", "scores", "score", "level", "levels", "xp", "rank", "achievements", "achievement", "badges",
-      "streak", "streaks", "title", "birthday", "bday", "birthdays", "duelstats", "duelscores", "rpsstats", "gtnstats", "chainstats", "jar", "swearjar", "cussjar", "wtfw",
+      "streak", "streaks", "title", "birthday", "bday", "birthdays", "duelstats", "duelscores", "rpsstats", "gtnstats", "chainstats", "jar", "swearjar", "cussjar", "wtfw", "wtffw",
       "snowstats", "snowscores", "duckstats", "duckscores", "fishstats", "fishboard", "fishscores", "creel", "species", "fishdex", "collection", "bombstats", "bombscores",
       "roulettestats", "rrstats", "20qscores", "board", "results", "duckart", "tiles"]);
     function editDistance(a, b) {
