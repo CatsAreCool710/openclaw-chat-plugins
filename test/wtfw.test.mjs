@@ -1,0 +1,94 @@
+// `wtfw: the sweary weather. Open-Meteo is faked here; the numbers and words are checked, and the moods.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { Wtfw } from "../packages/chat-games/lib/wtfw.js";
+
+let fails = 0;
+const ok = (c, l) => { console.log(`  ${c ? "OK " : "BAD"} ${l}`); if (!c) fails++; };
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wtfw-"));
+const file = path.join(dir, "wtfw.json");
+const places = {
+  springfield: [
+    { name: "Springfield", admin1: "Illinois", country: "United States", country_code: "US", latitude: 39.8, longitude: -89.6 },
+    { name: "Springfield", admin1: "Missouri", country: "United States", country_code: "US", latitude: 37.2, longitude: -93.3 },
+  ],
+  paris: [{ name: "Paris", admin1: "Île-de-France", country: "France", country_code: "FR", latitude: 48.85, longitude: 2.35 }],
+  portsmouth: [
+    { name: "Portsmouth", admin1: "Virginia", country: "United States", country_code: "US", latitude: 36.8, longitude: -76.3 },
+    { name: "Portsmouth", admin1: "England", country: "United Kingdom", country_code: "GB", latitude: 50.8, longitude: -1.09 },
+  ],
+  "new york": [{ name: "New York", admin1: "New York", country: "United States", country_code: "US", latitude: 40.7, longitude: -74 }],
+};
+let now = { temperature_2m: -25, apparent_temperature: -38, weather_code: 3, wind_speed_10m: 7, wind_direction_10m: 350 };
+let calls = [], down = false;
+const fetchImpl = async (url) => {
+  calls.push(url);
+  if (down) throw new Error("ECONNREFUSED");
+  const u = new URL(url);
+  if (u.hostname === "api.zippopotam.us") return u.pathname === "/us/46580"
+    ? { ok: true, json: async () => ({ places: [{ "place name": "Warsaw", state: "Indiana", latitude: "41.24", longitude: "-85.85" }] }) } : { ok: false, status: 404 };
+  if (u.hostname.startsWith("geocoding")) {
+    const cc = u.searchParams.get("countryCode");
+    return { ok: true, json: async () => ({ results: (places[u.searchParams.get("name").toLowerCase()] ?? []).filter((x) => !cc || x.country_code === cc) }) };
+  }
+  return { ok: true, json: async () => ({ current: now, daily: { weather_code: [3, 71], temperature_2m_max: [-20.4, -10], temperature_2m_min: [-31, -28], precipitation_probability_max: [10, 60] } }) };
+};
+let t = 0;
+const W = new Wtfw({ file, fetchImpl, rand: () => 0, now: () => t });
+
+console.log("a place, and the facts");
+let r = await W.report({ nick: "Amy", query: "Springfield, MO" });
+ok(r.ok && r.place === "Springfield, Missouri", `the state picks the right one: ${r.place}`);
+ok(/countryCode=US/.test(calls[0]), "US places are searched in the US");
+ok(r.facts === "Springfield, Missouri: -25°F (feels like -38°F), overcast, wind 7 mph from the north. Today -20/-31°F, 10% chance of rain or snow. Tomorrow snow, -10/-28°F, 60% chance of rain or snow.", r.facts);
+ok(r.mood === "arctic" && r.headline === "IT'S FUCKING ARCTIC." && r.emoji === "🥶", `${r.mood}: ${r.headline}`);
+ok(/fahrenheit/.test(calls[1]) && /mph/.test(calls[1]), "US: °F and mph");
+ok(Wtfw.plain(r).startsWith("🥶 IT'S FUCKING ARCTIC. Springfield, Missouri: -25°F") && Wtfw.plain(r).endsWith("Your nose hairs just froze together."), "the plain version");
+
+console.log("remembered");
+calls = [];
+r = await W.report({ nick: "amy" });
+ok(r.ok && r.place === "Springfield, Missouri" && calls.length === 0, "wtfw alone: the saved place, and a cached forecast");
+t += 11 * 60_000;
+r = await W.report({ nick: "amy" });
+ok(calls.length === 1 && !calls[0].includes("geocoding"), "after ten minutes the forecast is fetched again, the place isn't");
+ok(JSON.parse(fs.readFileSync(file, "utf8")).places.amy.name === "Springfield, Missouri", "saved to disk");
+ok(!(await W.report({ nick: "bob" })).ok && /wtfw where\?/.test((await W.report({ nick: "bob" })).message), "nothing saved: asks where");
+
+console.log("places the way people type them");
+const where = async (q) => { t += 11 * 60_000; return (await W.report({ nick: "pat", query: q })).place; };
+ok(await where("46580 in usa") === "Warsaw, Indiana" && await where("46580") === "Warsaw, Indiana" && await where("46580 USA") === "Warsaw, Indiana", "a US ZIP code");
+ok(await where("99999") === undefined, "a ZIP code that isn't one");
+ok(await where("Portsmouth UK") === "Portsmouth, United Kingdom" && await where("Portsmouth, VA") === "Portsmouth, Virginia", "no comma needed");
+ok(await where("New York NY") === "New York, New York" && await where("Portsmouth in England") === "Portsmouth, United Kingdom", "two words, and 'in'");
+r = await W.report({ nick: "quin", query: "set Portsmouth UK" });
+ok(r.ok && W.state.places.quin.name === "Portsmouth, United Kingdom", "wtfw set place");
+await W.report({ nick: "dee", query: "Paris", remember: false });
+ok(!W.state.places.dee, "opted out: not kept");
+
+console.log("elsewhere: metric, and the moods");
+now = { temperature_2m: 31, apparent_temperature: 36, weather_code: 0, wind_speed_10m: 12, wind_direction_10m: 200 };
+t += 11 * 60_000;
+r = await W.report({ nick: "dee", query: "Paris, France" });
+ok(r.place === "Paris, France" && /31°C \(feels like 36°C\), clear, wind 12 km\/h from the south/.test(r.facts) && !/fahrenheit/.test(calls.at(-1)), r.facts);
+ok(r.mood === "hell", `36°C feels like hell: ${r.mood}`);
+const mood = async (c) => { now = { temperature_2m: 50, apparent_temperature: 50, weather_code: 3, wind_speed_10m: 5, wind_direction_10m: 0, ...c }; t += 11 * 60_000; return (await W.report({ nick: "amy" })).mood; };
+ok(await mood({ weather_code: 95 }) === "thunder" && await mood({ weather_code: 73 }) === "snow" && await mood({ weather_code: 63 }) === "wet" && await mood({ weather_code: 45 }) === "fog", "thunder, snow, rain, fog");
+ok(await mood({ wind_speed_10m: 40 }) === "gale" && await mood({ apparent_temperature: 5 }) === "freezing" && await mood({ apparent_temperature: 35 }) === "cold", "wind, freezing, cold");
+ok(await mood({ apparent_temperature: 72, weather_code: 1 }) === "nice" && await mood({}) === "meh" && await mood({ apparent_temperature: 88 }) === "hot", "nice, meh, hot");
+await mood({ apparent_temperature: 51 });
+ok(!/feels like/.test((await W.report({ nick: "amy" })).facts), "no feels-like when it's the same");
+
+console.log("when things go wrong");
+r = await W.report({ nick: "eve", query: "Springfield, Narnia" });
+ok(!r.ok && /can't find a fucking place called "Springfield, Narnia"/.test(r.message), r.message);
+ok(!(await W.report({ nick: "eve", query: "Nowhereville" })).ok, "no results");
+down = true; t += 11 * 60_000;
+r = await W.report({ nick: "amy" });
+ok(!r.ok && /look out a fucking window/.test(r.message) && /ECONNREFUSED/.test(r.error), r.message);
+ok(W.forget("AMY") === "weather place" && !W.state.places.amy && W.forget("amy") === "", "forget");
+
+fs.rmSync(dir, { recursive: true, force: true });
+console.log(fails ? `${fails} FAILED` : "all wtfw tests passed");
+process.exit(fails ? 1 : 0);

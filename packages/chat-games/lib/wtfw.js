@@ -1,0 +1,157 @@
+// `wtfw: the weather, the sweary way. The facts come from Open-Meteo (free, no key), fetched here so
+// the numbers are real; the bot tells it like a shouty all-caps weather site, swearing and emoji welcome.
+// `wtfw place (or `wtfw set place) remembers your place, so `wtfw alone does it again. Places come the
+// way people type them: "Fairbanks, AK", "Portsmouth UK", "46580 in usa" (a US ZIP code, via zippopotam.us).
+import fs from "node:fs";
+import path from "node:path";
+
+const low = (s) => String(s ?? "").toLowerCase();
+const pick = (xs, rand) => xs[Math.floor(rand() * xs.length)];
+const US = { al: "alabama", ak: "alaska", az: "arizona", ar: "arkansas", ca: "california", co: "colorado", ct: "connecticut", de: "delaware", fl: "florida", ga: "georgia",
+  hi: "hawaii", id: "idaho", il: "illinois", in: "indiana", ia: "iowa", ks: "kansas", ky: "kentucky", la: "louisiana", me: "maine", md: "maryland", ma: "massachusetts",
+  mi: "michigan", mn: "minnesota", ms: "mississippi", mo: "missouri", mt: "montana", ne: "nebraska", nv: "nevada", nh: "new hampshire", nj: "new jersey", nm: "new mexico",
+  ny: "new york", nc: "north carolina", nd: "north dakota", oh: "ohio", ok: "oklahoma", or: "oregon", pa: "pennsylvania", ri: "rhode island", sc: "south carolina",
+  sd: "south dakota", tn: "tennessee", tx: "texas", ut: "utah", vt: "vermont", va: "virginia", wa: "washington", wv: "west virginia", wi: "wisconsin", wy: "wyoming", dc: "district of columbia" };
+const COUNTRY = { us: "us", usa: "us", "united states": "us", america: "us", uk: "gb", gb: "gb", england: "gb", scotland: "gb", wales: "gb", britain: "gb", "great britain": "gb",
+  canada: "ca", australia: "au", "new zealand": "nz", ireland: "ie", germany: "de", france: "fr", netherlands: "nl", sweden: "se", norway: "no", finland: "fi", denmark: "dk", india: "in" };
+// weather codes (WMO), as words
+const SKY = (c) => (c === 0 ? "clear" : c === 1 ? "mostly clear" : c === 2 ? "partly cloudy" : c === 3 ? "overcast" : c === 45 || c === 48 ? "fog"
+  : c >= 51 && c <= 57 ? "drizzle" : c === 66 || c === 67 ? "freezing rain" : c >= 61 && c <= 65 ? "rain" : c >= 71 && c <= 77 ? "snow"
+  : c >= 80 && c <= 82 ? "rain showers" : c === 85 || c === 86 ? "snow showers" : c >= 95 ? "thunderstorms" : "weather");
+const COMPASS = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
+const fromDir = (deg) => COMPASS[Math.round(((Number(deg) % 360) + 360) % 360 / 45) % 8];
+
+// the mood: what it is, mostly, judged in Fahrenheit and mph whatever the units shown
+const MOODS = {
+  thunder: { emoji: "⛈️", heads: ["IT'S FUCKING THUNDERING.", "THE SKY IS SCREAMING. STAY THE FUCK INSIDE."], quips: ["Unplug something.", "Zeus is pissed and he's aiming."] },
+  snow: { emoji: "❄️", heads: ["IT'S FUCKING SNOWING.", "MORE GODDAMN SNOW."], quips: ["Shovel's by the door.", "Pretty for about four minutes."] },
+  wet: { emoji: "🌧️", heads: ["IT'S FUCKING WET.", "IT'S PISSING DOWN."], quips: ["Your socks are already doomed.", "Ducks are thrilled. Nobody else is."] },
+  fog: { emoji: "🌫️", heads: ["WHERE THE FUCK DID EVERYTHING GO?", "IT'S FUCKING SOUP OUT THERE."], quips: ["Headlights on, genius.", "Somewhere out there is a road."] },
+  arctic: { emoji: "🥶", heads: ["IT'S FUCKING ARCTIC.", "YOUR FACE WILL FALL OFF."], quips: ["Your nose hairs just froze together.", "Even the ravens filed a complaint."] },
+  freezing: { emoji: "🥶", heads: ["IT'S FUCKING FREEZING.", "COLD AS SHIT."], quips: ["Wear the ugly hat.", "Plug the car in."] },
+  cold: { emoji: "🧥", heads: ["IT'S FUCKING COLD.", "IT'S NIPPY AS HELL."], quips: ["Jacket. Now.", "Hot cocoa weather, at least."] },
+  gale: { emoji: "💨", heads: ["IT'S FUCKING BLOWING.", "HOLD ONTO YOUR SHIT."], quips: ["Your trash bins are in the next county.", "Umbrellas need not apply."] },
+  hell: { emoji: "🔥", heads: ["IT'S HOT AS FUCKING HELL.", "THE SUN WANTS YOU DEAD."], quips: ["Stay in the shade, you lizard.", "Drink some damn water."] },
+  hot: { emoji: "🥵", heads: ["IT'S FUCKING HOT.", "SWEATY AS BALLS."], quips: ["Shorts, sunscreen, no regrets.", "The asphalt is soft. That's bad."] },
+  nice: { emoji: "😎", heads: ["IT'S FUCKING NICE.", "GET YOUR ASS OUTSIDE."], quips: ["Enjoy it, it won't last.", "Go touch some grass."] },
+  meh: { emoji: "🤷", heads: ["IT'S FUCKING MEH.", "IT'S WEATHER, I GUESS."], quips: ["Wear whatever.", "Nothing to see here."] },
+};
+function moodOf({ code, feelsF, mph }) {
+  if (code >= 95) return "thunder";
+  if ([71, 73, 75, 77, 85, 86].includes(code)) return "snow";
+  if (feelsF <= -20) return "arctic";
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return "wet";
+  if (code === 45 || code === 48) return "fog";
+  if (mph >= 30) return "gale";
+  if (feelsF <= 10) return "freezing";
+  if (feelsF <= 40) return "cold";
+  if (feelsF >= 95) return "hell";
+  if (feelsF >= 85) return "hot";
+  if (feelsF >= 60 && code <= 2) return "nice";
+  return "meh";
+}
+
+export class Wtfw {
+  constructor({ file, fetchImpl = globalThis.fetch, rand = Math.random, now = () => Date.now(), cacheMs = 10 * 60_000, timeoutMs = 8000 } = {}) {
+    Object.assign(this, { file, fetchImpl, rand, now, cacheMs, timeoutMs });
+    try { this.state = JSON.parse(fs.readFileSync(file, "utf8")); } catch { this.state = {}; }
+    this.state.places ??= {}; // nick -> { name, lat, lon, cc }
+    this.cache = new Map(); // "lat,lon,units" -> { at, data }
+  }
+  save() {
+    if (!this.file) return;
+    fs.mkdirSync(path.dirname(this.file), { recursive: true });
+    fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(this.state, null, 1), { mode: 0o600 });
+    fs.renameSync(`${this.file}.tmp`, this.file);
+  }
+  async #json(url) {
+    const r = await this.fetchImpl(url, { signal: AbortSignal.timeout(this.timeoutMs), headers: { accept: "application/json" } });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.json();
+  }
+  // "Fairbanks, AK", "Portsmouth UK", "Paris, France", "46580 in usa": the best match, or null
+  async geocode(query) {
+    let q = String(query).replace(/\s+/g, " ").trim();
+    // a US ZIP code
+    const zip = /^(\d{5})(?:-\d{4})?(?:\s+(?:in\s+)?(?:the\s+)?(?:us|usa|united states|america))?$/i.exec(q);
+    if (zip) {
+      const z = await this.#json(`https://api.zippopotam.us/us/${zip[1]}`).catch(() => null);
+      const p = z?.places?.[0];
+      return p ? { name: `${p["place name"]}, ${p.state}`, lat: Number(p.latitude), lon: Number(p.longitude), cc: "US" } : null;
+    }
+    // "Portsmouth UK", "Springfield in Missouri": a known state or country on the end works without a comma
+    if (!q.includes(",")) {
+      const w = q.split(" ");
+      for (const n of [2, 1]) {
+        if (w.length <= n) continue;
+        const tail = low(w.slice(-n).join(" ")).replace(/\./g, "");
+        const head = w.slice(0, -n).join(" ").replace(/\s+(?:in|the|in the)$/i, "");
+        if (head && (US[tail] || Object.values(US).includes(tail) || COUNTRY[tail])) { q = `${head}, ${tail}`; break; }
+      }
+    }
+    const [city, ...rest] = q.split(",").map((x) => x.trim()).filter(Boolean);
+    if (!city) return null;
+    const qual = low(rest.join(" ").replace(/\./g, "")).replace(/^(?:in\s+)?(?:the\s+)?/, "");
+    const state = US[qual] ?? (Object.values(US).includes(qual) ? qual : null);
+    const country = COUNTRY[qual] ?? (state ? "us" : qual.length === 2 ? qual : null);
+    const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=10&language=en&format=json${country?.length === 2 ? `&countryCode=${country.toUpperCase()}` : ""}`;
+    const res = (await this.#json(url)).results ?? [];
+    const fits = (x) => !qual || (state ? low(x.admin1) === state : country?.length === 2 ? low(x.country_code) === country : [x.admin1, x.admin2, x.country].some((v) => low(v).startsWith(qual)));
+    const x = res.find(fits) ?? (qual ? null : res[0]);
+    if (!x) return null;
+    const where = x.country_code === "US" ? x.admin1 : x.country;
+    return { name: where && (where !== x.name || x.country_code === "US") ? `${x.name}, ${where}` : x.name, lat: x.latitude, lon: x.longitude, cc: x.country_code };
+  }
+  async forecast(place) {
+    const us = place.cc === "US";
+    const key = `${place.lat},${place.lon},${us}`;
+    const hit = this.cache.get(key);
+    if (hit && this.now() - hit.at < this.cacheMs) return hit.data;
+    const units = us ? "&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch" : "&wind_speed_unit=kmh";
+    const data = await this.#json(`https://api.open-meteo.com/v1/forecast?latitude=${place.lat}&longitude=${place.lon}` +
+      "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m" +
+      `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max${units}&timezone=auto&forecast_days=2`);
+    this.cache.set(key, { at: this.now(), data });
+    return data;
+  }
+  // the report: { ok, facts, headline, emoji, quip, place } or { ok: false, message }
+  async report({ nick, query = "", remember = true } = {}) {
+    const k = low(nick);
+    let place = null;
+    const q = String(query ?? "").replace(/[\u0000-\u001f]/g, "").trim().replace(/^set\s+/i, "").slice(0, 80);
+    try {
+      if (q) {
+        place = await this.geocode(q);
+        if (!place) return { ok: false, message: `${nick}: I can't find a fucking place called "${q}". Try a city, and its state or country.` };
+        if (remember) { this.state.places[k] = { ...place, nick }; this.save(); }
+      } else {
+        place = this.state.places[k];
+        if (!place) return { ok: false, message: `${nick}: wtfw where? Say it with a place (a city, and its state or country), and I'll remember it for you.` };
+      }
+      const d = await this.forecast(place);
+      const c = d.current ?? {}, day = d.daily ?? {};
+      const us = place.cc === "US", deg = us ? "°F" : "°C", spd = us ? "mph" : "km/h";
+      const r = (n) => Math.round(Number(n));
+      const toF = (n) => (us ? Number(n) : Number(n) * 9 / 5 + 32);
+      const mood = moodOf({ code: Number(c.weather_code), feelsF: toF(c.apparent_temperature), mph: us ? Number(c.wind_speed_10m) : Number(c.wind_speed_10m) / 1.609 });
+      const m = MOODS[mood];
+      const pp = (i) => (Number(day.precipitation_probability_max?.[i]) >= 10 ? `, ${r(day.precipitation_probability_max[i])}% chance of rain or snow` : "");
+      const wind = r(c.wind_speed_10m) ? `wind ${r(c.wind_speed_10m)} ${spd} from the ${fromDir(c.wind_direction_10m)}` : "no wind";
+      const feels = Math.abs(r(c.apparent_temperature) - r(c.temperature_2m)) >= 3 ? ` (feels like ${r(c.apparent_temperature)}${deg})` : "";
+      const facts = `${place.name}: ${r(c.temperature_2m)}${deg}${feels}, ${SKY(Number(c.weather_code))}, ${wind}. ` +
+        `Today ${r(day.temperature_2m_max?.[0])}/${r(day.temperature_2m_min?.[0])}${deg}${pp(0)}. ` +
+        `Tomorrow ${SKY(Number(day.weather_code?.[1]))}, ${r(day.temperature_2m_max?.[1])}/${r(day.temperature_2m_min?.[1])}${deg}${pp(1)}.`;
+      return { ok: true, place: place.name, mood, emoji: m.emoji, headline: pick(m.heads, this.rand), quip: pick(m.quips, this.rand), facts };
+    } catch (e) {
+      return { ok: false, error: String(e?.message ?? e), message: `${nick}: the weather service is down. Go look out a fucking window.` };
+    }
+  }
+  // the plain version (no bot voice): headline, facts, quip
+  static plain(r) { return `${r.emoji} ${r.headline} ${r.facts} ${r.quip}`; }
+  forget(nick) {
+    if (!this.state.places[low(nick)]) return "";
+    delete this.state.places[low(nick)];
+    this.save();
+    return "weather place";
+  }
+}

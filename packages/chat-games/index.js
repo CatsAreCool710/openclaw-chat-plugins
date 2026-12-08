@@ -34,6 +34,7 @@ import { Achievements, announceLine } from "./lib/achievements.js";
 import { nickOf, chanFor, privateWith, isOwner, featureOn, dataDirFor, letThrough, helperSend, helperStay, onForget, onOutgoing } from "./lib/util.js";
 import { restoreGameText } from "./lib/restore.js";
 import { Campaigns } from "./lib/campaigns.js";
+import { Wtfw } from "./lib/wtfw.js";
 
 const ID = "chat-games";
 
@@ -72,6 +73,7 @@ export default definePluginEntry({
     const extras = new Counters({ file: path.join(dir, "extras.json") });
     const titles = new CustomTitles({ file: path.join(dir, "titles.json"), clean: cleanKickLine });
     const jar = new SwearJar({ file: path.join(dir, "swearjar.json") });
+    const wtfw = new Wtfw({ file: path.join(dir, "wtfw.json") });
     const levels = new Levels(achievements.state); // kept with the achievements
     const owners = cfg.ownerMasks ?? [];
     // add-ons (lib/addons.js): loaded at the end of register(), once everything they can use exists
@@ -93,6 +95,7 @@ export default definePluginEntry({
       const ng = numbers.forget(n); if (ng) parts.push(ng);
       for (const g of [bingo, chain, streaks, titles, extras]) { const x = g.forget(n); if (x) parts.push(x); }
       const sj = jar.forget(n); if (sj) parts.push(sj);
+      const wf = wtfw.forget(n); if (wf) parts.push(wf);
       const tw = trivia.forgetWriter(n); if (tw) parts.push(tw);
       parts.push(...addons.all("forget", n));
       // who's been around, their last lines and any held achievement news go too
@@ -211,7 +214,7 @@ export default definePluginEntry({
     // ---- Typed commands: answered straight from the games, no model run ----
     // A prefix (default `) keeps them apart from guesses: BOARD, TILES and STOPS are all words.
     // `help is one short line; `help <game> gives that game's commands.
-    const GAME_LIST = ["trivia", "words (wordle, hangman, unscramble)", "madlib", "polls", "snowball", "ducks", "fish", "bomb", "roulette", "duel", "rps", "gtn", "chain", "bingo", "dice", "8ball", "20q", "stories", "achievements", "levels", "jar"];
+    const GAME_LIST = ["trivia", "words (wordle, hangman, unscramble)", "madlib", "polls", "snowball", "ducks", "fish", "bomb", "roulette", "duel", "rps", "gtn", "chain", "bingo", "dice", "8ball", "wtfw", "20q", "stories", "achievements", "levels", "jar"];
     // (a let: add-ons' games join the list once they're loaded)
     let HELP = "";
     const makeHelp = (extra = []) => `Games: ${[...GAME_LIST.slice(0, 8), ...extra, ...GAME_LIST.slice(8)].join(", ")}. ` +
@@ -240,6 +243,7 @@ export default definePluginEntry({
       gtn: `Guess the number. ${p_}gtn picks a number from 1 to 100 (${p_}gtn 1000 for a bigger range), and anyone guesses by typing a number: I say higher or lower, and what range is left. ` +
         `${p_}gtn warm (or ${p_}warmer) is warmer or colder instead, compared with the last guess. ${p_}gtn stop gives up; ${p_}gtnstats, or ${p_}gtnstats nick. I don't know the number either until it's over.`,
       dice: `${p_}roll 2d6+3 rolls dice (${p_}roll d20, ${p_}roll 1-100 for a number; plain ${p_}roll is one six-sided die). ${p_}flip flips a coin.`,
+      wtfw: `${p_}wtfw and a place (a city, and its state or country) is the weather, the sweary way: loud, rude and real numbers. A US ZIP code works too. It remembers your place (or ${p_}wtfw set place just to save it), so ${p_}wtfw alone does it again.`,
       "8ball": `${p_}8ball and a yes or no question asks the magic 8-ball, like ${p_}8ball will it snow tomorrow?`,
       rps: `Rock paper scissors. ${p_}rps rock (or paper, or scissors) plays me on the spot. ${p_}rps nick challenges someone: you both send me your throw in a private message (${p_}rps rock), so neither of you sees the other's, and I tell the channel who won. ${p_}rps stop (or ${p_}stop) calls it off; ${p_}rpsstats, or ${p_}rpsstats nick.`,
       jar: `Every cuss said in the channel goes in the swear jar, priced by how strong it is: 5 cents for a heck, 50 cents for an f-word, a dollar for the worst. ${p_}jar for the total and what it could buy, ${p_}jar me or ${p_}jar nick for one person, ${p_}jar top for the board, ${p_}jar words for the channel's favourites, ${p_}jar word shit for one word, ${p_}jar prices for the price list. ` +
@@ -804,6 +808,18 @@ export default definePluginEntry({
           if (!on("dice")) return null;
           return say(`${nick} flips a coin. ${roll("coin").text.replace(/^Coin flip: (\w+)\./, "It lands on $1.")}`);
         }
+        // the weather, the sweary way: looked up here (real numbers), told in the bot's voice
+        case "wtfw": {
+          if (!on("wtfw")) return null;
+          const r = await wtfw.report({ nick, query: rawArg, remember: !optedOut(nick) });
+          if (!r.ok) { if (r.error) log.warn?.(`${ID}: wtfw failed: ${r.error}`); return { reply: r.message }; }
+          if (cfg.commandVoice === false) return { reply: Wtfw.plain(r) };
+          rememberRelay(chan, r.facts);
+          ensureSent(chan, r.facts, 25_000);
+          return `[wtfw] ${nick} typed ${prefix}wtfw${rawArg ? ` ${rawArg}` : ""}: the weather, the sweary way. It's already looked up; don't call any tools or skills. ` +
+            `Tell it like a shouty, swearing all-caps weather site: open with an ALL-CAPS headline with some swearing in it (like "${r.headline}", or your own), then this word for word: "${r.facts}" ` +
+            `then one short, sarcastic line of your own. Swearing and emoji welcome (${r.emoji} fits); keep it about the weather, never aimed at anyone. All in one message under 350 characters.`;
+        }
         case "8ball": case "eightball": {
           if (!on("8ball")) return null;
           const q = rawArg.replace(/[\u0000-\u001f"“”]/g, "").replace(/\s+/g, " ").trim().slice(0, 150);
@@ -925,13 +941,13 @@ export default definePluginEntry({
       "befriend", "friend", "duckart", "duckstats", "fish", "cast", "reel", "slack", "shoo", "tug", "bait", "release", "creel", "species", "fishdex", "collection", "gift",
       "fishstats", "fishboard", "fishtale", "tale", "bomb", "cut", "bombstats", "roulette", "roulettestats", "give",
       "rules", "reroll", "luck", "track", "achievements", "rename", "recap", "20q", "twentyq", "duel", "accept", "decline", "duelstats", "draw", "fire",
-      "jar", "swearjar", "level", "levels", "xp", "rspin", "rps", "rpsstats", "bingo", "chain", "wordchain", "chainstats", "streak", "streaks", "title", "birthday", "bday", "birthdays", "gtn", "guess", "gtnstats", "hilo", "warmer", "hotcold", "roll", "dice", "flip", "coin", "coinflip", "8ball", "eightball", "5050", "fifty", "play", "rr", "rrstats", "bef"]);
+      "jar", "swearjar", "wtfw", "level", "levels", "xp", "rspin", "rps", "rpsstats", "bingo", "chain", "wordchain", "chainstats", "streak", "streaks", "title", "birthday", "bday", "birthdays", "gtn", "guess", "gtnstats", "hilo", "warmer", "hotcold", "roll", "dice", "flip", "coin", "coinflip", "8ball", "eightball", "5050", "fifty", "play", "rr", "rrstats", "bef"]);
     const ALIASES = { lastletter: "chain", shiritori: "chain", guessthenumber: "gtn", guessnumber: "gtn", numbergame: "gtn", hotandcold: "hotcold", higherlower: "hilo", roshambo: "rps", rochambeau: "rps", rockpaperscissors: "rps", rockpaperscizzors: "rps", rpc: "rps", snowballz: "snowball", snowballs: "snowball", snoball: "snowball", snowbal: "snowball", sb: "snowball",
-      bombs: "bomb", fishing: "fish", duels: "duel", swear: "jar", cussjar: "jar",
+      bombs: "bomb", fishing: "fish", duels: "duel", swear: "jar", cussjar: "jar", wtfweather: "wtfw", fuckingweather: "wtfw", setwtfw: "wtfw",
       achievement: "achievements", badges: "achievements", stats: "level" };
     // commands that look things up rather than play: they don't count toward a daily streak
     const NOT_PLAY = new Set(["help", "games", "commands", "status", "scores", "score", "level", "levels", "xp", "rank", "achievements", "achievement", "badges",
-      "streak", "streaks", "title", "birthday", "bday", "birthdays", "duelstats", "duelscores", "rpsstats", "gtnstats", "chainstats", "jar", "swearjar", "cussjar",
+      "streak", "streaks", "title", "birthday", "bday", "birthdays", "duelstats", "duelscores", "rpsstats", "gtnstats", "chainstats", "jar", "swearjar", "cussjar", "wtfw",
       "snowstats", "snowscores", "duckstats", "duckscores", "fishstats", "fishboard", "fishscores", "creel", "species", "fishdex", "collection", "bombstats", "bombscores",
       "roulettestats", "rrstats", "20qscores", "board", "results", "duckart", "tiles"]);
     function editDistance(a, b) {
