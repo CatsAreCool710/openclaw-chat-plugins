@@ -8,7 +8,9 @@ export const chanOf = (v) => {
   const m = String(v ?? "").match(/[#&][^\s,:]+/);
   return m ? m[0] : "";
 };
-export const low = (s) => String(s ?? "").toLowerCase();
+// lowercased, and safe as an object key: a nick of __proto__ or constructor (both legal on IRC)
+// would otherwise reach the shared prototype and corrupt every record
+export const low = (s) => { const k = String(s ?? "").toLowerCase(); return k === "__proto__" || k === "constructor" ? `${k}\u2063` : k; };
 export const dataDirFor = (cfg, id) => cfg?.dataDir || path.join(os.homedir(), ".openclaw", "plugin-data", id);
 // The conversation a tool call belongs to: IRC channel from the session key, else a default.
 export const chanFor = (tctx, fallback = "") =>
