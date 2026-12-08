@@ -1,7 +1,8 @@
 // The bot is asked to pass game text on word for word and add a sentence of its own. Sometimes its
 // own sentence just says the result again ("put it down in 7.6 seconds" right before "amy:
 // 7.6 seconds."), so a screen reader reads the same thing twice. dropEchoes takes out the bot's own
-// sentences that repeat a game sentence or one of its amounts, and leaves the game text alone.
+// sentences that repeat a game sentence or one of its amounts, or that talk about its instructions
+// ("no reel prompt this time"), and leaves the game text alone.
 
 const WORDS = { ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18,
   nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, hundred: 100 };
@@ -13,6 +14,8 @@ const amounts = (s) => {
   for (const w of String(s).toLowerCase().match(/[a-z]+/g) ?? []) if (WORDS[w]) out.add(String(WORDS[w]));
   return out;
 };
+// the bot talking about its own instructions ("no reel prompt this time"): never meant for the channel
+const META = /\b(?:prompts?|game text|(?:my|these|the) instructions|word for word|tool calls?)\b/i;
 const sentences = (s) => String(s).split(/(?<=[.!?])\s+/).filter((x) => x.trim());
 
 export function dropEchoes(text, gameTexts = []) {
@@ -37,6 +40,7 @@ export function dropEchoes(text, gameTexts = []) {
   const echo = (s) => {
     const n = norm(s);
     if (!n) return false;
+    if (META.test(s)) return true;
     if (said.has(n)) return true;
     const w = n.split(" ");
     for (let i = 0; i + 5 <= w.length; i++) if (runs.has(w.slice(i, i + 5).join(" "))) return true;

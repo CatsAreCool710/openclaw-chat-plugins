@@ -20,6 +20,9 @@ is(dropEchoes(`${c2} A cherry: your bet back. One cherry out of three — the ma
 const trick = "bob bets 5 and spins: cherry, lemon, lemon. A cherry: your bet back. bob has 45 credits. The lights start flashing: your next spin pays double winnings.";
 is(dropEchoes(`${trick} Another refund — and the machine's throwing you a bone this time: your next spin pays double winnings. The flashing lights mean business, Bob.`, [trick]),
   `${trick} The flashing lights mean business, Bob.`, "five words in a row");
+const cast = "bob casts a line and waits for a bite.";
+is(dropEchoes(`${cast} 🎣 Line's back in the water — no reel prompt this time, so whatever's down there gets an honest nibble. Fingers crossed, Bob.`, [cast]),
+  `${cast} Fingers crossed, Bob.`, "talking about its prompt");
 const plain = "bob: 22.6 seconds. That's 9 ducks shot.";
 const fine = `That tiny watering can never touched a leaf. ${plain} Nine down tonight.`;
 is(dropEchoes(fine, [plain]), fine, "nothing repeated: left alone");
