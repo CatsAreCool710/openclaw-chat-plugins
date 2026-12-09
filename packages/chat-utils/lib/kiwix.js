@@ -27,10 +27,21 @@ export const DEFAULT_CATALOG = {
     "stack exchange": ["unix.stackexchange.com_en_all", "superuser.com_en_all", "askubuntu.com_en_all"],
     "unix stackexchange": "unix.stackexchange.com_en_all", "unix.stackexchange": "unix.stackexchange.com_en_all", "unix & linux": "unix.stackexchange.com_en_all",
     superuser: "superuser.com_en_all", "super user": "superuser.com_en_all", askubuntu: "askubuntu.com_en_all", "ask ubuntu": "askubuntu.com_en_all",
+    serverfault: "serverfault.com_en_all", "server fault": "serverfault.com_en_all",
+    electronics: "electronics.stackexchange.com_en_all", "electronics stackexchange": "electronics.stackexchange.com_en_all",
+    "home improvement": "diy.stackexchange.com_en_all", diy: "diy.stackexchange.com_en_all",
+    "apple stackexchange": "apple.stackexchange.com_en_all", "ask different": "apple.stackexchange.com_en_all",
+    scifi: "scifi.stackexchange.com_en_all", "sci-fi": "scifi.stackexchange.com_en_all", "science fiction": "scifi.stackexchange.com_en_all",
+    ifixit: "ifixit_en_all", repair: "ifixit_en_all",
+    wiktionary: "wiktionary_en_all", dictionary: "wiktionary_en_all",
+    wikiquote: "wikiquote_en_all", quotes: "wikiquote_en_all", quote: "wikiquote_en_all",
+    wikivoyage: "wikivoyage_en_all", travel: "wikivoyage_en_all",
     "memory alpha": "memoryalpha_en_all", memoryalpha: "memoryalpha_en_all", "star trek": "memoryalpha_en_all", trek: "memoryalpha_en_all",
   },
   // books searched only when asked for by name (big ones, often on a slower disk): book name prefixes
-  onlyByName: ["wikipedia_", "unix.stackexchange.com_", "superuser.com_", "askubuntu.com_", "memoryalpha_"],
+  onlyByName: ["wikipedia_", "unix.stackexchange.com_", "superuser.com_", "askubuntu.com_", "memoryalpha_", "serverfault.com_",
+    "electronics.stackexchange.com_", "diy.stackexchange.com_", "apple.stackexchange.com_", "scifi.stackexchange.com_", "ifixit_",
+    "wiktionary_", "wikiquote_", "wikivoyage_"],
   // project names that, said in a question, mean "look in that project's docs" (each must be an alias or a book)
   named: [],
   // project name -> source to suggest in a prompt note when someone mentions it ("search the docs first")
@@ -41,7 +52,9 @@ export const DEFAULT_CATALOG = {
     "(call it with no query to list them). Ask in plain words; one search usually does, and shows the best page's opening. " +
     "Read a result by its path only if you need more (long pages: offset).",
   sourceDescription: "Which docs: arch, man, a DevDocs name (python, bash...) or a book's name. Empty = everything except the big books, " +
-    "which are searched only by name: wikipedia, and stackexchange (or one site: unix stackexchange, superuser, askubuntu) for real-world Q&A and fixes; memory alpha (or star trek) for Star Trek.",
+    "which are searched only by name: wikipedia, and stackexchange (or one site: unix stackexchange, superuser, askubuntu, serverfault, electronics, home improvement, apple stackexchange, scifi) " +
+    "for real-world Q&A and fixes; ifixit for repair guides; wiktionary (dictionary), wikiquote (quotes), wikivoyage (travel); " +
+    "memory alpha (or star trek) for Star Trek.",
 };
 
 // A catalog from a file or object, on top of the defaults (aliases, hints and show are merged;
