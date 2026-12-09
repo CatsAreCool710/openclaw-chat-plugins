@@ -186,7 +186,7 @@ ok(credits("fay") === 0 && /The house spots fay 100/.test(W.spin({ nick: "fay", 
 ok(!W.spin({ nick: "gus", bet: "lots" }).ok && !W.player("gus"), "a bad bet leaves no player record");
 b = credits("amy");
 const sp = W.spin({ nick: "amy", bet: "5" });
-ok(sp.ok && W.player("amy").credits === b - 5 + sp.win, "slots spends the same credits");
+ok(sp.ok && W.player("amy").credits === b + sp.net, "slots spends the same credits"); // a losing spin can cost more or less than the bet (a boom, say)
 ok(/amy has \d+ credits \(1 spin, .*; \d+ blackjack hands, \d+ won\)/.test(W.credits("amy").message), W.credits("amy").message);
 
 console.log("timeouts and restarts");
@@ -222,9 +222,12 @@ console.log("the shoe");
   B3.state.shoe = B3.state.shoe.slice(0, RESHUFFLE_AT - 1);
   B3.deal({ nick: "x", chan: "#c" });
   ok(B3.state.shoe.length === 52 * DECKS - 4, "a short shoe is shuffled before the deal");
+  // a natural blackjack ends the hand at once, and then there's nothing to hit: deal until one is still going
+  for (let i = 0; i < 50 && !B3.hand("x"); i++) B3.deal({ nick: "x", chan: "#c" });
   B3.state.shoe = [];
   W3.player("x"); B3.hit({ nick: "x" });
-  ok(B3.state.shoe.length >= 52 * DECKS - 2, "an empty shoe mid-hand is shuffled too");
+  // reshuffled: the hit took one card, and a settled hand lets the dealer draw a few more
+  ok(B3.state.shoe.length >= 52 * DECKS - 10, "an empty shoe mid-hand is shuffled too");
 }
 
 console.log("credits are never made or lost");
