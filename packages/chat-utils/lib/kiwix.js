@@ -23,7 +23,13 @@ export const DEFAULT_CATALOG = {
     man: ["devdocs_en_man", "manpages_en_arch"], manpages: ["devdocs_en_man", "manpages_en_arch"], "man pages": ["devdocs_en_man", "manpages_en_arch"],
     "arch man": "manpages_en_arch", "arch manpages": "manpages_en_arch", "arch man pages": "manpages_en_arch",
     wikipedia: "wikipedia_en_all", encyclopedia: "wikipedia_en_all",
+    stackexchange: ["unix.stackexchange.com_en_all", "superuser.com_en_all", "askubuntu.com_en_all"],
+    "stack exchange": ["unix.stackexchange.com_en_all", "superuser.com_en_all", "askubuntu.com_en_all"],
+    "unix stackexchange": "unix.stackexchange.com_en_all", "unix.stackexchange": "unix.stackexchange.com_en_all", "unix & linux": "unix.stackexchange.com_en_all",
+    superuser: "superuser.com_en_all", "super user": "superuser.com_en_all", askubuntu: "askubuntu.com_en_all", "ask ubuntu": "askubuntu.com_en_all",
   },
+  // books searched only when asked for by name (big ones, often on a slower disk): book name prefixes
+  onlyByName: ["wikipedia_", "unix.stackexchange.com_", "superuser.com_", "askubuntu.com_"],
   // project names that, said in a question, mean "look in that project's docs" (each must be an alias or a book)
   named: [],
   // project name -> source to suggest in a prompt note when someone mentions it ("search the docs first")
@@ -33,7 +39,8 @@ export const DEFAULT_CATALOG = {
   toolDescription: "Offline documentation from a local kiwix-serve: prefer it over web search for the topics its books cover " +
     "(call it with no query to list them). Ask in plain words; one search usually does, and shows the best page's opening. " +
     "Read a result by its path only if you need more (long pages: offset).",
-  sourceDescription: "Which docs: arch, man, a DevDocs name (python, bash...) or a book's name. Empty = everything.",
+  sourceDescription: "Which docs: arch, man, a DevDocs name (python, bash...) or a book's name. Empty = everything except the big books, " +
+    "which are searched only by name: wikipedia, and stackexchange (or one site: unix stackexchange, superuser, askubuntu) for real-world Q&A and fixes.",
 };
 
 // A catalog from a file or object, on top of the defaults (aliases, hints and show are merged;
@@ -44,13 +51,14 @@ export function makeCatalog(spec) {
     try { c = JSON.parse(fs.readFileSync(spec, "utf8")); } catch (e) { throw new Error(`docs catalog ${spec}: ${e.message}`); }
   }
   c = c && typeof c === "object" ? c : {};
-  const base = c.replace ? { aliases: {}, named: [], hints: {}, show: {} } : DEFAULT_CATALOG;
+  const base = c.replace ? { aliases: {}, named: [], hints: {}, show: {}, onlyByName: [] } : DEFAULT_CATALOG;
   return {
     instruct: c.instruct ?? DEFAULT_CATALOG.instruct,
     aliases: { ...base.aliases, ...(c.aliases ?? {}) },
     named: new Set([...(base.named ?? []), ...(c.named ?? [])].map((x) => String(x).toLowerCase())),
     hints: { ...base.hints, ...(c.hints ?? {}) },
     show: { ...base.show, ...(c.show ?? {}) },
+    onlyByName: [...new Set([...(base.onlyByName ?? []), ...(c.onlyByName ?? [])])],
     toolDescription: c.toolDescription ?? DEFAULT_CATALOG.toolDescription,
     sourceDescription: c.sourceDescription ?? DEFAULT_CATALOG.sourceDescription,
   };
@@ -209,11 +217,14 @@ export class Kiwix {
     return `Offline docs: ${other.join(", ")}; DevDocs for ${dev.join(", ")}.`;
   }
 
+  // a book "everything" covers (not one that's searched only by name)
+  everyday(b) { return !(this.cat.onlyByName ?? []).some((p) => b.name.startsWith(p)); }
+
   // "arch", "python", "devdocs", a catalog alias, "" (everything) -> books
   async pick(source) {
     const books = await this.books();
     const s = String(source ?? "").trim().toLowerCase().replace(/\s+docs?$/, "");
-    if (!s || s === "all") return books.filter((b) => !b.name.startsWith("wikipedia_"));
+    if (!s || s === "all") return books.filter((b) => this.everyday(b));
     if (s === "devdocs") return books.filter((b) => b.name.startsWith("devdocs_en_"));
     const want = [this.cat.aliases[s] ?? s].flat();
     return books.filter((b) => want.some((w) => b.name === w || b.name === `devdocs_en_${w}` || b.id === w));
@@ -225,7 +236,7 @@ export class Kiwix {
   async search(query, source, { limit = 6, preview = 2500 } = {}) {
     const q = String(query ?? "").replace(/[^\p{L}\p{N}\s._+#:/-]/gu, " ").replace(/\s+/g, " ").trim();
     if (!q) return { ok: false, message: "What should I look up?" };
-    const all = (await this.books()).filter((b) => !b.name.startsWith("wikipedia_"));
+    const all = (await this.books()).filter((b) => this.everyday(b));
     let books = await this.pick(source);
     let note = "";
     if (!books.length) { books = all; note = `(No source called "${source}", so I searched everything.)\n`; }

@@ -131,5 +131,16 @@ const D = new Kiwix({ fetchImpl: async () => { throw new TypeError("fetch failed
 let err = ""; try { await D.search("x"); } catch (e) { err = e.message; }
 ok(err.includes("isn't reachable"), "says the docs server is down");
 
+// big books (Wikipedia, Stack Exchange) are searched only when asked for by name
+{
+  const cat2 = `<feed>${entry("archlinux_en_all", "ArchWiki", "archlinux_en_all_maxi_2026-10")}${entry("wikipedia_en_all", "Wikipedia", "wikipedia_en_all_nopic_2026-06")}` +
+    `${entry("unix.stackexchange.com_en_all", "Unix & Linux", "unix.stackexchange.com_en_all_2026-10")}${entry("superuser.com_en_all", "Super User", "superuser.com_en_all_2026-10")}` +
+    `${entry("askubuntu.com_en_all", "Ask Ubuntu", "askubuntu.com_en_all_2026-10")}</feed>`;
+  const B = new Kiwix({ fetchImpl: async (url) => ({ ok: true, status: 200, text: async () => (new URL(url).pathname === "/catalog/v2/entries" ? cat2 : "<rss></rss>") }) });
+  ok((await B.pick("")).map((b) => b.name).join() === "archlinux_en_all", "everything leaves out Wikipedia and Stack Exchange");
+  ok((await B.pick("stack exchange")).length === 3 && (await B.pick("superuser"))[0]?.name === "superuser.com_en_all" && (await B.pick("ask ubuntu"))[0]?.name === "askubuntu.com_en_all", "Stack Exchange by name");
+  ok((await B.pick("wikipedia"))[0]?.name === "wikipedia_en_all", "Wikipedia by name");
+}
+
 console.log(fails ? `${fails} FAILED` : "all kiwix tests passed");
 process.exit(fails ? 1 : 0);
