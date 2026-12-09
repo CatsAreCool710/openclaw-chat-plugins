@@ -27,9 +27,10 @@ export const DEFAULT_CATALOG = {
     "stack exchange": ["unix.stackexchange.com_en_all", "superuser.com_en_all", "askubuntu.com_en_all"],
     "unix stackexchange": "unix.stackexchange.com_en_all", "unix.stackexchange": "unix.stackexchange.com_en_all", "unix & linux": "unix.stackexchange.com_en_all",
     superuser: "superuser.com_en_all", "super user": "superuser.com_en_all", askubuntu: "askubuntu.com_en_all", "ask ubuntu": "askubuntu.com_en_all",
+    "memory alpha": "memoryalpha_en_all", memoryalpha: "memoryalpha_en_all", "star trek": "memoryalpha_en_all", trek: "memoryalpha_en_all",
   },
   // books searched only when asked for by name (big ones, often on a slower disk): book name prefixes
-  onlyByName: ["wikipedia_", "unix.stackexchange.com_", "superuser.com_", "askubuntu.com_"],
+  onlyByName: ["wikipedia_", "unix.stackexchange.com_", "superuser.com_", "askubuntu.com_", "memoryalpha_"],
   // project names that, said in a question, mean "look in that project's docs" (each must be an alias or a book)
   named: [],
   // project name -> source to suggest in a prompt note when someone mentions it ("search the docs first")
@@ -40,7 +41,7 @@ export const DEFAULT_CATALOG = {
     "(call it with no query to list them). Ask in plain words; one search usually does, and shows the best page's opening. " +
     "Read a result by its path only if you need more (long pages: offset).",
   sourceDescription: "Which docs: arch, man, a DevDocs name (python, bash...) or a book's name. Empty = everything except the big books, " +
-    "which are searched only by name: wikipedia, and stackexchange (or one site: unix stackexchange, superuser, askubuntu) for real-world Q&A and fixes.",
+    "which are searched only by name: wikipedia, and stackexchange (or one site: unix stackexchange, superuser, askubuntu) for real-world Q&A and fixes; memory alpha (or star trek) for Star Trek.",
 };
 
 // A catalog from a file or object, on top of the defaults (aliases, hints and show are merged;
