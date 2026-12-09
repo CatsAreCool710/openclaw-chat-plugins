@@ -41,6 +41,7 @@ import { Slots, SYMBOLS as SLOT_SYMBOLS, payRules as slotPayRules } from "./lib/
 import { Blackjack } from "./lib/blackjack.js";
 
 const ID = "chat-games";
+const EXTRA_COMMANDS = Symbol.for("openclaw.chat-games.extraCommands");
 
 export default definePluginEntry({
   id: ID,
@@ -404,9 +405,18 @@ export default definePluginEntry({
       // a near miss: one letter off from exactly one command (but a live bomb's or duel's wire colour
       // is that, not a typo: "`black" while holding the bomb cuts the black wire, not `slack)
       const liveWires = [...(parlor.bomb.isArmed(chan) ? parlor.bomb.get(chan)?.wires ?? [] : []), ...(duels.get?.(chan)?.wires ?? [])];
-      if (!KNOWN.has(name) && name.length >= 4 && !liveWires.includes(name)) {
-        const near = [...KNOWN].filter((k) => k.length >= 4 && editDistance(k, name) === 1);
+      // commands other plugins add (a private plugin's own `command, say): globalThis[Symbol.for("openclaw.chat-games.extraCommands")],
+      // a Map of name -> { run(c), help }; run gets { name, arg, rawArg, chan, nick, senderId, inChan, owner, botNick, prefix }
+      // and returns { reply } to post as is, a string for the bot to answer, or null
+      const extra = globalThis[EXTRA_COMMANDS] instanceof Map ? globalThis[EXTRA_COMMANDS] : new Map();
+      if (!KNOWN.has(name) && !extra.has(name) && name.length >= 4 && !liveWires.includes(name)) {
+        const near = [...KNOWN, ...extra.keys()].filter((k) => k.length >= 4 && editDistance(k, name) === 1);
         if (near.length === 1) { typo.from = name; typo.to = near[0]; name = near[0]; }
+      }
+      if (!KNOWN.has(name) && extra.has(name)) {
+        const r = await extra.get(name).run({ name, arg, rawArg: String(m[2] ?? "").trim(), chan, nick, senderId, inChan: /^[#&]/.test(String(chan)),
+          owner: owners.map(low).includes(low(senderId)), botNick, prefix });
+        if (r != null) return r;
       }
       if (KNOWN.has(name) && /^[#&]/.test(String(chan))) lastGameCmd.set(low(chan), Date.now());
       // looking something up (`fish stats, `slots credits, `bj board, `hit with no hand) isn't playing
