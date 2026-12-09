@@ -46,5 +46,13 @@ ok(parts.length === 2 && parts[0] === `🎣 The line is out and the wait begins,
 ok(splitAtGameTexts(`Wow. ${castT}`, [castT, feedT]).length === 1, "one game's text: left alone");
 ok(splitAtGameTexts(`${castT}${feedT}`, [castT, feedT]).length === 2, "back to back with no sentence between: split at the second");
 
+// its only line of voice shares an amount with the news: it stays (an achievement isn't left bare)
+{
+  const ach = "🏅 Achievement: amy earned Swear jar patron (put $10 of their own in the swear jar)! That's 10 credits for the slots wallet.";
+  const own = "Amy paid ten bucks of her own money into the jar, which is either progress or a cry for help.";
+  is(dropEchoes(`${own} ${ach}`, [ach]), `${own} ${ach}`, "the bot's only line, sharing an amount, stays");
+  is(dropEchoes(`Swear jar patron, Amy! ${own} ${ach}`, [ach]), `Swear jar patron, Amy! ${ach}`, "with another line of its own left, the amount echo still goes");
+}
+
 console.log(fails ? `${fails} FAILED` : "all echo tests passed");
 process.exit(fails ? 1 : 0);

@@ -1161,9 +1161,9 @@ export default definePluginEntry({
       if (/^[#&]/.test(String(chan))) outdoor.ducks.heard(chan); // ducks only turn up while people are around
       if (/^[#&]/.test(String(chan))) { heardFrom(chan, line.nick); noteLine(chan, line.nick, line.text); }
       // the swear jar: channel lines only, never the bot's own, never anyone who opted out of logging.
-      // Every cuss is counted, but the ding stays out of the way: one short plain line at a round
-      // number, never during a game, never prompting a reply, and at most once every 30 minutes per
-      // channel (a milestone in between is just counted; ${prefix}jar shows the total).
+      // Every cuss is counted, but the ding stays out of the way: one short line at a round number, in
+      // the bot's voice (plain if that can't happen), never during a game, and at most once every 30
+      // minutes per channel (a milestone in between is just counted; ${prefix}jar shows the total).
       // channel bingo: an ordinary line (not a command, not the bot's, not from anyone opted out of
       // logging) can turn a hidden square over, quietly; only a finished line is ever said
       if (/^[#&]/.test(String(chan)) && featureOn(cfg, chan, "bingo") && low(line.nick) !== low(line.botNick) &&
@@ -1185,7 +1185,7 @@ export default definePluginEntry({
         const saintly = ding.startsWith("😇");
         if (ding && !channelBusy(chan) && (saintly || Date.now() - (lastDing.get(low(chan)) ?? 0) >= 30 * 60_000)) {
           if (!saintly) lastDing.set(low(chan), Date.now());
-          setTimeout(() => postPlain(chan, ding), 1500).unref?.(); // after whatever the line itself gets
+          setTimeout(() => voiceJar(chan, ding), 1500).unref?.(); // after whatever the line itself gets
         }
       }
       // "Juniper: p", "juniper p", "b, Juniper": the guess (or command) without the bot's name
@@ -1472,6 +1472,15 @@ export default definePluginEntry({
         `one short line of your own (about what they've been up to, their new title, or a playful nudge), and include this word for word: "${facts}" Don't call any tools.`,
       { relay: facts, onFail: () => postPlain(chan, facts) })
         .then((run) => { if (run) ensureSent(chan, facts, 20_000); });
+    }
+    // Swear jar news (a ding at a round number, someone's own milestone, a saint, a slipped halo): in the
+    // bot's voice with the line word for word, like achievements; plain if voicing is off or fails
+    function voiceJar(chan, text) {
+      if (cfg.commandVoice === false || String(text).length > 300) return postPlain(chan, text);
+      speak(chan, `[jar] Swear jar news in ${chan}. Tell the channel in your own voice, in one message under 300 characters: ` +
+        `one short line of your own (a playful jab, a nudge, what the money might buy), and include this word for word: "${text}" Don't call any tools.`,
+      { relay: text, onFail: () => postPlain(chan, text) })
+        .then((run) => { if (run) ensureSent(chan, text, 20_000); });
     }
     // game text posted plainly (a fallback): taken out of what's waiting for a reply, and remembered
     // for two minutes so a late reply carrying it can be dropped

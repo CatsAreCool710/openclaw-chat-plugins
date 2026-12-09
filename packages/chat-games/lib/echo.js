@@ -37,16 +37,28 @@ export function dropEchoes(text, gameTexts = []) {
   // five words in a row from the game text ("your next spin pays double") is saying it again
   const gw = norm(game).split(" ");
   const runs = new Set(gw.slice(0, Math.max(0, gw.length - 4)).map((_, i) => gw.slice(i, i + 5).join(" ")));
-  const echo = (s) => {
+  // strict: the sentence says the game text again, or talks about its instructions. A shared amount
+  // alone ("ten bucks of his own money") is a weaker sign: it only counts while the bot still has
+  // other words of its own left, so its one line of voice is never cut down to nothing
+  const strictEcho = (s) => {
     const n = norm(s);
     if (!n) return false;
     if (META.test(s)) return true;
     if (said.has(n)) return true;
     const w = n.split(" ");
     for (let i = 0; i + 5 <= w.length; i++) if (runs.has(w.slice(i, i + 5).join(" "))) return true;
-    for (const a of amounts(s)) if (nums.has(a)) return true;
     return false;
   };
+  const amountEcho = (s) => { for (const a of amounts(s)) if (nums.has(a)) return true; return false; };
+  const ownAll = [];
+  {
+    let j = 0;
+    for (const sp of spans) { if (sp.at < j) continue; ownAll.push(cur.slice(j, sp.at)); j = sp.end; }
+    ownAll.push(cur.slice(j));
+  }
+  const ownSentences = ownAll.flatMap((t) => sentences(t.replace(/^[.!?]*/, "")));
+  const voiceLeft = ownSentences.some((x) => /\p{L}/u.test(x) && !strictEcho(x) && !amountEcho(x));
+  const echo = (s) => strictEcho(s) || (voiceLeft && amountEcho(s));
   // the bot's own pieces, between the game texts
   const pieces = [];
   let i = 0;
