@@ -48,12 +48,18 @@ export default definePluginEntry({
       return [
         {
           name: "remember",
-          description: "Save one short fact about a person so you know it in future conversations: something they told you about themselves (or an owner told you about anyone), like where they live and their time zone. Under 200 characters. Never passwords, addresses, phone numbers, health details or anything private.",
+          description: "Save one short fact about a person so you know it in future conversations: something they told you about themselves (or an owner told you about anyone), like where they live and their time zone. Under 200 characters. Never passwords, addresses, phone numbers, health details or anything private. " +
+            "Only what people really said or showed, close to their words: not a joke taken literally (\"X is now known as Y\" is a joke unless their nick really changed), not your own guesses, and not details from your earlier replies that nobody confirmed. " +
+            "Asked to \"remember this\" about something you said, save only the parts people here said or agreed with.",
           parameters: { type: "object", additionalProperties: false, properties: { about: { type: "string", description: "Nick of the person" }, fact: { type: "string" } }, required: ["about", "fact"] },
           async execute(_id, p) {
             if (!owner && String(p?.about ?? "").toLowerCase() !== from.toLowerCase())
               return out({ ok: false, message: `Only ${from}'s own facts can be saved by ${from}; owners can save facts about anyone.` });
-            return out(notes.add({ about: p?.about, fact: p?.fact, from, isAdmin: owner }));
+            const r = notes.add({ about: p?.about, fact: p?.fact, from, isAdmin: owner });
+            // read it back, so a wrong detail gets caught by the people who know
+            if (r.ok && r.message.startsWith("Remembered"))
+              return out({ ...r, message: `${r.message}\nNow tell them exactly what you saved (this note, near word for word, not "saved" or a summary of it), so they can correct it: forget and a few of its words takes it out.` });
+            return out(r);
           },
         },
         {
