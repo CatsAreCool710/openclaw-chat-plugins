@@ -44,16 +44,19 @@ export function kickSwitches(store, key, { cmd, game, what, plural: name }) {
     hardcore(chan, want, by) {
       const k = st(), c = low(chan);
       if (!want) return { ok: true, message: `${name} are ${k.chans[c] ? "on" : "off"} in ${chan}. When they're on, anyone who has said ${cmd}${game} kick on gets kicked by ${what}.` };
+      // the state is kept, so say whether this changed anything (like ducks on: "already on")
+      if (Boolean(k.chans[c]) === (want === "on")) return { ok: true, message: `${name} are already ${want} in ${chan}. Nothing changed.` };
       if (want === "on") k.chans[c] = { by, at: Date.now() }; else delete k.chans[c];
       store.save();
-      return { ok: true, message: want === "on" ? `${name} are on in ${chan}. Only people who say ${cmd}${game} kick on get kicked by ${what}.` : `${name} are off in ${chan}. Nobody gets kicked.` };
+      return { ok: true, message: want === "on" ? `${name} were off in ${chan}; now they're on. Only people who say ${cmd}${game} kick on get kicked by ${what}.` : `${name} were on in ${chan}; now they're off. Nobody gets kicked.` };
     },
     kickMe(nick, want) {
       const k = st(), n = low(nick);
       if (!want) return { ok: true, message: `${nick}: ${game} kicks are ${k.players[n] ? "on" : "off"} for you. ${cmd}${game} kick ${k.players[n] ? "off" : "on"} to switch.` };
+      if (Boolean(k.players[n]) === (want === "on")) return { ok: true, message: `${nick}: your ${game} kicks are already ${want}. Nothing changed.` };
       if (want === "on") k.players[n] = { nick, at: Date.now() }; else delete k.players[n];
       store.save();
-      return { ok: true, message: want === "on" ? `${nick}: ${game} kicks on. Where ${name.toLowerCase()} are on, ${what} kicks you out. ${cmd}${game} kick off to stop.` : `${nick}: ${game} kicks off. Nobody will kick you for a ${game}.` };
+      return { ok: true, message: want === "on" ? `${nick}: your ${game} kicks were off; now they're on. Where ${name.toLowerCase()} are on, ${what} kicks you out. ${cmd}${game} kick off to stop.` : `${nick}: your ${game} kicks were on; now they're off. Nobody will kick you for a ${game}.` };
     },
     shouldKick(chan, nick) { const k = st(); return Boolean(k.chans[low(chan)] && k.players[low(nick)]); },
     forget(nick) { const k = st(); if (!k.players[low(nick)]) return false; delete k.players[low(nick)]; return true; },

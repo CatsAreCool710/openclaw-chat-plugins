@@ -93,6 +93,9 @@ ok(pa.bomb.shouldKick(C, "amy") && !pa.bomb.shouldKick(C, "bob"), "both switches
 ok(!pa.bomb.shouldKick("#other", "amy"), "only that channel");
 pa.bomb.kickMe("amy", "off");
 ok(!pa.bomb.shouldKick(C, "amy"), "amy can turn it off");
+ok(/already off\. Nothing changed/.test(pa.bomb.kickMe("amy", "off").message), "off again: already off");
+ok(/were off; now they're on/.test(pa.bomb.kickMe("amy", "on").message) && /were on; now they're off/.test(pa.bomb.kickMe("amy", "off").message), "a change says what it was");
+ok(/already on in/.test(pa.bomb.hardcore(C, "on", "owner").message), "hardcore on again: already on");
 const b = pa.bomb.washUp({ chan: C, target: "amy" }); pa.bomb.arm(C);
 const bad = Object.entries(pa.bomb.get(C).roles).find(([, r]) => r === "boom")[0];
 x = pa.bomb.cut({ chan: C, nick: "amy", color: bad });
