@@ -18,6 +18,6 @@ One story per page, with a title, usually a short dialogue ("Customer: ... Me: .
 
 ## How to tell it
 - Say where it's from in a couple of words ("From FML:", "Not Always Right, retail edition:").
-- FML stories are short: quote it as written, then react in a line of your own.
+- FML stories are short: quote the whole story exactly as written, from "Today," through the closing "FML", then react in a line of your own. Never shorten, trim or summarise one: the twist is usually in the last sentence. If the story you picked looks cut off, pick another.
 - Not Always Right stories run long: retell the gist in two or three lines, keeping the best quote word for word.
 - Plain text, no emoji or lists. One story at a time; offer another rather than dumping several.

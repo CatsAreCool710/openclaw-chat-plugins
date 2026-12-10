@@ -16,7 +16,12 @@ Someone wants a dad joke, a joke about something, an xkcd, a quote, advice, a pi
 
 ## xkcd
 - Latest: https://xkcd.com/info.0.json  A specific one: https://xkcd.com/NUMBER/info.0.json
-  Fields: num, safe_title, alt (the hover joke) and transcript when there is one. People here use screen readers: describe the comic briefly from the transcript or title and alt text, give the alt text, and link https://xkcd.com/NUMBER/ (for explanations: https://www.explainxkcd.com/wiki/index.php/NUMBER).
+  Fields: num, safe_title, alt (the hover joke), img and transcript (empty on most comics since about 2016).
+- People here use screen readers, so describe what's in the comic. When transcript is empty, get explainxkcd's transcript (every comic has one):
+  web_fetch https://www.explainxkcd.com/wiki/api.php?action=parse&page=NUMBER&prop=wikitext&format=json&redirects=1
+  The comic is under ==Transcript== (panels in [brackets], then who says what); skip ==Explanation==. (Use this API address: the wiki's normal pages are behind a bot check.)
+- Never guess the comic from its title or alt text; if you can't get a transcript, say you couldn't see the comic and give just the title and alt text.
+- Tell it in a few sentences: who's in it and what happens, the key lines, then the alt text, then the link https://xkcd.com/NUMBER/. Don't explain the joke unless someone asks.
 - Random: pick a number from 1 to the latest "num".
 
 ## Quotes, advice and pick-me-ups
