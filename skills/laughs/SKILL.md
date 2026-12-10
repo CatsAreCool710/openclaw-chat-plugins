@@ -21,7 +21,8 @@ Someone wants a dad joke, a joke about something, an xkcd, a quote, advice, a pi
   web_fetch https://www.explainxkcd.com/wiki/api.php?action=parse&page=NUMBER&prop=wikitext&format=json&redirects=1
   The comic is under ==Transcript== (panels in [brackets], then who says what); skip ==Explanation==. (Use this API address: the wiki's normal pages are behind a bot check.)
 - Never guess the comic from its title or alt text; if you can't get a transcript, say you couldn't see the comic and give just the title and alt text.
-- Tell it in a few sentences: who's in it and what happens, the key lines, then the alt text, then the link https://xkcd.com/NUMBER/. Don't explain the joke unless someone asks.
+- Then look at the comic itself: view_image with the "img" address from info.0.json, and add what the drawing shows that the transcript doesn't (the setting, poses and faces, a chart's shape, a visual gag). Stick figures are fine to call stick figures; don't invent detail you can't see.
+- Tell it in a few sentences: who's in it and what happens, the key lines, what the picture looks like, then the alt text, then the link https://xkcd.com/NUMBER/. Don't explain the joke unless someone asks.
 - Random: pick a number from 1 to the latest "num".
 
 ## Quotes, advice and pick-me-ups
