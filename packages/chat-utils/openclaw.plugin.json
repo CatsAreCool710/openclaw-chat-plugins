@@ -48,6 +48,17 @@
         "type": "boolean",
         "description": "The arch_package tool: Arch Linux and AUR package lookups (default true)."
       },
+      "xkcdVision": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Describe xkcd pictures with a vision model in a one-off call, so the bot gets text instead of an image that stays in its chat history. Without it the image goes to the bot.",
+        "properties": {
+          "url": { "type": "string", "description": "OpenAI-compatible base URL (default https://openrouter.ai/api/v1)" },
+          "model": { "type": "string", "description": "A model that can see images" },
+          "apiKeyEnv": { "type": "string", "description": "Environment variable holding the key (default OPENROUTER_API_KEY)" },
+          "extra": { "type": "object", "description": "Extra request fields, e.g. { \"reasoning\": { \"effort\": \"low\" } }" }
+        }
+      },
       "xkcd": {
         "type": "boolean",
         "description": "The xkcd tool: a comic with its transcript (from explainxkcd) and picture, so the bot can describe it (default true)."

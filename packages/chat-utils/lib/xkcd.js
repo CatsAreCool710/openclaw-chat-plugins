@@ -3,6 +3,10 @@
 // bot can describe what's actually in it every time, without being asked.
 //
 // explainxkcd's wiki pages sit behind a bot check; its MediaWiki API doesn't.
+//
+// With vision configured (an OpenAI-compatible chat endpoint and a model that sees images), the
+// picture is described by that model in a one-off call and the bot gets only text. Otherwise the
+// image goes to the bot itself, where it stays in the chat history for every later turn.
 
 const UA = { "User-Agent": "chat-utils (OpenClaw IRC bot; xkcd descriptions for screen reader users)" };
 const MAX_IMAGE = 4 * 1024 * 1024;
@@ -29,8 +33,9 @@ export function transcriptFrom(wikitext) {
 }
 
 export class Xkcd {
-  constructor({ fetch: f = globalThis.fetch, rand = Math.random, now = () => Date.now() } = {}) {
-    Object.assign(this, { f, rand, now });
+  constructor({ fetch: f = globalThis.fetch, rand = Math.random, now = () => Date.now(), vision = null } = {}) {
+    Object.assign(this, { f, rand, now, vision: vision?.model && vision?.apiKey ? vision : null });
+    this.described = new Map(); // num -> description
     this.latestAt = 0;
     this.latestNum = 0;
   }
@@ -79,11 +84,39 @@ export class Xkcd {
         }
       } catch { /* described from the transcript alone */ }
     }
+    // described by the vision model: the bot gets words, not the picture
+    let picture = "";
+    if (image && this.vision) {
+      picture = this.described.get(n) ?? "";
+      if (!picture) {
+        try { picture = await this.#describe(image, info, transcript); this.described.set(n, picture); if (this.described.size > 500) this.described.delete(this.described.keys().next().value); }
+        catch { picture = ""; }
+      }
+      if (picture) image = null;
+    }
     const year = info.year ? ` (${info.year})` : "";
-    return { ok: true, num: n, title: info.safe_title ?? info.title ?? "", year: info.year, alt: info.alt ?? "", link: `https://xkcd.com/${n}/`, transcript, kind, image,
+    return { ok: true, num: n, title: info.safe_title ?? info.title ?? "", year: info.year, alt: info.alt ?? "", link: `https://xkcd.com/${n}/`, transcript, kind, image, picture,
       message: `xkcd ${n}: "${info.safe_title ?? info.title}"${year}.` };
   }
-  // the tool's answer: text for the bot, and the picture
+  async #describe(image, info, transcript) {
+    const v = this.vision;
+    const prompt = `This is xkcd ${info.num}, "${info.safe_title}". Describe what the drawing shows, for someone who can't see it: ` +
+      "how many panels and how they're laid out, who's in each (use the names from the transcript: Cueball, Megan, Ponytail, White Hat...), the setting, poses, faces and gestures, " +
+      "any chart, map or diagram and its shape, labels, and visual gags. Say only what you can see; don't explain the joke. Plain text, one paragraph, at most 6 sentences." +
+      (transcript ? `\n\nTranscript, for names and exact words:\n${transcript.slice(0, 2000)}` : "");
+    const res = await this.f(`${String(v.url ?? "https://openrouter.ai/api/v1").replace(/\/+$/, "")}/chat/completions`, {
+      method: "POST", signal: AbortSignal.timeout(90_000),
+      headers: { authorization: `Bearer ${v.apiKey}`, "content-type": "application/json" },
+      body: JSON.stringify({ model: v.model, max_tokens: 1200, temperature: 0.2, ...(v.extra ?? {}),
+        messages: [{ role: "user", content: [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: `data:${image.mimeType};base64,${image.data}` } }] }] }),
+    });
+    if (!res.ok) throw new Error(`vision ${res.status}`);
+    const j = await res.json();
+    const text = String(j?.choices?.[0]?.message?.content ?? "").replace(/\s+/g, " ").trim();
+    if (!text) throw new Error("empty description");
+    return text;
+  }
+  // the tool's answer: text for the bot, and the picture when nothing described it
   static content(r) {
     if (!r.ok) return [{ type: "text", text: r.message }];
     const parts = [
@@ -91,13 +124,14 @@ export class Xkcd {
       r.transcript ? `Transcript (from explainxkcd; if it disagrees with the picture, trust the picture):\n${r.transcript}` : "No transcript could be found, so go by the picture alone.",
       `Alt text, exactly: "${r.alt}"`,
       `Link: ${r.link}`,
-      r.image
-        ? "The comic's picture is below: you can see it. People here use screen readers, so describe the comic every time, without being asked: its number and title exactly as given, who's in it and what happens, the key lines, " +
+      r.picture ? `What the picture shows (described by a model that looked at it):\n${r.picture}` : "",
+      r.picture || r.image
+        ? `${r.image ? "The comic's picture is below: you can see it. " : ""}People here use screen readers, so describe the comic every time, without being asked: its number and title exactly as given, who's in it and what happens, the key lines, ` +
           "and what the drawing shows that the transcript doesn't (the setting, poses, faces, a chart's shape, a visual gag). Then give the alt text word for word, then the link. " +
-          "Say only what you can see or read here; don't explain the joke unless someone asks."
+          "Keep the whole reply to about three IRC lines (under 700 characters): for a long comic, keep the main beats. Say only what's here; don't explain the joke unless someone asks."
         : "The picture couldn't be loaded, so describe it from the transcript, say you couldn't see the image itself, then give the alt text word for word and the link.",
     ];
-    const out = [{ type: "text", text: parts.join("\n\n") }];
+    const out = [{ type: "text", text: parts.filter(Boolean).join("\n\n") }];
     if (r.image) out.push({ type: "image", data: r.image.data, mimeType: r.image.mimeType });
     return out;
   }

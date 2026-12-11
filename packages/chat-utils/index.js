@@ -133,7 +133,9 @@ export default definePluginEntry({
       });
     }
     if (cfg.xkcd !== false) {
-      const xkcd = new Xkcd();
+      // the picture described by a vision model in a one-off call, so no image sits in the chat history
+      const xv = cfg.xkcdVision ?? {};
+      const xkcd = new Xkcd({ vision: xv.model ? { url: xv.url, model: xv.model, apiKey: process.env[xv.apiKeyEnv || "OPENROUTER_API_KEY"], extra: xv.extra } : null });
       tools.push({
         name: "xkcd",
         description: "An xkcd comic: random (default), the latest, or a number. Returns its title, year, alt text, link, a transcript, and the comic's picture so you can see it. " +

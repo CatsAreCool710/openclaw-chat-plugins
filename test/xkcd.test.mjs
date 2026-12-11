@@ -52,6 +52,30 @@ console.log("a comic");
   ok(calls.filter((u) => u === "https://xkcd.com/info.0.json").length === 1, "the latest number is cached");
 }
 
+console.log("described by a vision model");
+{
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
+  let asked = 0, sent = null;
+  const res = (body, type = "application/json") => ({ ok: true, status: 200, headers: { get: () => type }, json: async () => body,
+    arrayBuffer: async () => png.buffer.slice(png.byteOffset, png.byteOffset + png.length) });
+  const fetch = async (url, o) => {
+    if (url === "https://xkcd.com/info.0.json") return res({ num: 3000 });
+    if (/xkcd\.com\/1663\/info/.test(url)) return res({ num: 1663, safe_title: "Garden", year: "2016", alt: "Relax.", img: "https://imgs.xkcd.com/comics/garden.png" });
+    if (/explainxkcd/.test(url)) return res({ parse: { wikitext: { "*": WIKI } } });
+    if (/imgs\.xkcd\.com/.test(url)) return res(null, "image/png");
+    if (/chat\/completions/.test(url)) { asked++; sent = JSON.parse(o.body); return res({ choices: [{ message: { content: "A lamp floats over\n bare ground." } }] }); }
+  };
+  const X = new Xkcd({ fetch, vision: { model: "m", apiKey: "k" } });
+  const r = await X.comic("1663");
+  const c = Xkcd.content(r);
+  ok(asked === 1 && sent.model === "m" && /image\/png;base64/.test(JSON.stringify(sent)), "the picture goes to the vision model");
+  ok(c.length === 1 && /A lamp floats over bare ground\./.test(c[0].text) && /three IRC lines/.test(c[0].text), "the bot gets words, not the image");
+  await X.comic("1663");
+  ok(asked === 1, "described once per comic");
+  const N = new Xkcd({ fetch, vision: { model: "m" } }); // no key: the image goes to the bot
+  ok(Xkcd.content(await N.comic("1663")).some((x) => x.type === "image"), "without a key the bot sees it itself");
+}
+
 if (process.env.XKCD_LIVE) {
   console.log("live");
   const r = await new Xkcd().comic(process.env.XKCD_LIVE);
