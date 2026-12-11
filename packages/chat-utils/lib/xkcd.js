@@ -92,7 +92,7 @@ export class Xkcd {
       `Alt text, exactly: "${r.alt}"`,
       `Link: ${r.link}`,
       r.image
-        ? "The comic's picture is below: you can see it. People here use screen readers, so describe the comic every time, without being asked: who's in it and what happens, the key lines, " +
+        ? "The comic's picture is below: you can see it. People here use screen readers, so describe the comic every time, without being asked: its number and title exactly as given, who's in it and what happens, the key lines, " +
           "and what the drawing shows that the transcript doesn't (the setting, poses, faces, a chart's shape, a visual gag). Then give the alt text word for word, then the link. " +
           "Say only what you can see or read here; don't explain the joke unless someone asks."
         : "The picture couldn't be loaded, so describe it from the transcript, say you couldn't see the image itself, then give the alt text word for word and the link.",
