@@ -19,7 +19,8 @@
       "godville",
       "docs_lookup",
       "arch_package",
-      "project_news"
+      "project_news",
+      "xkcd"
     ]
   },
   "configSchema": {
@@ -46,6 +47,10 @@
       "arch": {
         "type": "boolean",
         "description": "The arch_package tool: Arch Linux and AUR package lookups (default true)."
+      },
+      "xkcd": {
+        "type": "boolean",
+        "description": "The xkcd tool: a comic with its transcript (from explainxkcd) and picture, so the bot can describe it (default true)."
       },
       "news": {
         "type": "boolean",

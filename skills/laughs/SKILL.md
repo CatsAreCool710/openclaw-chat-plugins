@@ -15,16 +15,9 @@ Someone wants a dad joke, a joke about something, an xkcd, a quote, advice, a pi
 - Corporate buzzword nonsense, for mocking meetings: https://corporatebs-generator.sameerkumar.website/ (field "phrase").
 
 ## xkcd
-- Latest: https://xkcd.com/info.0.json  A specific one: https://xkcd.com/NUMBER/info.0.json
-  Fields: num, safe_title, alt (the hover text), img. Ignore its "transcript" field: it's empty on most comics, and on many older ones it belongs to a different comic.
-- People here use screen readers, so describe what's in the comic. Always get explainxkcd's transcript (every comic has one):
-  web_fetch https://www.explainxkcd.com/wiki/api.php?action=parse&page=NUMBER&prop=wikitext&format=json&redirects=1
-  The comic is under ==Transcript== (panels in [brackets], then who says what); skip ==Explanation==. (Use this API address: the wiki's normal pages are behind a bot check.)
-- Then look at the comic itself: view_image with the "img" address, and add what the drawing shows that the transcript doesn't (the setting, poses and faces, a chart's shape, a visual gag). Stick figures are fine to call stick figures; don't invent detail you can't see. If explainxkcd says it's interactive or animated, say so.
-- If the transcript and the picture don't match, trust the picture. Never guess the comic from its title or alt text; if you can't get a transcript or the image, say so and give just the title and alt text.
-- Tell it in a few sentences: who's in it and what happens, the key lines, what the picture looks like, then the alt text, then the link https://xkcd.com/NUMBER/. Don't explain the joke unless someone asks.
-- The alt text is that comic's own "alt" field, quoted exactly, once. Each comic stands alone: never carry anything over from a comic you told earlier.
-- Random: pick a number from 1 to the latest "num".
+- Call the xkcd tool (comic: a number, "latest" or "random"). It returns the title, year, alt text, link, explainxkcd's transcript and the comic's picture, which you can see.
+- Every time, without being asked: describe it for screen reader users (who's in it and what happens, the key lines, what the drawing shows), then the alt text word for word, then the link. Don't explain the joke unless someone asks.
+- Each comic stands alone: never carry anything over from one you told earlier.
 
 ## Quotes, advice and pick-me-ups
 - Ron Swanson: https://ron-swanson-quotes.herokuapp.com/v2/quotes (a list with one quote)

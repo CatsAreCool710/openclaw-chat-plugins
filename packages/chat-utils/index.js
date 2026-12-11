@@ -8,6 +8,7 @@ import { Godville } from "./lib/godville.js";
 import { Kiwix, docsHint, makeCatalog } from "./lib/kiwix.js";
 import { ArchPackages } from "./lib/arch.js";
 import { ProjectNews } from "./lib/news.js";
+import { Xkcd } from "./lib/xkcd.js";
 import { Braille } from "./lib/braille.js";
 import { nickOf, isOwner, dataDirFor, onForget, helperSend, helperTrigger } from "./lib/util.js";
 import { randomBytes } from "node:crypto";
@@ -129,6 +130,18 @@ export default definePluginEntry({
           channel: { type: "string", enum: ["stable", "dev"], description: "stable (default): latest stable release. dev: pre-releases and unreleased changes" },
           count: { type: "number", description: "How many changes to list, 1 to 10 (default 5)" } }, ["project"]),
         async execute(_id, p) { return say((await news.news(p?.project, p?.count, p?.channel)).message); },
+      });
+    }
+    if (cfg.xkcd !== false) {
+      const xkcd = new Xkcd();
+      tools.push({
+        name: "xkcd",
+        description: "An xkcd comic: random (default), the latest, or a number. Returns its title, year, alt text, link, a transcript, and the comic's picture so you can see it. " +
+          "Use it for every xkcd request, and describe the comic from what it returns (people here use screen readers).",
+        parameters: p0({ comic: { type: "string", description: "A number, 'latest', or 'random' (default)" } }),
+        async execute(_id, p) {
+          try { return { content: Xkcd.content(await xkcd.comic(p?.comic)), details: {} }; } catch (e) { return say(`Couldn't get an xkcd: ${e?.message ?? e}`); }
+        },
       });
     }
     for (const t of tools) api.registerTool(t);
