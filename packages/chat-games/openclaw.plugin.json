@@ -80,6 +80,16 @@
         "type": "string",
         "description": "Prefix for game commands typed in the channel, like `board (default `). Keeps commands apart from guesses."
       },
+      "wtfwSignature": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "A regular's signature way of telling the weather, used now and then by wtfw/wtffw and on request (\"wtffw <nick> style\").",
+        "properties": {
+          "nick": { "type": "string" },
+          "how": { "type": "string", "description": "The style, said to the bot, e.g. one big comparison as the headline" },
+          "examples": { "type": "array", "items": { "type": "string" }, "description": "Their own lines, for the shape only" }
+        }
+      },
       "commandVoice": {
         "type": "boolean",
         "description": "Typed game commands are announced by the bot in its own voice (default true; the game text is kept exact). false: answered straight from the game, instantly."

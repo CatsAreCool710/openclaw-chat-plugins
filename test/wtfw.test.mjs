@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { Wtfw, MOODS, RUDE } from "../packages/chat-games/lib/wtfw.js";
+import { Wtfw, MOODS, RUDE, ANGLES } from "../packages/chat-games/lib/wtfw.js";
 
 let fails = 0;
 const ok = (c, l) => { console.log(`  ${c ? "OK " : "BAD"} ${l}`); if (!c) fails++; };
@@ -110,5 +110,29 @@ for (const m of Object.values(MOODS)) m.quips.splice(0, 2);
 ok(W.forget("AMY") === "weather place" && !W.state.places.amy && W.forget("amy") === "", "forget");
 
 fs.rmSync(dir, { recursive: true, force: true });
+console.log("a different take each time");
+{
+  let x = 0.5;
+  const sig = { nick: "sam", how: "one big comparison, \"IT'S COLDER THAN ...\"", examples: ["It's wetter than a fish's sock."] };
+  const V = new Wtfw({ file: path.join(dir, "v.json"), fetchImpl, rand: () => x, now: () => t, signature: sig });
+  const keys = [];
+  for (let i = 0; i < 40; i++) { x = (i * 0.37) % 1; keys.push(V.angle().key); }
+  ok(keys.every((k, i) => k === "signature" || !keys.slice(Math.max(0, i - 4), i).includes(k)), "no take repeats within the last four");
+  const sigs = keys.filter((k) => k === "signature").length;
+  ok(sigs >= 3 && sigs <= 12, `the signature style comes up now and then (${sigs} of 40)`);
+  const a = V.angle("signature");
+  ok(a.key === "signature" && /^sam style: one big comparison/.test(a.text) && /fish's sock/.test(a.text), "signature style when asked, with its examples");
+  ok(JSON.stringify(V.styleAsked("fargo sam style")) === '{"place":"fargo","asked":true}' && V.styleAsked("sam").asked && V.styleAsked("Anchorage like sam").place === "Anchorage", "asked for by name");
+  ok(!V.styleAsked("Samsonville").asked && !V.styleAsked("Fargo ND").asked, "place names left alone");
+  ok(!new Wtfw({ file: path.join(dir, "n.json"), fetchImpl, rand: () => 0 }).styleAsked("fargo sam").asked, "no signature configured: nothing special");
+  ok(Array.from({ length: 30 }, () => new Wtfw({ file: path.join(dir, "n2.json"), fetchImpl, rand: Math.random }).angle().key).every((k) => k !== "signature"), "and never picked");
+  const facts = "Nome, Alaska: 7°F, clear, no wind.";
+  V.noteSaid(`FROZEN FUCKING SOLID. ${facts} Lick a pole and see.`, facts);
+  const v = V.variety();
+  ok(/FROZEN FUCKING SOLID\. … Lick a pole and see\./.test(v.text) && !v.text.includes("7°F"), "the last report's own words are passed on, not its numbers");
+  ok(/frozen balls/.test(v.text), "the worn-out jokes are named");
+  for (let i = 0; i < 12; i++) V.noteSaid(`line ${i} ${facts}`, facts);
+  ok(V.recent(10).length === 8, "keeps the last eight");
+}
 console.log(fails ? `${fails} FAILED` : "all wtfw tests passed");
 process.exit(fails ? 1 : 0);

@@ -54,6 +54,24 @@ export const RUDE = {
   nice: { heads: ["IT'S FUCKING NICE.", "GET YOUR ASS OUTSIDE."], quips: ["Enjoy it, it won't fucking last.", "Go touch some grass, damn it.", "Weather this nice should come with a cigarette after."] },
   meh: { heads: ["IT'S FUCKING MEH.", "IT'S WEATHER. WHO GIVES A SHIT."], quips: ["Wear whatever the hell you want.", "Nothing to see here. Fuck off.", "Like bad sex: over before you notice, and nobody's impressed."] },
 };
+// A different take each time, so the reports don't all land on the same joke. A regular's own
+// signature style can be one of them (config wtfwSignature): one big comparison, say.
+export const ANGLES = {
+  roast: "roast the person who asked for choosing to live there",
+  psa: "a mock-serious public safety announcement",
+  sports: "a sports commentator calling the weather like a big game",
+  nature: "a hushed nature-documentary narrator",
+  review: "a one-star review of the sky",
+  roommate: "the weather as a terrible roommate",
+  advice: "practical advice gone wrong: what to wear, what not to lick, what to plug in",
+  conspiracy: "a weather conspiracy theory",
+  oldtimer: "a grumpy old-timer who's seen worse",
+  breakup: "a breakup text to the season",
+  horoscope: "a horoscope for the day based on the forecast",
+};
+// openers and jokes she leaned on too hard
+const WORN = "frozen balls, frozen tits or nipples, the sky dumping, blowing or finishing its load, the sky cumming, Mother Nature's load, shrinkage";
+
 function moodOf({ code, feelsF, mph }) {
   if (code >= 95) return "thunder";
   if ([71, 73, 75, 77, 85, 86].includes(code)) return "snow";
@@ -70,8 +88,13 @@ function moodOf({ code, feelsF, mph }) {
 }
 
 export class Wtfw {
-  constructor({ file, fetchImpl = globalThis.fetch, rand = Math.random, now = () => Date.now(), cacheMs = 10 * 60_000, timeoutMs = 8000 } = {}) {
+  constructor({ signature = null, file, fetchImpl = globalThis.fetch, rand = Math.random, now = () => Date.now(), cacheMs = 10 * 60_000, timeoutMs = 8000 } = {}) {
     Object.assign(this, { file, fetchImpl, rand, now, cacheMs, timeoutMs });
+    // { nick, how, examples }: "sam style" and so on
+    this.signature = signature?.nick ? signature : null;
+    this.angles = { ...ANGLES };
+    if (this.signature) this.angles.signature = `${this.signature.nick} style: ${this.signature.how ?? "the way they'd tell it"}` +
+      (this.signature.examples?.length ? ` (theirs, for the shape only, never reused: ${this.signature.examples.map((x) => `"${x}"`).join(", ")})` : "");
     try { this.state = JSON.parse(fs.readFileSync(file, "utf8")); } catch { this.state = {}; }
     this.state.places ??= {}; // nick -> { name, lat, lon, cc }
     this.cache = new Map(); // "lat,lon,units" -> { at, data }
@@ -166,6 +189,41 @@ export class Wtfw {
     } catch (e) {
       return { ok: false, error: String(e?.message ?? e), message: `${nick}: the weather service is down. Go look out a ${explicit ? "fucking" : "damn"} window.` };
     }
+  }
+  // What she said around the facts last time (headline and her own line), for the next prompt to avoid.
+  noteSaid(text, facts) {
+    const own = String(text ?? "").replace(String(facts ?? ""), " … ").replace(/\s+/g, " ").trim().slice(0, 220);
+    if (!own || own === "…") return;
+    this.state.recent = [...(this.state.recent ?? []), own].slice(-8);
+    this.save();
+  }
+  recent(n = 5) { return (this.state.recent ?? []).slice(-n); }
+  // a take not used in the last few reports (a signature style about one time in six)
+  angle(want) {
+    const used = this.state.angles ?? [];
+    let key = want && this.angles[want] ? want : null;
+    if (!key) {
+      const fresh = Object.keys(this.angles).filter((k) => k !== "signature" && !used.slice(-4).includes(k));
+      key = this.signature && this.rand() < 1 / 6 && !used.slice(-2).includes("signature") ? "signature" : pick(fresh, this.rand);
+    }
+    this.state.angles = [...used, key].slice(-8);
+    this.save();
+    return { key, text: this.angles[key] };
+  }
+  // "wtffw fargo sam style", "wtffw sam": the place without the style words, and whether they asked
+  styleAsked(arg) {
+    const a = String(arg ?? "");
+    if (!this.signature) return { place: a, asked: false };
+    const n = this.signature.nick.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const m = new RegExp(String.raw`(?:^|\s+)(?:(?:in\s+)?(?:the\s+)?(?:${n}(?:'s)?[\s-]*(?:style|way|voice)|style of ${n})|like ${n}|${n})$`, "i").exec(a);
+    return m ? { place: a.slice(0, m.index).trim(), asked: true } : { place: a, asked: false };
+  }
+  // the prompt lines about variety: the take, and what not to repeat
+  variety(want) {
+    const a = this.angle(want);
+    const past = this.recent();
+    return { angle: a.key, text: `This time, the take is ${a.text}. Don't lean on the worn-out ones (${WORN}).` +
+      (past.length ? ` Your last few reports said: ${past.map((x) => `"${x}"`).join("; ")}. Don't reuse their openers, jokes or images.` : "") };
   }
   // the plain version (no bot voice): headline, facts, quip
   static plain(r) { return `${r.emoji} ${r.headline} ${r.facts} ${r.quip}`; }
