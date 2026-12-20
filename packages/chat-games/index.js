@@ -869,7 +869,7 @@ export default definePluginEntry({
           if (!on("wtfw")) return null;
           const rude = name === "wtffw";
           // wtffw is the no-holds-barred one; wtfw is the same bit, toned down
-          const how = rude ? "Go all the way: f-words, swearing, crude jokes and dirty innuendo about the weather are all welcome, the filthier and funnier the better, headline included, but sex jokes are one flavor among many, not every time. f-words in the headline and in your own line, as many as fit. Aim it at the weather (or at the asker, if the take says so, as a friendly roast), and no slurs."
+          const how = rude ? "Go all the way: f-words, swearing, crude jokes and dirty innuendo about the weather are all welcome, the filthier and funnier the better, headline included, but sex jokes are one flavor among many, not every time. f-words in the headline and in your own line, as many as fit. Aim it at the weather (or at the asker, if the take says so, as a friendly roast), no name-calling (the swears go at the weather, not at people) and no slurs."
             : "Keep it tamer than the explicit version: a mild swear (damn, hell, crap) is fine, but no f-words or anything stronger, no crude jokes and no innuendo. Loud, cheeky and sarcastic is plenty, and emoji are welcome.";
           // "wtffw fargo <nick> style", "wtffw <nick>": a regular's signature take (config wtfwSignature)
           const sm = wtfw.styleAsked(rawArg);
