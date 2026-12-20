@@ -69,6 +69,19 @@ export const ANGLES = {
   breakup: "a breakup text to the season",
   horoscope: "a horoscope for the day based on the forecast",
 };
+// Styles people can ask for by name ("wtffw fargo drunk", "wtffw pirate style"); never picked at
+// random. config wtfwStyles adds more: { key: { names: ["..."], how: "..." } }.
+export const STYLES = {
+  drunk: { names: ["drunk", "wasted", "hammered", "tipsy"], how: "as a very drunk weather reporter: slurring, losing the thread, oversharing, hiccuping, but somehow still getting every number right" },
+  igor: { names: ["igor", "henchman", "minion"], how: "as Igor, the hunchbacked lab assistant, reporting the weather to his master: \"Yesss, master\", a lightning storm would please the master, the villagers and their torches" },
+  catlady: { names: ["cat lady", "crazy cat lady", "catlady", "cat"], how: "as a crazy cat lady who relates all of it to her many cats, by name, and what each of them thinks of the weather" },
+  pirate: { names: ["pirate"], how: "as a salty pirate captain reading the skies: arr, the sea, the crew, the rum" },
+  noir: { names: ["noir", "detective"], how: "as a hard-boiled film noir detective narrating the weather like a case that went bad" },
+  trucker: { names: ["trucker", "cb", "cb radio"], how: "as a trucker on the CB radio, all handles and road slang, ten-four good buddy" },
+  shakespeare: { names: ["shakespeare", "bard", "olde"], how: "as an overwrought Shakespearean soliloquy, thee and thou and woe" },
+  sportscaster: { names: ["play by play", "announcer"], how: "as a screaming play-by-play announcer calling the weather's big moment" },
+  grandma: { names: ["grandma", "granny", "nana"], how: "as a worried grandma on the phone: have you eaten, wear a hat, call your mother" },
+};
 // openers and jokes she leaned on too hard
 const WORN = "frozen balls, frozen tits or nipples, the sky dumping, blowing or finishing its load, the sky cumming, Mother Nature's load, shrinkage";
 
@@ -88,11 +101,12 @@ function moodOf({ code, feelsF, mph }) {
 }
 
 export class Wtfw {
-  constructor({ signature = null, file, fetchImpl = globalThis.fetch, rand = Math.random, now = () => Date.now(), cacheMs = 10 * 60_000, timeoutMs = 8000 } = {}) {
+  constructor({ signature = null, styles = {}, file, fetchImpl = globalThis.fetch, rand = Math.random, now = () => Date.now(), cacheMs = 10 * 60_000, timeoutMs = 8000 } = {}) {
     Object.assign(this, { file, fetchImpl, rand, now, cacheMs, timeoutMs });
     // { nick, how, examples }: "sam style" and so on
     this.signature = signature?.nick ? signature : null;
     this.angles = { ...ANGLES };
+    this.styles = { ...STYLES, ...Object.fromEntries(Object.entries(styles ?? {}).filter(([, v]) => v?.how).map(([k, v]) => [k, { names: [k, ...(v.names ?? [])], how: v.how }])) };
     if (this.signature) this.angles.signature = `${this.signature.nick} style: ${this.signature.how ?? "the way they'd tell it"}` +
       (this.signature.examples?.length ? ` (theirs, for the shape only, never reused: ${this.signature.examples.map((x) => `"${x}"`).join(", ")})` : "");
     try { this.state = JSON.parse(fs.readFileSync(file, "utf8")); } catch { this.state = {}; }
@@ -213,6 +227,12 @@ export class Wtfw {
   // "wtffw fargo sam style", "wtffw sam": the place without the style words, and whether they asked
   styleAsked(arg) {
     const a = String(arg ?? "");
+    // a named style ("fargo drunk", "drunk style", "like a pirate", "as igor")
+    for (const [key, st] of Object.entries(this.styles)) {
+      const names = st.names.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+")).join("|");
+      const m = new RegExp(String.raw`(?:^|\s+)(?:(?:in|like|as)\s+)?(?:an?\s+|the\s+)?(?:${names})(?:[\s-]+(?:style|way|voice|mode|version))?$`, "i").exec(a);
+      if (m) return { place: a.slice(0, m.index).trim(), asked: false, style: key };
+    }
     if (!this.signature) return { place: a, asked: false };
     const n = this.signature.nick.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const m = new RegExp(String.raw`(?:^|\s+)(?:(?:in\s+)?(?:the\s+)?(?:${n}(?:'s)?[\s-]*(?:style|way|voice)|style of ${n})|like ${n}|${n})$`, "i").exec(a);
@@ -220,6 +240,8 @@ export class Wtfw {
   }
   // the prompt lines about variety: the take, and what not to repeat
   variety(want) {
+    const st = this.styles[want];
+    if (st) return { angle: want, text: `This time, tell it ${st.how}.${this.recent().length ? ` Don't reuse the openers or jokes of your last few reports: ${this.recent().map((x) => `"${x}"`).join("; ")}.` : ""}` };
     const a = this.angle(want);
     const past = this.recent();
     return { angle: a.key, text: `This time, the take is ${a.text}. Don't lean on the worn-out ones (${WORN}).` +
@@ -227,6 +249,9 @@ export class Wtfw {
   }
   // the plain version (no bot voice): headline, facts, quip
   static plain(r) { return `${r.emoji} ${r.headline} ${r.facts} ${r.quip}`; }
+  // someone's saved place (for "wtffw for sam")
+  placeOf(nick) { return this.state.places[low(String(nick ?? "").replace(/^@/, ""))] ?? null; }
+  styleNames() { return Object.values(this.styles).map((s) => s.names[0]); }
   forget(nick) {
     if (!this.state.places[low(nick)]) return "";
     delete this.state.places[low(nick)];

@@ -134,5 +134,19 @@ console.log("a different take each time");
   for (let i = 0; i < 12; i++) V.noteSaid(`line ${i} ${facts}`, facts);
   ok(V.recent(10).length === 8, "keeps the last eight");
 }
+{
+  console.log("named styles");
+  const S = new Wtfw({ file: null, signature: { nick: "sam", how: "x" }, styles: { dialect: { names: ["sams way"], how: "like sam talks" } } });
+  const st = (a) => S.styleAsked(a);
+  ok(st("fargo drunk").style === "drunk" && st("fargo drunk").place === "fargo", "a style after the place");
+  ok(st("like a pirate").style === "pirate" && st("like a pirate").place === "", "a style alone");
+  ok(st("dorset uk as igor").place === "dorset uk" && st("Fargo ND drunk style").place === "Fargo ND", "as X, X style");
+  ok(!st("cat island").style && !st("anchorage").style, "places that only look like one stay places");
+  ok(st("fargo sam style").asked && !st("fargo sam style").style, "the signature still works");
+  ok(st("fargo sams way").style === "dialect", "styles from config");
+  ok(/drunk weather reporter/.test(S.variety("drunk").text) && S.variety("drunk").angle === "drunk", "a style's prompt");
+  S.state.places.sam = { name: "Fargo", nick: "sam" };
+  ok(S.placeOf("@Sam")?.name === "Fargo" && S.placeOf("nobody") === null, "someone else's saved place");
+}
 console.log(fails ? `${fails} FAILED` : "all wtfw tests passed");
 process.exit(fails ? 1 : 0);

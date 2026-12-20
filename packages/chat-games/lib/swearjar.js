@@ -231,6 +231,17 @@ export class SwearJar {
     return { ok: true, message: `💸 ${backers.length ? "The jar votes yes! " : ""}${by} tips out ${money(item[0])} from the swear jar for ${item[1]}${backers.length ? `, backed by ${andList(backers)}` : ""}! ` +
       `${money(this.state.total)} left in it. That's ${n === 1 ? "the jar's first purchase" : `${n} things the jar has paid for`}.` };
   }
+  // an add-on's shop: a set price for a set thing, straight from the jar (null: can't afford it)
+  buy(by, cents, what) {
+    cents = Math.round(Number(cents));
+    if (!(cents > 0) || this.state.total < cents) return null;
+    this.state.total -= cents;
+    (this.state.spent ??= []).push({ what, cents, by, at: this.now(), shop: true });
+    if (this.state.spent.length > 50) this.state.spent.shift();
+    this.dirty = true;
+    this.save();
+    return { left: this.state.total };
+  }
   // anyone can put spending the jar to a vote: two more say yes within two minutes and it's spent
   propose(chan, by, { prefix = "`" } = {}) {
     const k = low(chan), v = this.votes.get(k);

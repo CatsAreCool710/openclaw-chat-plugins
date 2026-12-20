@@ -78,7 +78,7 @@ export default definePluginEntry({
     const extras = new Counters({ file: path.join(dir, "extras.json") });
     const titles = new CustomTitles({ file: path.join(dir, "titles.json"), clean: cleanKickLine });
     const jar = new SwearJar({ file: path.join(dir, "swearjar.json") });
-    const wtfw = new Wtfw({ file: path.join(dir, "wtfw.json"), signature: cfg.wtfwSignature });
+    const wtfw = new Wtfw({ file: path.join(dir, "wtfw.json"), signature: cfg.wtfwSignature, styles: cfg.wtfwStyles });
     const wtfwWatch = new Map(); // chan -> { facts, at }: a report on its way, to remember what was said
     const slots = new Slots({ file: path.join(dir, "slots.json"), cmd: String(cfg.commandPrefix ?? "`") });
     const blackjack = new Blackjack({ wallet: slots, cmd: String(cfg.commandPrefix ?? "`") }); // the same credits, the same file
@@ -272,7 +272,7 @@ export default definePluginEntry({
         `Then ${p_}hit for another card, ${p_}stand to stop, or ${p_}double on a hard 9, 10 or 11 to double the bet for exactly one more card. ` +
         `Get closer to 21 than me without going over: aces are 1 or 11, faces 10. Blackjack pays 3 to 2, I hit a soft 17 and check for blackjack under an ace or a ten, and five cards without busting wins. ` +
         `A hand left alone for two minutes stands. Feeling crooked? ${p_}bj peek, once a hand: half the time you see my face-down card, half the time I catch you and the hand is forfeit. ${p_}bj hand shows yours, ${p_}bj board.`,
-      wtfw: `${p_}wtfw and a place (a city, and its state or country) is the weather, the cheeky way: loud, sarcastic and a little rude (a mild swear, nothing crude), with real numbers. A US ZIP code works too. It remembers your place (or ${p_}wtfw set place just to save it), so ${p_}wtfw alone does it again. ${p_}wtffw is the full explicit version: swearing, crude jokes and innuendo. ${cfg.wtfwSignature?.nick ? ` Add "${cfg.wtfwSignature.nick} style" (${p_}wtffw ${cfg.wtfwSignature.nick}, or ${p_}wtfw Fargo ${cfg.wtfwSignature.nick} style) to have it told the way ${cfg.wtfwSignature.nick} would.` : ""}`,
+      wtfw: `${p_}wtfw and a place (a city, and its state or country) is the weather, the cheeky way: loud, sarcastic and a little rude (a mild swear, nothing crude), with real numbers. A US ZIP code works too. It remembers your place (or ${p_}wtfw set place just to save it), so ${p_}wtfw alone does it again. ${p_}wtffw is the full explicit version: swearing, crude jokes and innuendo. ${cfg.wtfwSignature?.nick ? ` Add "${cfg.wtfwSignature.nick} style" (${p_}wtffw ${cfg.wtfwSignature.nick}, or ${p_}wtfw Fargo ${cfg.wtfwSignature.nick} style) to have it told the way ${cfg.wtfwSignature.nick} would.` : ""} Other styles on request: add one after the place (${p_}wtffw Fargo drunk): ${wtfw.styleNames().join(", ")}. ${p_}wtfw for nick (or ${p_}wtfw nick) does someone else's weather, if they've saved a place.`,
       "8ball": `${p_}8ball and a yes or no question asks the magic 8-ball, like ${p_}8ball will it snow tomorrow? ${p_}fortune cracks open a fortune cookie.`,
       rps: `Rock paper scissors. ${p_}rps rock (or paper, or scissors) plays me on the spot. ${p_}rps nick challenges someone: you both send me your throw in a private message (${p_}rps rock), so neither of you sees the other's, and I tell the channel who won. ${p_}rps stop (or ${p_}stop) calls it off; ${p_}rpsstats, or ${p_}rpsstats nick.`,
       jar: `Every cuss said in the channel goes in the swear jar, priced by how strong it is: 5 cents for a heck, 50 cents for an f-word, a dollar for the worst. ${p_}jar for the total and what it could buy, ${p_}jar me or ${p_}jar nick for one person, ${p_}jar top for the board, ${p_}jar words for the channel's favourites, ${p_}jar word shit for one word, ${p_}jar prices for the price list. ` +
@@ -873,7 +873,11 @@ export default definePluginEntry({
             : "Keep it tamer than the explicit version: a mild swear (damn, hell, crap) is fine, but no f-words or anything stronger, no crude jokes and no innuendo. Loud, cheeky and sarcastic is plenty, and emoji are welcome.";
           // "wtffw fargo <nick> style", "wtffw <nick>": a regular's signature take (config wtfwSignature)
           const sm = wtfw.styleAsked(rawArg);
-          const r = await wtfw.report({ nick, query: sm.place, remember: !optedOut(nick), explicit: rude, featureOn: (f) => featureOn(cfg, chan, f) });
+          // "wtffw for sam", "wtffw sam": someone else's weather, from the place they saved
+          const fm = /^(?:for\s+|at\s+)?@?([^\s,]+)$/i.exec(sm.place);
+          const forNick = fm && low(fm[1]) !== low(nick) && wtfw.placeOf(fm[1]) && !optedOut(fm[1]) ? wtfw.placeOf(fm[1]).nick ?? fm[1] : null;
+          const r = forNick ? await wtfw.report({ nick: forNick, query: "", remember: false, explicit: rude, featureOn: (f) => featureOn(cfg, chan, f) })
+            : await wtfw.report({ nick, query: sm.place, remember: !optedOut(nick), explicit: rude, featureOn: (f) => featureOn(cfg, chan, f) });
           // no saved place: she may already know where they are; otherwise she asks
           if (r.needsPlace && cfg.commandVoice !== false)
             return `[wtfw] ${nick} typed ${prefix}${name} with no place, and hasn't saved one with me. If you already know where ${nick} lives (they've told you, or it's in what you know about them), ` +
@@ -886,8 +890,8 @@ export default definePluginEntry({
           rememberRelay(chan, r.facts);
           ensureSent(chan, r.facts, 25_000, { plain: Wtfw.plain(r) });
           wtfwWatch.set(low(chan), { facts: r.facts, at: Date.now() });
-          const v = wtfw.variety(sm.asked ? "signature" : null);
-          return `[wtfw] ${nick} typed ${prefix}${name}${rawArg ? ` ${rawArg}` : ""}: the weather, the ${rude ? "fully explicit" : "cheeky"} way. It's already looked up; don't call any tools or skills. ` +
+          const v = wtfw.variety(sm.style ?? (sm.asked ? "signature" : null));
+          return `[wtfw] ${nick} typed ${prefix}${name}${rawArg ? ` ${rawArg}` : ""}: the weather, the ${rude ? "fully explicit" : "cheeky"} way${forNick ? `, for ${forNick} (where they live; aim it at them, not at ${nick})` : ""}. It's already looked up; don't call any tools or skills. ` +
             `Tell it like a ${rude ? "foul-mouthed" : "cheeky"} all-caps weather app: always open with a loud ALL-CAPS headline of your own, then this word for word: "${r.facts}" ` +
             `then one short line of your own. ${v.text} ${how} ${r.emoji} fits. All in one message under 350 characters.`;
         }
@@ -2496,6 +2500,8 @@ This is a private message with ${dm}.` } : undefined;
         playedRecently: (nick, days) => streaks.recent(nick, days),
         lastGameCmdAt: (chan) => lastGameCmd.get(low(chan)) ?? 0,
         speak, postPlain, ensureSent, rememberRelay, holdClocks, clockResult,
+        // the swear jar, for add-on shops: cents in it, and buying straight from it
+        jarTotal: () => jar.state.total ?? 0, jarBuy: (by, cents, what) => jar.buy(by, cents, what),
         gameKick, KICK_ASK,
         markEnded: (chan, kind, extra = {}) => justEnded.set(low(chan), { kind, at: Date.now(), ...extra }),
         duelRole: (chan, nick) => duels.role(chan, nick),

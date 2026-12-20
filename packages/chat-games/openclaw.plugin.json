@@ -90,6 +90,11 @@
           "examples": { "type": "array", "items": { "type": "string" }, "description": "Their own lines, for the shape only" }
         }
       },
+      "wtfwStyles": {
+        "type": "object",
+        "description": "Extra weather styles people can ask for by name (\"wtffw fargo <name>\"): { key: { names: [...], how: \"as ...\" } }.",
+        "additionalProperties": { "type": "object", "properties": { "names": { "type": "array", "items": { "type": "string" } }, "how": { "type": "string" } } }
+      },
       "commandVoice": {
         "type": "boolean",
         "description": "Typed game commands are announced by the bot in its own voice (default true; the game text is kept exact). false: answered straight from the game, instantly."
