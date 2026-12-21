@@ -2404,7 +2404,7 @@ This is a private message with ${dm}.` } : undefined;
         },
         {
           name: "random",
-          description: "Fair randomness. Use it for any dice roll (\"2d6+3\", \"d20\"), coin flip, random number (\"1-100\"), picking between options, a magic 8-ball answer (kind 8ball) or a fortune cookie (kind fortune). Never make up a random result yourself.",
+          description: "Fair randomness. Use it for any dice roll (\"2d6+3\", \"d20\"), coin flip, random number (\"1-100\"), picking between options, a magic 8-ball answer (kind 8ball) or a fortune cookie (kind fortune). Never make up a random result yourself. To pick a person, list only people who've spoken here in the last few minutes, never regulars from memory. Never use it to move a game along (who gets the bomb, whose turn it is): the games pick for themselves, and their own replies say what happened.",
           parameters: p0({
             roll: { type: "string", description: "Dice like 2d6+3 or d20, a range like 1-100, or coin" },
             options: { type: "array", items: { type: "string" }, description: "Things to pick from" },
