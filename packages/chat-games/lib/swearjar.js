@@ -130,6 +130,8 @@ export class SwearJar {
   }
   // A channel line. Returns a line to announce when the jar passes a round number, else "".
   heard(nick, text) {
+    // arguing about a word ("darn isn't a cuss word", "is shit even a swear?") isn't using it
+    if (/\b(?:cuss|swear|curse)\s*-?\s*words?\b|\b(?:not|isn'?t|ain'?t|never)\s+(?:a\s+|even\s+a\s+)?(?:cuss|swear|curse)/i.test(String(text ?? ""))) return "";
     const words = cussesIn(text);
     if (!nick) return "";
     if (!words.length) return this.#clean(nick);
