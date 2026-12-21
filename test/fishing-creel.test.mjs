@@ -51,6 +51,17 @@ ok(/hits bob square in the/.test(r.message) && /bob's creel/.test(r.message) && 
 ok(F.throwIt("bob", "boot", "bob").quiet && F.throwIt("bob", "boot", "carl", { present: () => false }).quiet, "not at yourself, not at someone away");
 ok(/old rubber boot/.test(F.inventory("bob")) && F.inventory("nobody") === "", "inventory line");
 
+console.log("the newest catch, not the record");
+put("dan", { name: "king salmon", lbs: 85.4, at: t - 60_000 });
+put("dan", { name: "sockeye salmon", lbs: 9.5, at: t });
+roll(0.9);
+r = F.cook("dan", "salmon");
+ok(/9.5 pound sockeye salmon/.test(r.message) && F.find("dan", "king"), `cook salmon takes the newest: ${r.message}`);
+put("dan", { name: "pink salmon", lbs: 3, at: t + 1 });
+r = F.eat("dan", "");
+ok(/3 pound pink salmon|pink salmon/.test(r.message) && F.find("dan", "king"), `a bare eat takes the newest: ${r.message}`);
+ok(F.find("dan", "biggest").name === "king salmon", "biggest still means biggest");
+
 console.log("the seagull war");
 const land = (nick, boss = false) => { roll(0.5, 0.01, 0.6, 0.5, 0.0, boss ? 0.01 : 0.5); const x = F.cast(nick, { chan: C, timed: true }); t += 40_000; return x; };
 r = land("amy");

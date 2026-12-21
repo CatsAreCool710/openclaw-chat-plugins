@@ -691,15 +691,21 @@ export class Fishing {
   }
   // ---- what's in the creel: find, eat, cook, throw ----
   // the creel item someone means ("boot", "the sockeye", "junk", "biggest"), or null
-  find(nick, what) {
+  // (eat, cook and throw take the newest match, so "cook salmon" doesn't cook someone's record king;
+  // "biggest" or "smallest" picks by weight)
+  find(nick, what, pick = "newest") {
     const p = this.#s.players[low(cleanNick(nick))];
     if (!p?.creel?.length) return null;
     const w = low(String(what ?? "").replace(/^(?:a|an|the|my|that|this|some)\s+/i, "").replace(/^plate of\s+/i, "").trim());
     if (!w) return null;
     const junkWord = /^(?:junk|trash|garbage|rubbish)$/.test(w), fishWord = /^(?:fish|catch)$/.test(w);
-    const pool = p.creel.filter((f) => w === "biggest" || (junkWord && f.junk) || (fishWord && !f.junk && !f.dish) || low(f.name).includes(w) ||
+    const by = w === "biggest" ? "biggest" : w === "smallest" ? "smallest" : pick;
+    const pool = p.creel.filter((f) => w === "biggest" || w === "smallest" || w === "last" || w === "newest" || (junkWord && f.junk) || (fishWord && !f.junk && !f.dish) || low(f.name).includes(w) ||
       (!f.junk && !f.dish && w.includes(low(f.name).split(" ")[0])) || low(f.name).split(/\s+/).some((x) => x.length >= 4 && w.split(/\s+/).includes(x)));
-    return pool.length ? pool.reduce((a, b) => (b.lbs > a.lbs ? b : a)) : null;
+    if (!pool.length) return null;
+    if (by === "biggest") return pool.reduce((a, b) => (b.lbs > a.lbs ? b : a));
+    if (by === "smallest") return pool.reduce((a, b) => (b.lbs < a.lbs ? b : a));
+    return pool.reduce((a, b) => ((b.at ?? 0) >= (a.at ?? 0) ? b : a));
   }
   #out(p, f) {
     p.creel.splice(p.creel.indexOf(f), 1);
@@ -710,7 +716,7 @@ export class Fishing {
   #catchOf(name) { return CATCHES.find((c) => c.name === name); }
   eat(nick, what) {
     const p = this.#p(nick);
-    const f = this.find(nick, what || "biggest");
+    const f = this.find(nick, what || "last");
     if (!f) return { ok: false, quiet: true, message: what ? `There's no ${what} in your creel, ${nick}.` : `Your creel is empty, ${nick}.` };
     this.#out(p, f);
     const c = this.#catchOf(f.dish ? f.of : f.name);
@@ -724,6 +730,7 @@ export class Fishing {
   cook(nick, what) {
     const p = this.#p(nick);
     const f = this.find(nick, what || "fish");
+    // (with nothing named: the newest fish, not a dish or junk)
     if (!f) return { ok: false, quiet: true, message: what ? `There's no ${what} in your creel, ${nick}.` : `You haven't got a fish to cook, ${nick}.` };
     if (f.dish) return { ok: false, quiet: true, message: `The ${f.name} is already cooked, ${nick}. Eat it!` };
     if (f.junk) return { ok: true, message: `${nick} tries to cook the ${f.name}. It doesn't get any more edible, just hotter.` };
@@ -861,7 +868,7 @@ export class Fishing {
     const { t, g } = x;
     if (t && t.thief.name !== "seagull") return { ok: true, message: `The ${t.thief.name} can't be bought. Shoo it!` };
     const p = this.#p(nick);
-    const f = this.find(nick, what || "junk") ?? (!what ? this.find(nick, "biggest") : null);
+    const f = this.find(nick, what || "junk", "smallest") ?? (!what ? this.find(nick, "smallest", "smallest") : null);
     if (!f) return { ok: true, message: `${nick} pats their pockets: nothing in the creel to bribe it with${what ? ` called ${what}` : ""}.` };
     this.#out(p, f);
     const thing = f.dish ? `plate of ${f.name}` : f.name;

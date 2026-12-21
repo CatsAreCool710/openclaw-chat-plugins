@@ -1314,6 +1314,8 @@ export default definePluginEntry({
           plainGiven.set(low(line.nick), Date.now());
         }
         else if (fx.thief && bare.length <= 40 && /^(?:sh(?:o+|e+w+|u+)s?|scat|scram|go\s+away|get\s+(?:lost|out)|back\s+off|hey)\b/i.test(bare)) text = `${prefix}shoo`;
+        // "grab it", "grabs the gull", "nab": bare hands on the thief
+        else if (fx.thief && /^(?:grabs?|nabs?|snatch(?:es)?|catch(?:es)?)(?:\s+(?:it|the\s+(?:sea)?gull|the\s+bird|that\s+bird))?\W*$/i.test(bare)) text = `${prefix}grab`;
         // a seagull around and no duck: a bare "bang" (or "shoots the gull") is the shotgun
         else if (!outdoor.ducks.here(chan) && outdoor.fish.gullHere(chan) &&
           /^[.!]?(?:bang+|boom+|blam+|pew+|shoots?(?:\s+(?:it|the\s+(?:sea)?gull|at\s+(?:it|the\s+(?:sea)?gull)))?(?:\s+with\s+(?:a|the|my|his|her|their)\s+shotgun)?)\W*$/i.test(bare)) text = `${prefix}bang`;
