@@ -230,11 +230,27 @@ export default definePluginEntry({
     // ---- Typed commands: answered straight from the games, no model run ----
     // A prefix (default `) keeps them apart from guesses: BOARD, TILES and STOPS are all words.
     // `help is one short line; `help <game> gives that game's commands.
-    const GAME_LIST = ["trivia", "words (wordle, hangman, unscramble)", "madlib", "polls", "snowball", "ducks", "fish", "bomb", "roulette", "duel", "rps", "gtn", "chain", "bingo", "slots", "blackjack", "dice", "8ball", "wtfw", "20q", "stories", "achievements", "levels", "jar"];
-    // (a let: add-ons' games join the list once they're loaded)
+    // `help is grouped: `help lists the groups, `help games (or fun, outdoors...) lists what's in one,
+    // `help ducks gives one thing's commands. Add-ons add to the groups (helpGames, helpCategory) or
+    // bring a group of their own (helpCategories, with its own text).
+    const CATEGORIES = {
+      games: { title: "Games", list: ["trivia", "words (wordle, hangman, unscramble)", "madlib", "gtn", "chain", "bingo", "20q", "stories", "blackjack", "slots", "roulette", "bomb", "duel", "rps", "dice"] },
+      outdoors: { title: "Outdoors", list: ["fish", "ducks", "snowball"] },
+      fun: { title: "Fun", list: ["8ball", "wtfw", "polls", "jar"] },
+      progress: { title: "Progress", list: ["achievements", "levels"], tail: ` ${"`"}scores shows a game's leaderboard.` },
+    };
+    const CATEGORY_ALIAS = { game: "games", play: "games", outside: "outdoors", outdoor: "outdoors", nature: "outdoors", silly: "fun", misc: "fun",
+      stats: "progress", progression: "progress", xp: "progress" };
+    // (a let: add-ons join once they're loaded)
     let HELP = "";
-    const makeHelp = (extra = []) => `Games: ${[...GAME_LIST.slice(0, 8), ...extra, ...GAME_LIST.slice(8)].join(", ")}. ` +
-      `Say ${prefix}help and a game for its commands, like ${prefix}help ducks. ${prefix}play starts a random game. Also ${prefix}status, ${prefix}stop and ${prefix}scores, or just ask me.`;
+    const categoryHelp = (k) => {
+      const c = CATEGORIES[k];
+      if (!c) return null;
+      if (c.text) return c.text;
+      return `${c.title}: ${c.list.join(", ")}. Say ${prefix}help and one for its commands, like ${prefix}help ${String(c.list[0]).split(" ")[0]}.${c.tail ?? ""}`;
+    };
+    const makeHelp = () => `Help is in groups: ${Object.keys(CATEGORIES).map((k) => `${prefix}help ${k}`).join(", ")}. ` +
+      `Or ${prefix}help and a name, like ${prefix}help ducks. ${prefix}play starts a random game. Also ${prefix}status, ${prefix}stop and ${prefix}scores, or just ask me.`;
     HELP = makeHelp();
     const p_ = prefix;
     const HELP_FOR = {
@@ -309,7 +325,7 @@ export default definePluginEntry({
       duels: "duel", duelstats: "duel", draw: "duel", quickdraw: "duel", swearjar: "jar", swear: "jar", level: "levels", xp: "levels", rr: "roulette", story: "stories", campaign: "stories", campaigns: "stories", adventure: "stories", rpg: "stories", "20": "20q", twentyq: "20q", badges: "achievements", achievement: "achievements", twenty: "20q", questions: "20q" };
     // Every game's stats in one shape (lib/stats.js), written to stats.json each minute for the stats
     // site and anything else that wants them; the help text rides along for the site's commands page.
-    const statsHelp = () => ({ prefix, help: HELP, games: HELP_FOR, storyGuide: STORY_GUIDE });
+    const statsHelp = () => ({ prefix, help: HELP, categories: Object.fromEntries(Object.entries(CATEGORIES).map(([k, c]) => [k, { title: c.title, list: c.list, text: c.text }])), games: HELP_FOR, storyGuide: STORY_GUIDE });
     const announce = (chan, lines) => { if (lines.length && chan) Promise.resolve(helperSend()?.(lines.map((text) => ({ to: chan, text })))).catch((e) => log.warn?.(`${ID}: post failed: ${e}`)); };
     // and achievements: worked out from the same stats; new ones are announced in the main channel, in the bot's voice (voiceAnnounce)
     const ACH_PAY = 10;
@@ -339,6 +355,8 @@ export default definePluginEntry({
     setTimeout(saveStats, 2_000).unref?.();
     const helpFor = (topic) => {
       const k = String(topic ?? "").toLowerCase().replace(/^\W+/, "").split(/\s+/)[0];
+      const cat = categoryHelp(CATEGORY_ALIAS[k] ?? k);
+      if (cat) return cat;
       const hit = HELP_FOR[HELP_ALIAS[k] ?? k];
       if (hit || k.length < 4) return hit ?? HELP;
       // a topic one letter off ("help snowbal", "help fsih") from exactly one: that one
@@ -488,7 +506,7 @@ export default definePluginEntry({
       }
       switch (name) {
         case "rspin": return on("roulette") ? tell(parlor.roulette.spin(chan, nick)) : null;
-        case "help": case "games": case "commands": { const h = helpFor(arg); return String(h).length > 300 ? { reply: h } : say(h); }
+        case "help": case "games": case "commands": { const h = helpFor(name === "games" && !arg ? "games" : arg); return String(h).length > 300 ? { reply: h } : say(h); }
         case "trivia": {
           if (!on("trivia")) return say("Trivia is off here.");
           const dm = !/^[#&]/.test(String(chan));
@@ -2599,7 +2617,14 @@ This is a private message with ${dm}.` } : undefined;
       Object.assign(HELP_FOR, addons.merged("help"));
       Object.assign(HELP_ALIAS, addons.merged("helpAlias"));
       for (const [t, more] of Object.entries(addons.merged("helpExtra"))) if (HELP_FOR[t]) HELP_FOR[t] += String(more);
-      HELP = makeHelp(addons.listed("helpGames"));
+      // add-ons' own groups first, then their entries into groups (games unless they say otherwise)
+      for (const [k, c] of Object.entries(addons.merged("helpCategories"))) if (!CATEGORIES[k] && c?.title) CATEGORIES[k] = { title: c.title, list: [...(c.list ?? [])], text: c.text };
+      const where = addons.merged("helpCategory");
+      for (const g of addons.listed("helpGames")) {
+        const c = CATEGORIES[where[g]] ?? CATEGORIES.games;
+        if (!c.list.includes(g)) c.list.push(g);
+      }
+      HELP = makeHelp();
       Object.assign(ALIASES, addons.merged("aliases"));
       for (const n of Object.keys(addons.merged("commands"))) KNOWN.add(n);
       for (const n of addons.listed("notPlay")) NOT_PLAY.add(n);

@@ -35,6 +35,8 @@ const require = createRequire(import.meta.url);
 //     on(feature), say(r), tell(r, lines), typed } ; return null to let chat-games (or another add-on) have it
 //   aliases: { word: "command" }; help: { topic: "text" }; helpAlias: { word: "topic" }; helpGames: ["name"] (the `help list)
 //   helpExtra: { topic: " more text" }: added to chat-games' own help for that topic
+//   helpCategory: { name: "fun" }: which `help group a helpGames entry goes in (games unless said)
+//   helpCategories: { key: { title, list?, text? } }: a `help group of your own (text: its whole help)
 //   notPlay: ["command"]: commands that don't count as playing (stats, help)
 //   rewrite(x): x = { text, bare, act, chan, nick, line }; return new text for the line (a plain word
 //     taken as a command, say) or nothing
@@ -52,7 +54,7 @@ const require = createRequire(import.meta.url);
 //   inventory(nick): a short phrase for their `inv ("2 dogfoodlids"), or nothing
 //   promptNote(x): x = { chan, lines: [{ nick, text }] said there in the last few minutes }: background
 //     for the bot's next reply (what a game word or name means), or nothing
-export const HOOKS = ["commands", "aliases", "help", "helpAlias", "helpGames", "helpExtra", "notPlay", "rewrite", "late", "busy", "stopBlock", "status", "eggHint",
+export const HOOKS = ["commands", "aliases", "help", "helpAlias", "helpGames", "helpExtra", "helpCategory", "helpCategories", "notPlay", "rewrite", "late", "busy", "stopBlock", "status", "eggHint",
   "clocks", "kicks", "snowball", "fishSpecials", "fishSpecial", "tick", "started", "outgoing", "forget", "toolHelp", "promptNote", "inventory"];
 
 export function loadAddons(list, host, log = console) {
