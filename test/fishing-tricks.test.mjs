@@ -102,6 +102,14 @@ ok(F.tug(C, "zed") === null, "only the two can tug");
 roll(sockeye, 0.5);
 posts = later(16_000);
 ok(/amy wins the tug of war against bob, 4 tugs to 1, and lands a sockeye/.test(posts[0]?.text) && store.state.fish.players.amy.tugWins === 1, posts[0]?.text);
+ok(F.tug(C, "bob")?.silent === true, "a tug just after the whistle gets no reply");
+ok(F.tug(C, "zed") === null, "someone who wasn't in it still gets told");
+t += 31_000;
+x = F.cast("amy", { ...timed, target: "bob" });
+F.arm(C, x.message);
+for (let n = 0; n < 6; n++) F.tug(C, "amy");
+posts = later(16_000);
+ok(/bob never tugged back.*amy reels in nothing/.test(posts[0]?.text) && store.state.fish.players.amy.tugWins === 1, posts[0]?.text);
 
 console.log("clocks wait for the announcement");
 t += 31_000; roll(0.5, sockeye, 0.5, 0.1, 0);

@@ -478,7 +478,13 @@ export class Fishing {
   }
   tug(chan, nick) {
     const g = this.tangles.get(low(chan));
-    if (!g || !(low(nick) in g.tugs)) return null;
+    if (!g) {
+      // a tug just after the whistle: nothing to say, the result is on its way or already out
+      const e = this.tangleEnded?.get(low(chan));
+      if (e && this.now() - e.at < 10_000 && e.who.includes(low(nick))) return { ok: true, silent: true, late: true };
+      return null;
+    }
+    if (!(low(nick) in g.tugs)) return null;
     g.tugs[low(nick)]++;
     return { ok: true, silent: true };
   }
@@ -554,7 +560,16 @@ export class Fishing {
     for (const [ch, g] of this.tangles) {
       if (!g.armed || now <= g.deadline) continue;
       this.tangles.delete(ch);
+      (this.tangleEnded ??= new Map()).set(ch, { at: now, who: [low(g.a), low(g.b)] });
       const ta = g.tugs[low(g.a)], tb = g.tugs[low(g.b)];
+      // the other one never tugged back (away, or busy): no fight, so no free fish
+      if (!ta || !tb) {
+        const [did, didnt] = ta ? [g.a, g.b] : [g.b, g.a];
+        posts.push({ chan: ch, text: ta || tb
+          ? `${didnt} never tugged back, so there's no fight: the lines just come apart, and ${did} reels in nothing.`
+          : `Nobody tugged, so the lines just come apart.` });
+        continue;
+      }
       if (ta === tb) { posts.push({ chan: ch, text: `${g.a} and ${g.b} tug to a draw (${ta} each), and both lines snap.` }); continue; }
       const [win, lose] = ta > tb ? [g.a, g.b] : [g.b, g.a];
       const w = this.#p(win);
