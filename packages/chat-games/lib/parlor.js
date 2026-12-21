@@ -89,7 +89,7 @@ export class Bombs {
   isWaiting(chan) { const b = this.get(chan); return Boolean(b && b.at == null); }
   isArmed(chan) { const b = this.get(chan); return Boolean(b && b.at != null); }
   // the clock stands still while the bot is telling a move (shift pushes the deadline on)
-  shift(chan, ms) { const b = this.get(chan); if (b?.deadline != null && ms > 0) b.deadline += ms; }
+  shift(chan, ms) { const b = this.get(chan); if (b?.deadline != null && ms > 0) { b.deadline += ms; if (b.botAt) b.botAt += ms; } }
   // the wires still uncut
   left(chan) { const b = this.get(chan); return b ? b.wires.filter((w) => !b.cut.includes(w)) : []; }
   plant({ chan, from, target, botNick, present }) {
@@ -102,12 +102,16 @@ export class Bombs {
     let t = cleanNick(target), back = false;
     if (!t) return { ok: false, quiet: true, message: `Hand it to whom? Say ${this.cmd}bomb and a nick.` };
     if (/^(me|myself)$/i.test(t)) t = from;
-    if (botNick && low(t) === low(botNick)) { t = from; back = true; }
+    // handed to the bot: it holds the bomb and cuts wires itself (botMoves)
+    const toBot = Boolean(botNick && low(t) === low(botNick));
+    if (toBot) t = botNick;
     else if (low(t) !== low(from) && present && !present(t))
       return { ok: false, quiet: true, message: `${t} hasn't said anything here lately, so there's nobody to hand it to.` };
     this.last.set(low(from), now);
     this.#p(from).sent++;
-    return { ...this.#build(chan, from, t), back, self: low(t) === low(from) && !back };
+    const r = this.#build(chan, from, t);
+    if (toBot) this.get(chan).bot = botNick;
+    return { ...r, back, toBot, self: low(t) === low(from) && !back };
   }
   // A bomb nobody sent (reeled up out of the river): it's in the target's hands, and nobody's sent count goes up.
   washUp({ chan, target }) {
@@ -204,6 +208,21 @@ export class Bombs {
     const p = this.#p(b.target);
     return { ok: true, boom: true, target: b.target, hint: "The bomb went off: make the explosion big.",
       facts: `${lead} BOOM! It was the ${b.good} one. ${b.target} has been blown up ${plural(p.boom, "time")}.` };
+  }
+  // The bot's own turns, when it's holding the bomb: a wire every 4 to 9 seconds, picked blind.
+  // Returns [{ chan, r }] (r as from cut).
+  botMoves() {
+    const now = this.now(), out = [];
+    for (const [k, b] of this.live) {
+      if (!b.bot || b.at == null || low(b.target) !== low(b.bot) || now >= b.deadline) continue;
+      if (!b.botAt) { b.botAt = now + 4000 + this.rand() * 5000; continue; }
+      if (now < b.botAt) continue;
+      b.botAt = null;
+      const left = b.wires.filter((w) => !b.cut.includes(w));
+      if (!left.length) continue;
+      out.push({ chan: k, r: this.cut({ chan: k, nick: b.target, color: pickOne(left, this.rand) }) });
+    }
+    return out;
   }
   // armed bombs whose time is up (they go off); bombs never announced are quietly dropped
   expire() {

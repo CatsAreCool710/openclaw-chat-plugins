@@ -246,7 +246,7 @@ export default definePluginEntry({
       polls: `Ask me to start a poll; vote by number. ${p_}results, ${p_}close.`,
       snowball: `${p_}snowball nick throws one (or /me throws a snowball at nick). Get hit, and you have 30 seconds to throw it back: ${p_}snowball back, /me throws it back, or just say throw it back (or yellow back). ` +
         `${p_}snowball yellow nick, if you must. ${p_}throw nick a rock throws anything else (or /me throws a rock at nick). ${p_}snowstats for the weekly board, or ${p_}snowstats nick.`,
-      duel: `${p_}duel nick challenges someone to a quick draw: they say accept, I call ready, steady, then DRAW, and the first to say draw (or bang) wins. Draw early and you shoot your own foot. Either of you can ${p_}stop a challenge before it's accepted. ` +
+      duel: `${p_}duel nick challenges someone to a quick draw: they say accept, I call ready, steady, then DRAW, and the first to say draw (or bang) wins. Draw early and you shoot your own foot. Challenge me and I accept at once and draw a second or two after DRAW. Either of you can ${p_}stop a challenge before it's accepted. ` +
         `${p_}duel bomb nick is a bomb duel: take turns cutting wires by saying a colour; a dud hands it over, one wire defuses it (you win), one sets it off (you lose), and running out your turn sets it off in your hands. ${p_}duelstats.`,
       bingo: `Channel bingo: ${p_}bingo deals one hidden card of 16 everyday phrases for the whole channel. Just chat; when someone says one, its square turns over quietly. ` +
         `A full row, column or diagonal and the channel wins together; the card stays until it's won. ${p_}bingo card shows what's found and the closest line, ${p_}bingo phrases lists them all, ${p_}bingo suggest a phrase. ` +
@@ -282,13 +282,13 @@ export default definePluginEntry({
       levels: `Everything you do in every game earns XP (achievements are worth ${25}, story scenes count too), and levels come with titles. ${p_}level, or ${p_}level nick; ${p_}levels for the top players.`,
       ducks: `When a duck shows up: ${p_}bang to shoot it, ${p_}befriend to make friends. ${p_}duckstats; ${p_}duckart on gets you the ASCII duck privately. Owners: ${p_}ducks on or off, ${p_}ducks release.`,
       fish: `${p_}fish casts a line (once every 30 seconds). When it nibbles, say reel; a big one fights: slack when it runs, reel when it tires. ` +
-        `A thief going for a catch, or a seagull eyeing the bait: anyone say shoo (a gull left alone holds a grudge). ${p_}fish nick tangles your lines: tug fast. ${p_}bait and one (${p_}bait alone lists them, or just say bait worms). ${p_}stop reels in a line nothing's biting. ` +
+        `A thief going for a catch, or a seagull eyeing the bait: anyone say shoo (a gull left alone holds a grudge). ${p_}fish nick tangles your lines: tug fast (I tug back too, if it's my line). ${p_}bait and one (${p_}bait alone lists them, or just say bait worms). ${p_}stop reels in a line nothing's biting. ` +
         `${p_}release lets your last catch go (it may come back bigger), ${p_}give nick fish (junk too: ${p_}give nick boot; ${p_}give nick last for the one you just caught, or just say "give it to nick"), ${p_}creel, ${p_}species, ${p_}fishtale for the one that got away, ${p_}fishstats, ${p_}fishboard. ` +
         `With what's in your creel: ${p_}eat boot, ${p_}cook salmon (then eat it, or give it away), ${p_}throw boot (out over the water, or ${p_}throw boot at nick; ${p_}throws for the records). ` +
         `A seagull after your catch: shoo it, or ${p_}cannon, ${p_}seltzer, ${p_}bribe it with something from your creel, or ${p_}grab it with your bare hands (seagull roast!); ${p_}gullwar for the score. ${p_}inv shows everything you've got. ` +
         `Now and then a cast brings up a coin (5, 10, 25, or a rare 50-credit doubloon) for the slots wallet, up to 50 credits a day.`,
       achievements: `Achievements are earned across every game (defuse 10 bombs, land the legend, a week without cussing...) and announced in the channel; each one pays 10 slots credits. ${p_}achievements, or ${p_}achievements nick.`,
-      bomb: `${p_}bomb nick hands someone a bomb with 20 seconds to two minutes on the clock; they cut wires by saying a colour (or ${p_}cut red). One wire defuses it, one sets it off, and the rest are tricks: duds, ones that speed the clock up or knock time off, and lucky ones that put time back on. Made friends with a duck? Now and then one waddles over and pecks out a dud for you. ${p_}bombstats. ` +
+      bomb: `${p_}bomb nick hands someone a bomb with 20 seconds to two minutes on the clock; they cut wires by saying a colour (or ${p_}cut red). One wire defuses it, one sets it off, and the rest are tricks: duds, ones that speed the clock up or knock time off, and lucky ones that put time back on. Made friends with a duck? Now and then one waddles over and pecks out a dud for you. Hand it to me and I keep it and cut the wires myself. ${p_}bombstats. ` +
         `Hardcore: if an owner turns on ${p_}bomb hardcore for a channel, people who said ${p_}bomb kick on themselves get kicked when one goes off on them. Off by default, and nobody can turn it on for you.`,
       roulette: `${p_}roulette (or ${p_}rr) pulls the trigger; ${p_}rr nick slides the gun to someone else; ${p_}rspin (or ${p_}roulette spin) respins it. Sometimes the gun jams, the bullet misfires, or the cylinder slips and spins itself. ${p_}roulettestats.`,
       stories: `Ask me to start a story game: your character and an adventure, saved across sessions until it ends. Just play by talking to me; your character is yours. ` +
@@ -746,11 +746,11 @@ export default definePluginEntry({
           if (!inChan) return { reply: "Bombs go off in the channel, not in private messages." };
           const r = parlor.bomb.plant({ chan, from: nick, target: rawArg, botNick, present: (t) => present(chan, t) });
           if (!r.ok) return { reply: r.message };
-          const plain = `${r.back ? `${nick} tries to hand me a bomb, so I hand it right back.` : r.self ? `${nick} picks up a bomb.` : `${nick} hands ${r.target} a bomb.`} ${r.facts}`;
+          const plain = `${r.back ? `${nick} tries to hand me a bomb, so I hand it right back.` : r.toBot ? `${nick} hands me a bomb.` : r.self ? `${nick} picks up a bomb.` : `${nick} hands ${r.target} a bomb.`} ${r.facts}`;
           watchBomb(chan, plain);
           if (cfg.commandVoice === false) return { reply: plain };
           rememberRelay(chan, r.facts);
-          const how = r.back ? `${nick} tried to hand YOU a bomb, so you hand it straight back to ${nick}` : r.self ? `${nick} picked up a bomb themself` : `${nick} just handed ${r.target} a bomb`;
+          const how = r.back ? `${nick} tried to hand YOU a bomb, so you hand it straight back to ${nick}` : r.toBot ? `${nick} just handed YOU (the bot) a bomb, and you're keeping it: in a few seconds you'll cut a wire yourself (the game picks it, you don't), so don't name one now` : r.self ? `${nick} picked up a bomb themself` : `${nick} just handed ${r.target} a bomb`;
           return `[bomb] ${how}. Tell the channel in your own voice, all in one message under 350 characters, building the tension (be inventive, never the same way twice). ` +
             `${BOMB_EMOJI}${OPEN_FIRST}and end with this, word for word: "${r.facts}" Don't call any tools. The clock only starts once your message is out.`;
         }
@@ -1624,6 +1624,19 @@ export default definePluginEntry({
         holds.set(k, h);
       }
     }
+    // The bot's own move in a game it's playing (a wire it cut, something it passed on): told in its
+    // voice, with the game's clock held until the message is out if the game goes on.
+    function botMoveTell(chan, game, r, what = "you made your move") {
+      if (!r?.ok || r.quiet || !(r.facts ?? r.message)) return;
+      const t = r.facts ?? r.message;
+      const ending = Boolean(r.ending ?? (r.boom || r.defused || r.calmed || (r.sprayed && !r.rolled)));
+      if (ending) justEnded.set(low(chan), { kind: game, at: Date.now() });
+      else holdClocks(chan, t, game);
+      if (cfg.commandVoice === false) { postPlain(chan, t); return; }
+      speak(chan, `[${game}] You're playing this one yourself, and ${what}. Tell it in your own voice, in first person, in one message under ${ending ? 300 : 250} characters` +
+        `${r.hint ? ` (${r.hint})` : ""}${ending ? "" : "; keep it short, the clock is paused until it's out"}. Include this word for word: "${t}" Don't call any tools.`, { relay: t, fallback: t })
+        .then((run) => { if (run) ensureSent(chan, t, 20_000); });
+    }
     function shiftClocks(chan, ms, game) {
       if (!(ms > 0)) return;
       const is = (g) => !game || game === g;
@@ -1762,6 +1775,7 @@ export default definePluginEntry({
       for (const b of parlor.bomb.expire().map((x) => { justEnded.set(low(x.chan), { kind: "bomb", at: Date.now(), holder: x.target }); return x; }).filter((x) => featureOn(cfg, x.chan, "bomb")).map((x) => (gameKick("bomb", x.chan, x.target, { ask: true }) ? { ...x, hint: `${x.hint}${KICK_ASK}` } : x)))
         speak(b.chan, `[bomb] Time ran out and the bomb in ${b.chan} went off. Tell it in your own voice, all in one message under 350 characters (${b.hint}). ` +
           `${BOMB_EMOJI}include this word for word: "${b.facts}" Don't call any tools.`, { relay: b.facts, fallback: b.facts }).then((run) => { if (run) ensureSent(b.chan, b.facts, 20_000); });
+      for (const x of parlor.bomb.botMoves()) if (featureOn(cfg, x.chan, "bomb")) botMoveTell(x.chan, "bomb", x.r, "you just cut a wire on the bomb you're holding");
       for (const x of duels.tick()) {
         // Steady and DRAW are the quick draw's clock: plain and at once (and not remembered, so a
         // reply that happens to say "draw!" isn't dropped)
@@ -1769,6 +1783,7 @@ export default definePluginEntry({
         const voiced = cfg.commandVoice !== false;
         if (x.boom) gameKick("bomb", x.chan, x.boom, { ask: voiced });
         if (!voiced) { postPlain(x.chan, x.text); continue; }
+        if (x.bot) { botMoveTell(x.chan, "duel", { ok: true, ending: true, facts: x.text }, "the duel against you just ended"); continue; }
         speak(x.chan, `[duel] The duel in ${x.chan} just ended on its own. Tell it in your own voice, in one message under 300 characters, ` +
           `and include this word for word: "${x.text}" Don't call any tools.`, { relay: x.text, fallback: x.text })
           .then((run) => { if (run) ensureSent(x.chan, x.text, 20_000); });
@@ -2566,7 +2581,7 @@ This is a private message with ${dm}.` } : undefined;
         aroundFor, present, optedOut, channelBusy, tooQuietForWild, hasPlayed,
         playedRecently: (nick, days) => streaks.recent(nick, days),
         lastGameCmdAt: (chan) => lastGameCmd.get(low(chan)) ?? 0,
-        speak, postPlain, ensureSent, rememberRelay, holdClocks, clockResult,
+        speak, postPlain, ensureSent, rememberRelay, holdClocks, clockResult, botMoveTell,
         // the swear jar, for add-on shops: cents in it, and buying straight from it
         jarTotal: () => jar.state.total ?? 0, jarBuy: (by, cents, what) => jar.buy(by, cents, what),
         gameKick, KICK_ASK,

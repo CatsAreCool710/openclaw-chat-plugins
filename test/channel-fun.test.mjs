@@ -46,7 +46,6 @@ console.log("quick draw");
 const D = new Duels({ file: path.join(dir, "duels.json"), rand, now: () => t, cooldownMs: 0 });
 const C = "#c";
 ok(D.challenge({ chan: C, from: "amy", target: "amy" }).quiet, "not yourself");
-ok(D.challenge({ chan: C, from: "amy", target: "Delaney", botNick: "Delaney" }).quiet, "not the bot");
 x = D.challenge({ chan: C, from: "amy", target: "bob", present: () => true });
 ok(/challenges bob to a duel! How it works: I say Ready, then Steady, then DRAW\. .* bob, say accept/.test(x.message) && D.role(C, "bob") === "invited", x.message);
 x = D.answer({ chan: C, nick: "bob", yes: true });
@@ -250,6 +249,28 @@ ok(!cleanKickLine("go kill yourself").ok && !cleanKickLine("kys lol").ok, "nothi
 ok(!cleanKickLine("").ok && !cleanKickLine(42).ok && !cleanKickLine("x".repeat(300)).ok, "empty, not text, far too long");
 const long = cleanKickLine("Boom ".repeat(30));
 ok(long.ok && Array.from(long.text).length <= 83 && long.text.endsWith("..."), long.text);
+
+console.log("duelling the bot");
+{
+  let tb = 1_000_000;
+  const DB = new Duels({ rand: () => 0.5, now: () => tb, cooldownMs: 0 });
+  let y = DB.challenge({ chan: "#bot", from: "amy", target: "delaney", botNick: "Delaney" });
+  ok(y.ok && y.vsBot && /^amy challenges me to a duel, and I accept! amy and Delaney, back to back/.test(y.message) && DB.role("#bot", "amy") === "drawing", y.message);
+  tb += 2_000; ok(DB.tick()[0]?.text === "Steady...", "steady");
+  tb += 5_000; ok(DB.tick()[0]?.text === "DRAW!", "draw");
+  tb += 500; ok(DB.tick().length === 0, "it doesn't fire at once");
+  tb += 1_500; y = DB.tick();
+  ok(y.length === 1 && y[0].bot && /^Bang! Delaney is quicker/.test(y[0].text) && !DB.get("#bot"), "then it draws: " + y[0]?.text);
+  y = DB.challenge({ chan: "#bot", from: "amy", target: "Delaney", botNick: "Delaney" });
+  tb += 2_000; DB.tick(); tb += 5_000; DB.tick();
+  y = DB.draw({ chan: "#bot", nick: "amy" });
+  ok(/^Bang! amy is quicker/.test(y.message), "a fast human beats it: " + y.message);
+  y = DB.challenge({ chan: "#bot", from: "amy", target: "Delaney", kind: "bomb", botNick: "Delaney" });
+  ok(y.ok && /bomb duel, and I accept! The bomb has/.test(y.message), y.message);
+  const d = DB.get("#bot");
+  if (d.holder !== "Delaney") DB.cut({ chan: "#bot", nick: "amy", color: d.wires.find((w) => w !== d.good && w !== d.bad) });
+  if (DB.get("#bot")) { DB.tick(); tb += 8_000; y = DB.tick(); ok(y.length === 1 && y[0].bot && /^Delaney cuts the \w+ wire/.test(y[0].text), "it cuts its own wire: " + y[0]?.text); }
+}
 
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(fails ? `${fails} FAILED` : "all channel fun tests passed");

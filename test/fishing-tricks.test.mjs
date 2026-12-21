@@ -111,6 +111,25 @@ for (let n = 0; n < 6; n++) F.tug(C, "amy");
 posts = later(16_000);
 ok(/bob never tugged back.*amy reels in nothing/.test(posts[0]?.text) && store.state.fish.players.amy.tugWins === 1, posts[0]?.text);
 
+console.log("tangling with the bot");
+t += 31_000;
+x = F.cast("amy", { ...timed, target: "Delaney", botNick: "Delaney" });
+ok(x.tangle && /across Delaney's line/.test(x.message), "the bot's line tangles too: " + x.message);
+F.arm(C, x.message);
+F.tangles.get(C).botRate = 0.6; // this test's rand is always 0.5
+posts = [];
+for (let s_ = 0; s_ < 17; s_++) { t += 1000; posts.push(...F.tick()); }
+const bt = F.tangles.get(C) ?? null;
+ok(!bt && /^amy never tugged back.*Delaney reels in nothing/.test(posts.at(-1)?.text), "it tugs by itself: " + posts.at(-1)?.text);
+t += 31_000;
+x = F.cast("amy", { ...timed, target: "Delaney", botNick: "Delaney" });
+F.arm(C, x.message);
+F.tangles.get(C).botRate = 0.6;
+for (let n = 0; n < 40; n++) F.tug(C, "amy");
+posts = [];
+for (let s_ = 0; s_ < 17; s_++) { t += 1000; posts.push(...F.tick()); }
+ok(/^amy wins the tug of war against Delaney, 40 tugs to \d+, and lands/.test(posts.at(-1)?.text), "a quick human wins: " + posts.at(-1)?.text);
+
 console.log("clocks wait for the announcement");
 t += 31_000; roll(0.5, sockeye, 0.5, 0.1, 0);
 F.cast("amy", timed);

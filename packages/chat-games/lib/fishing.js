@@ -465,14 +465,17 @@ export class Fishing {
   // ---- tangled lines ----
   #tangle(nick, t, chan, { botNick, present }) {
     if (/^(me|myself)$/i.test(t) || low(t) === low(nick)) return { ok: false, quiet: true, message: `You can't tangle your own line, ${nick}. Well, you can, but nobody wins.` };
-    if (botNick && low(t) === low(botNick)) return { ok: false, quiet: true, message: "I'm not fishing right now." };
-    if (present && !present(t)) return { ok: false, quiet: true, message: `${t} hasn't said anything here lately.` };
+    // the bot's line: it tugs back by itself (tick), at its own pace for this round
+    const vsBot = Boolean(botNick && low(t) === low(botNick));
+    if (vsBot) t = botNick;
+    if (!vsBot && present && !present(t)) return { ok: false, quiet: true, message: `${t} hasn't said anything here lately.` };
     if (this.tangles.has(low(chan))) return { ok: false, quiet: true, message: "There's already a tangle to sort out here." };
     this.last.set(low(nick), this.now());
     this.#p(nick).casts++;
-    this.#p(t);
+    if (!vsBot) this.#p(t);
     const message = `${nick} casts right across ${t}'s line, and they tangle! Tug of war: ${nick} and ${t}, say tug as many times as you can. Whoever tugs most in ${Math.round(this.tangleMs / 1000)} seconds lands the catch.`;
-    this.tangles.set(low(chan), { chan, a: nick, b: t, tugs: { [low(nick)]: 0, [low(t)]: 0 }, ...this.#cue(message) });
+    this.tangles.set(low(chan), { chan, a: nick, b: t, tugs: { [low(nick)]: 0, [low(t)]: 0 }, ...this.#cue(message),
+      ...(vsBot ? { bot: botNick, botRate: 0.3 + this.rand() * 0.3 } : {}) });
     this.store.save();
     return { ok: true, tangle: true, message };
   }
@@ -558,6 +561,7 @@ export class Fishing {
         : `Nobody shooed it: the ${t.thief.name} ${t.thief.verb} with ${t.nick}'s ${t.c.name}.` });
     }
     for (const [ch, g] of this.tangles) {
+      if (g.bot && g.armed && now <= g.deadline && this.rand() < g.botRate) g.tugs[low(g.bot)]++;
       if (!g.armed || now <= g.deadline) continue;
       this.tangles.delete(ch);
       (this.tangleEnded ??= new Map()).set(ch, { at: now, who: [low(g.a), low(g.b)] });
@@ -572,6 +576,8 @@ export class Fishing {
       }
       if (ta === tb) { posts.push({ chan: ch, text: `${g.a} and ${g.b} tug to a draw (${ta} each), and both lines snap.` }); continue; }
       const [win, lose] = ta > tb ? [g.a, g.b] : [g.b, g.a];
+      // the bot doesn't keep fish: it wins the pull and lets the catch go
+      if (g.bot && low(win) === low(g.bot)) { posts.push({ chan: ch, text: `${win} wins the tug of war against ${lose}, ${Math.max(ta, tb)} tugs to ${Math.min(ta, tb)}, and lets the catch go.` }); continue; }
       const w = this.#p(win);
       w.tugWins = (w.tugWins ?? 0) + 1;
       let c = this.#roll(w);

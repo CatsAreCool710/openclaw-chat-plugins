@@ -39,8 +39,8 @@ ok(x.defused && x.facts === `bob cut the ${b.good} wire with 18 seconds to spare
 ok(!P.bomb.get("#c"), "and it's gone");
 x = P.bomb.plant({ chan: "#c", from: "amy", target: "bob", present });
 ok(!x.ok && /building/.test(x.message), "cooldown for the one handing out");
-x = P.bomb.plant({ chan: "#c", from: "bob", target: "Juniper", botNick: "Juniper", present });
-ok(x.ok && x.back && x.target === "bob", "the bot hands it back");
+x = P.bomb.plant({ chan: "#c", from: "bob", target: "me", botNick: "Juniper", present });
+ok(x.ok && x.self && x.target === "bob", "bob picks one up");
 P.bomb.arm("#c");
 const b2 = P.bomb.get("#c");
 const w2 = Object.keys(b2.roles).find((w) => b2.roles[w] !== "defuse" && b2.roles[w] !== "boom");
@@ -154,6 +154,18 @@ ok(/^20 Questions wins: 1\. amy 1, 2\. bob 1|^20 Questions wins: 1\. bob 1, 2\. 
 console.log("forget");
 ok(P.forget("amy") === "bomb stats, roulette stats, 20 Questions wins" && /hasn't/.test(P.roulette.stats("amy").message), "forget");
 ok(JSON.parse(fs.readFileSync(path.join(dir, "p.json"), "utf8")).roulette.amy === undefined, "and it's saved");
+
+console.log("the bot holding a bomb");
+P.bomb.live.clear(); t += 200_000;
+x = P.bomb.plant({ chan: "#bot", from: "cy", target: "Juniper", botNick: "Juniper", present });
+ok(x.ok && x.toBot && !x.back && x.target === "Juniper", "the bot keeps it");
+P.bomb.arm("#bot");
+ok(P.bomb.botMoves().length === 0 && P.bomb.get("#bot").botAt, "it thinks a few seconds first");
+t += 10_000;
+let bm = P.bomb.botMoves();
+ok(bm.length === 1 && bm[0].chan === "#bot" && bm[0].r.ok && /^Juniper cut the \w+ wire/.test(bm[0].r.facts), "then cuts a wire itself: " + bm[0]?.r?.facts);
+for (let i = 0; i < 10 && P.bomb.get("#bot"); i++) { t += 10_000; P.bomb.botMoves(); }
+ok(!P.bomb.get("#bot") || P.bomb.get("#bot").cut.length >= 2, "and keeps cutting until it's over");
 
 fs.rmSync(dir, { recursive: true, force: true });
 if (fails) { console.log(`${fails} FAILED`); process.exit(1); }

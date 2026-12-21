@@ -46,6 +46,7 @@ export class Duels {
     if (!d || !(ms > 0)) return;
     if (d.stage === "invite" || (d.kind === "bomb" && d.stage === "live")) d.deadline += ms;
     if (d.kind === "quick" && d.stage === "steady") { if (d.steadyAt) d.steadyAt += ms; if (d.drawWhen) d.drawWhen += ms; }
+    if (d.kind === "bomb" && d.botAt) d.botAt += ms;
   }
   // a challenge not yet answered can be called off by either side; once it's on, it's on
   cancel(chan, nick) {
@@ -71,14 +72,19 @@ export class Duels {
     const name = kind === "bomb" ? "bomb duel" : "duel";
     if (!t) return { ok: false, quiet: true, message: `Duel whom? Say ${this.cmd}duel and a nick${kind === "quick" ? `, or ${this.cmd}duel bomb and a nick` : ""}.` };
     if (low(t) === low(from) || /^(me|myself)$/i.test(t)) return { ok: false, quiet: true, message: "You can't duel yourself. Well, you can, but you'd lose." };
-    if (botNick && low(t) === low(botNick)) return { ok: false, quiet: true, message: "I'm the referee. Pick someone else." };
-    if (present && !present(t)) return { ok: false, quiet: true, message: `${t} hasn't said anything here lately.` };
+    const vsBot = Boolean(botNick && low(t) === low(botNick));
+    if (!vsBot && present && !present(t)) return { ok: false, quiet: true, message: `${t} hasn't said anything here lately.` };
     const old = this.get(chan);
     if (old) return { ok: false, quiet: true, message: `There's already a ${old.kind === "bomb" ? "bomb duel" : "duel"} going here, ${old.a} against ${old.b}.` };
     const wait = this.cooldownMs - (this.now() - (this.last.get(low(from)) ?? -Infinity));
     if (wait > 0) return { ok: false, quiet: true, message: `${from}, catch your breath first. ${Math.ceil(wait / 1000)} seconds.` };
     this.last.set(low(from), this.now());
-    this.live.set(low(chan), { kind, chan, a: from, b: t, stage: "invite", deadline: this.now() + this.acceptMs });
+    this.live.set(low(chan), { kind, chan, a: from, b: vsBot ? botNick : t, stage: "invite", deadline: this.now() + this.acceptMs, ...(vsBot ? { bot: botNick } : {}) });
+    // the bot always accepts, at once, and plays its own side (tick)
+    if (vsBot) {
+      const r = this.answer({ chan, nick: botNick, yes: true });
+      return { ok: true, vsBot: true, message: `${from} challenges me to a ${name}, and I accept! ${r.message.replace(/^\S+ accepts! /, "")}` };
+    }
     const how = kind === "bomb"
       ? `How it works: take turns cutting a wire by saying its colour. One defuses it and wins, one sets it off and loses, the rest pass it over. ${Math.round(this.turnMs / 1000)} seconds a turn.`
       : "How it works: I say Ready, then Steady, then DRAW. The first to say draw after DRAW wins. Say it before DRAW and you shoot your own foot.";
@@ -150,6 +156,22 @@ export class Duels {
   tick() {
     const now = this.now(), posts = [];
     for (const [k, d] of this.live) {
+      // the bot's own side: it draws a second or two after DRAW, never early; on a bomb, it cuts a
+      // wire blind after a few seconds' thought. A dud is plain (the duel goes on); an end is told.
+      if (d.bot && d.kind === "quick" && d.stage === "live") {
+        d.botAt ??= d.drawAt + 900 + this.rand() * 1600;
+        if (now >= d.botAt) { const r = this.draw({ chan: d.chan, nick: d.bot }); if (r) posts.push({ chan: d.chan, text: r.message, bot: true }); continue; }
+      }
+      if (d.bot && d.kind === "bomb" && d.stage === "live" && low(d.holder) === low(d.bot) && now <= d.deadline) {
+        if (!d.botAt) { d.botAt = now + 3000 + this.rand() * 4000; continue; }
+        if (now >= d.botAt) {
+          d.botAt = null;
+          const left = d.wires.filter((w) => !d.cut.includes(w));
+          const r = this.cut({ chan: d.chan, nick: d.bot, color: pickOne(left, this.rand) });
+          if (r?.ok) posts.push({ chan: d.chan, text: r.message, bot: true, live: Boolean(this.get(d.chan)), ...(r.boom && low(r.boom) !== low(d.bot) ? { boom: r.boom } : {}) });
+          continue;
+        }
+      }
       if (d.stage === "invite" && now > d.deadline) { this.live.delete(k); posts.push({ chan: d.chan, text: `${d.b} didn't answer ${d.a}'s challenge. Nobody duels today.` }); continue; }
       if (d.kind === "quick") {
         if (d.stage === "steady" && d.steadyAt && now >= d.steadyAt) {
