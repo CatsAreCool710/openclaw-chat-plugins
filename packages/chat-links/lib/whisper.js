@@ -1,5 +1,8 @@
-// Speech to text for links: download the audio with yt-dlp, transcribe it with a local Whisper
-// server (Speaches / faster-whisper, OpenAI-compatible API on this machine), clean up.
+// Speech to text for links: download the audio with yt-dlp, transcribe it, clean up.
+// With a cloud key (OpenRouter), an audio-capable model does the listening (much better with
+// mumbled or sung words); otherwise, or if that fails, the local Whisper server (Speaches /
+// faster-whisper, OpenAI-compatible API on this machine). A song (the page says it's music, or the
+// caller says so) has its vocals pulled out first with Demucs, so the words aren't buried under the band.
 // For podcasts, SoundCloud, audio and video files, and YouTube videos without captions.
 // Only public http(s) addresses; nothing user-supplied reaches a shell (execFile, URL as argument
 // after "--").
@@ -16,7 +19,33 @@ export const DEFAULTS = {
   maxMinutes: 90,
   maxChars: 6000,
   perUserPerHour: 4,
+  ffmpegBin: "ffmpeg",
+  // the cloud: OpenRouter's chat API with audio in (only used when cloudKey is set)
+  cloudUrl: "https://openrouter.ai/api/v1/chat/completions",
+  cloudKey: "",
+  cloudModel: "google/gemini-3.7-flash",
+  cloudMaxMinutes: 30, // longer than this goes to local Whisper (a smaller upload, and free)
+  // Demucs, for songs: a Python with demucs installed (empty: songs are transcribed as they are)
+  demucsPython: "",
+  demucsModel: "htdemucs",
+  demucsDevice: "cpu",
+  songMaxMinutes: 15,
 };
+// "1:20", "01:02:03", "80" (seconds) -> seconds, or null
+export function toSeconds(x) {
+  const m = /^\s*(?:(\d+):)?(?:(\d+):)?(\d+(?:\.\d+)?)\s*$/.exec(String(x ?? ""));
+  if (!m) return null;
+  const parts = [m[1], m[2], m[3]].filter((v) => v != null).map(Number);
+  return parts.reduce((a, v) => a * 60 + v, 0);
+}
+const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+// Does the page say it's music? (a track and artist, or the Music category and song-length)
+export function looksLikeSong(info) {
+  if (!info) return false;
+  if (info.track && (info.artist || info.creator || info.album)) return true;
+  const cats = (info.categories ?? []).map((c) => String(c).toLowerCase());
+  return cats.includes("music") && (info.duration ?? 0) > 0 && info.duration <= 12 * 60;
+}
 
 // A link we are willing to hand to yt-dlp, or an error message.
 export async function checkLink(raw, { check = checkedAddress } = {}) {
@@ -53,13 +82,13 @@ export class Whisper {
   #download(url, dir) {
     const args = [
       "--no-playlist", "--no-progress", "--quiet", "--no-warnings", "--no-config",
-      "-f", "bestaudio/best", "--max-filesize", "400M",
+      "-f", "bestaudio/best", "--max-filesize", "400M", "--write-info-json",
       "--match-filter", `!is_live & duration <=? ${this.maxMinutes * 60}`,
       "-o", path.join(dir, "audio.%(ext)s"), "--", url,
     ];
     return new Promise((resolve, reject) => {
       this.exec(this.ytdlpBin, args, { timeout: 300_000, maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
-        const file = fs.readdirSync(dir).filter((f) => f.startsWith("audio.") && !f.endsWith(".part"))[0];
+        const file = fs.readdirSync(dir).filter((f) => f.startsWith("audio.") && !f.endsWith(".part") && !f.endsWith(".json"))[0];
         if (file) return resolve(path.join(dir, file));
         // only yt-dlp's own output: err.message repeats the command line, filter text included
         const why = `${stdout ?? ""}\n${stderr ?? ""}`;
@@ -96,7 +125,58 @@ export class Whisper {
     }
   }
 
-  async transcribe(raw, { isAdmin = false, nick = "" } = {}) {
+  #run(bin, args, timeout) {
+    return new Promise((resolve, reject) => this.exec(bin, args, { timeout, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) =>
+      (err ? reject(Object.assign(new Error(String(stderr || err.message).slice(-300)), { killed: err.killed })) : resolve(stdout))));
+  }
+  // a clip (from/to in seconds) and/or a smaller mono file for uploading; returns the new path
+  async #prepare(file, dir, { from = null, to = null, name = "clip.mp3" } = {}) {
+    const out = path.join(dir, name);
+    const args = ["-hide_banner", "-loglevel", "error", "-y"];
+    if (from != null) args.push("-ss", String(from));
+    if (to != null) args.push("-to", String(to));
+    args.push("-i", file, "-vn", "-ac", "1", "-ar", "16000", "-b:a", "48k", out);
+    // with -ss before -i, -to counts from the clip's start: make it a length instead
+    if (from != null && to != null) args.splice(args.indexOf("-to"), 2, "-t", String(to - from));
+    await this.#run(this.ffmpegBin, args, 300_000);
+    return out;
+  }
+  // the vocals of a song, pulled out with Demucs (two stems: vocals and everything else)
+  async #vocals(file, dir) {
+    const out = path.join(dir, "stems");
+    await this.#run(this.demucsPython, ["-m", "demucs", "--two-stems", "vocals", "-n", this.demucsModel, "-d", this.demucsDevice, "--mp3", "-o", out, file], 900_000);
+    const find = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? find(path.join(d, e.name)) : e.name === "vocals.mp3" ? [path.join(d, e.name)] : []));
+    const v = find(out)[0];
+    if (!v) throw new Error("no vocals came out");
+    return v;
+  }
+  // an audio-capable model on OpenRouter listens to it
+  async #cloud(file, { song = null, info = null } = {}) {
+    const data = fs.readFileSync(file).toString("base64");
+    const what = song
+      ? `This is the isolated vocal track of a song${info?.track ? `, "${info.track}"` : info?.title ? ` (the video is titled "${info.title}")` : ""}${info?.artist ? ` by ${info.artist}` : ""}. ` +
+        "Transcribe the sung words as accurately as you can, one sung line per line, with [m:ss] at the start of each verse or chorus. " +
+        "Write [?] for a word you can't make out; don't guess from what the song is probably about, and don't fill in lyrics you think you know."
+      : "Transcribe the speech in this audio verbatim. Put a speaker's name or \"Speaker 1:\", \"Speaker 2:\" at each change of speaker when it's clear, and [m:ss] every minute or so. Write [?] for words you can't make out.";
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 600_000);
+    try {
+      const res = await this.fetch(this.cloudUrl, { method: "POST", signal: ctl.signal,
+        headers: { authorization: `Bearer ${this.cloudKey}`, "content-type": "application/json" },
+        body: JSON.stringify({ model: this.cloudModel, temperature: 0, reasoning: { effort: "low" },
+          messages: [{ role: "user", content: [{ type: "text", text: `${what} Output only the transcript, nothing else.` }, { type: "input_audio", input_audio: { data, format: "mp3" } }] }] }) });
+      if (!res.ok) throw new Error(`the cloud model said ${res.status}`);
+      const j = await res.json();
+      return String(j?.choices?.[0]?.message?.content ?? "").trim();
+    } catch (e) {
+      throw new Error(e?.name === "AbortError" ? "the cloud model timed out" : /cloud model/.test(e?.message) ? e.message : "the cloud model isn't reachable");
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // opts: song (true/false: overrides what the page says), from/to ("1:20"): just that part
+  async transcribe(raw, { isAdmin = false, nick = "", song: songHint = null, from = null, to = null } = {}) {
     const link = await checkLink(raw, { check: this.check });
     if (link.error) return { ok: false, message: link.error };
     if (this.busy) return { ok: false, message: "Already transcribing something; try again in a minute or two." };
@@ -104,10 +184,32 @@ export class Whisper {
     this.busy = true;
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "whisper-"));
     try {
-      const text = await this.#transcribeFile(await this.#download(link.url, dir));
-      if (!text) return { ok: true, message: "Transcribed, but no speech was found (music only, or silence)." };
+      const audio = await this.#download(link.url, dir);
+      let info = null;
+      try { const j = fs.readdirSync(dir).find((f) => f.endsWith(".info.json")); if (j) info = JSON.parse(fs.readFileSync(path.join(dir, j), "utf8")); } catch { /* no page details */ }
+      const a = toSeconds(from), b = toSeconds(to);
+      const clip = a != null || b != null;
+      const length = clip ? (b ?? info?.duration ?? Infinity) - (a ?? 0) : (info?.duration ?? Infinity);
+      const song = songHint ?? looksLikeSong(info);
+      const notes = [];
+      // a song's vocals, pulled out of the mix first (the whole track: Demucs needs the music around a clip)
+      let src = audio;
+      if (song && this.demucsPython && (info?.duration ?? 0) <= this.songMaxMinutes * 60) {
+        try { src = await this.#vocals(audio, dir); notes.push("vocals separated from the music"); } catch (e) { notes.push(`couldn't separate the vocals (${e.message.split("\n")[0].slice(0, 80)}), so it's the full mix`); }
+      }
+      const piece = await this.#prepare(src, dir, { from: a, to: b });
+      let text = "", by = "";
+      if (this.cloudKey && length <= this.cloudMaxMinutes * 60) {
+        try { text = await this.#cloud(piece, { song, info }); by = "cloud model"; } catch (e) { notes.push(`${e.message}, so local Whisper listened instead`); }
+      }
+      if (!by) { text = await this.#transcribeFile(piece); by = "local Whisper"; }
+      if (!text) return { ok: true, message: `Transcribed (${by}), but no ${song ? "singing" : "speech"} was found${song ? "" : " (music only, or silence)"}.` };
       const clipped = text.length > this.maxChars ? text.slice(0, this.maxChars) + "\n[...cut]" : text;
-      return { ok: true, message: `Transcript (local Whisper, may have mistakes):\n${clipped}\n(Summarize or react to it; don't paste long stretches, especially song lyrics.)` };
+      const head = `${song ? "Sung words" : "Transcript"}${clip ? ` from ${clock(a ?? 0)}${b != null ? ` to ${clock(b)}` : ""}` : ""} (${by}${notes.length ? `; ${notes.join("; ")}` : ""}; may have mistakes)`;
+      const tail = song
+        ? "(It's a song, and its lyrics are someone's copyrighted work: in the channel quote at most a line or two, the bit they asked about, and summarize or react to the rest. Never paste the lyrics.)"
+        : "(Summarize or react to it; don't paste long stretches.)";
+      return { ok: true, song, message: `${head}:\n${clipped}\n${tail}` };
     } catch (e) {
       return { ok: false, message: `Couldn't transcribe that: ${e.message}.` };
     } finally {

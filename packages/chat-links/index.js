@@ -39,7 +39,11 @@ export default definePluginEntry({
       perUserPerHour: cfg.transcriptsPerHour ?? 8 });
     const wcfg = cfg.whisper ?? {};
     const whisper = wcfg.enabled === false ? null : new Whisper({ baseUrl: wcfg.baseUrl, model: wcfg.model, ytdlpBin: wcfg.ytdlpBin,
-      maxMinutes: wcfg.maxMinutes, perUserPerHour: wcfg.perUserPerHour });
+      maxMinutes: wcfg.maxMinutes, perUserPerHour: wcfg.perUserPerHour, ffmpegBin: wcfg.ffmpegBin,
+      // the cloud listener (OpenRouter) unless switched off; Demucs for songs where it's installed
+      cloudKey: wcfg.cloud === false ? "" : (process.env[wcfg.cloudKeyEnv ?? "OPENROUTER_API_KEY"] ?? ""), cloudModel: wcfg.cloudModel, cloudMaxMinutes: wcfg.cloudMaxMinutes,
+      demucsPython: wcfg.demucsPython ?? (fs.existsSync(path.join(os.homedir(), ".local/share/demucs/bin/python")) ? path.join(os.homedir(), ".local/share/demucs/bin/python") : ""),
+      demucsModel: wcfg.demucsModel, demucsDevice: wcfg.demucsDevice });
 
     // same safe lookups as the prompt notes: YouTube's oEmbed, or a public page's title
     globalThis[LOOKUP_TITLE] = async (url) => {
@@ -83,10 +87,17 @@ export default definePluginEntry({
 
     if (whisper) api.registerTool((tctx) => ({
       name: "transcribe_audio",
-      description: "Transcribe the speech in an audio or video link (podcast episode, SoundCloud, Bandcamp, Vimeo, a direct .mp3/.mp4 file, and most video sites) with local Whisper. Use youtube_transcript for YouTube (it falls back to this when there are no captions). Up to 90 minutes of audio; takes from 30 seconds to a few minutes.",
-      parameters: { type: "object", additionalProperties: false, properties: { url: { type: "string", description: "Link to the audio or video page or file" } }, required: ["url"] },
+      description: "Transcribe the speech or singing in an audio or video link (podcast episode, SoundCloud, Bandcamp, Vimeo, YouTube, a direct .mp3/.mp4 file, and most video sites). " +
+        "For talks and videos with captions, youtube_transcript is quicker. For a SONG (what's he singing, check a lyric), use this one: the vocals are separated from the music first, then transcribed; set song true if it's music. " +
+        "from/to transcribe just part of it (\"1:20\" to \"1:45\"). Up to 90 minutes; takes from 30 seconds to a few minutes (songs longer).",
+      parameters: { type: "object", additionalProperties: false, properties: {
+        url: { type: "string", description: "Link to the audio or video page or file" },
+        song: { type: "boolean", description: "true if it's a song (vocals are separated first), false if it's speech; leave out to let the page decide" },
+        from: { type: "string", description: "Start of the part to transcribe, like 1:20 (optional)" },
+        to: { type: "string", description: "End of the part to transcribe, like 1:45 (optional)" } }, required: ["url"] },
       async execute(_id, p) {
-        const r = await whisper.transcribe(String(p?.url ?? ""), { isAdmin: tctx?.senderIsOwner === true, nick: nickOf(tctx?.requesterSenderId) });
+        const r = await whisper.transcribe(String(p?.url ?? ""), { isAdmin: tctx?.senderIsOwner === true, nick: nickOf(tctx?.requesterSenderId),
+          song: typeof p?.song === "boolean" ? p.song : null, from: p?.from ?? null, to: p?.to ?? null });
         return { content: [{ type: "text", text: r.message }], details: { ok: r.ok } };
       },
     }), { names: ["transcribe_audio"] });

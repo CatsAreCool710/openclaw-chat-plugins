@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { Whisper, checkLink } from "../packages/chat-links/lib/whisper.js";
+import { Whisper, checkLink, looksLikeSong, toSeconds } from "../packages/chat-links/lib/whisper.js";
 
 let fails = 0;
 const ok = (c, l) => { console.log(`  ${c ? "OK " : "BAD"} ${l}`); if (!c) fails++; };
@@ -18,8 +18,11 @@ ok((await checkLink("https://u:p@pod.example/", { check: publicOnly })).error, "
 ok((await checkLink("--exec=rm", { check: publicOnly })).error, "options aren't links");
 
 console.log("transcribing");
-let calls = [], posted = null, tmpSeen = null;
+let calls = [], posted = null, tmpSeen = null, demucsRan = false, info = null;
 const execImpl = (bin, args, _o, cb) => {
+  // ffmpeg (the clip or the smaller upload) and Demucs: fake outputs
+  if (bin === "ffmpeg") { fs.writeFileSync(args.at(-1), "fake small"); return cb(null, "", ""); }
+  if (args.includes("demucs")) { const o = path.join(args[args.indexOf("-o") + 1], "htdemucs", "audio"); fs.mkdirSync(o, { recursive: true }); fs.writeFileSync(path.join(o, "vocals.mp3"), "voc"); demucsRan = true; return cb(null, "", ""); }
   calls.push({ bin, args });
   const out = args[args.indexOf("-o") + 1];
   tmpSeen = path.dirname(out);
@@ -28,6 +31,7 @@ const execImpl = (bin, args, _o, cb) => {
   if (args.at(-1).includes("gone")) return cb(Object.assign(new Error("Command failed: yt-dlp !is_live"), { code: 1 }), "", "ERROR: [youtube] x: Video unavailable");
   if (args.at(-1).includes("nothing")) return cb(new Error("x"), "", "ERROR: Unsupported URL: https://nothing.example/");
   fs.writeFileSync(out.replace("%(ext)s", "m4a"), "fake audio");
+  if (info) fs.writeFileSync(out.replace("%(ext)s", "info.json"), JSON.stringify(info));
   cb(null, "", "");
 };
 let reply = { ok: true, json: async () => ({ text: " Hello and welcome to the show. " }) };
@@ -61,6 +65,43 @@ const n = calls.length;
 ok((await W.transcribe("http://10.0.0.5/a.mp3", { nick: "erin" })).message.includes("isn't a public") && calls.length === n, "private address never downloaded");
 W.busy = true;
 ok((await W.transcribe("https://pod.example/x", { nick: "zed" })).message.includes("Already transcribing"), "one at a time");
+
+console.log("songs and the cloud listener");
+ok(looksLikeSong({ track: "13 Jack O' Lanterns", artist: "Murderland", duration: 123 }), "a track and artist is a song");
+ok(looksLikeSong({ categories: ["Music"], duration: 200 }) && !looksLikeSong({ categories: ["Music"], duration: 3600 }), "the Music category, song-length");
+ok(!looksLikeSong({ categories: ["Education"], duration: 200 }) && !looksLikeSong(null), "a talk isn't");
+ok(toSeconds("1:20") === 80 && toSeconds("1:02:03") === 3723 && toSeconds("45") === 45 && toSeconds("soon") === null, "times read");
+let cloud = [];
+const cfetch = async (url, opts) => {
+  if (url.includes("openrouter")) { const b = JSON.parse(opts.body); cloud.push({ url, b, auth: opts.headers.authorization });
+    return typeof creply === "function" ? creply() : creply; }
+  posted = { url, form: opts.body }; return { ok: true, json: async () => ({ text: "whisper heard this" }) };
+};
+let creply = { ok: true, json: async () => ({ choices: [{ message: { content: "[0:05] Thirteen jack o' lanterns" } }] }) };
+const C = new Whisper({ execImpl, fetchImpl: cfetch, check: publicOnly, cloudKey: "sk-test", demucsPython: "/venv/bin/python" });
+info = { title: "13 Jack O' Lanterns", track: "13 Jack O' Lanterns", artist: "Murderland", categories: ["Music"], duration: 123 };
+demucsRan = false;
+r = await C.transcribe("https://www.youtube.com/watch?v=song1", { isAdmin: true });
+ok(r.ok && r.song && demucsRan && /^Sung words \(cloud model; vocals separated from the music/.test(r.message), "a song: vocals first, then the cloud: " + r.message.split("\n")[0]);
+ok(/Never paste the lyrics/.test(r.message), "and told not to paste the lyrics");
+const c0 = cloud[0];
+ok(c0.auth === "Bearer sk-test" && c0.b.model === "google/gemini-3.7-flash" && c0.b.messages[0].content[1].input_audio.format === "mp3", "audio sent to the cloud model");
+ok(/isolated vocal track of a song, "13 Jack O' Lanterns" by Murderland/.test(c0.b.messages[0].content[0].text), "with the title and artist as a hint");
+info = { title: "A talk", categories: ["Education"], duration: 600 };
+demucsRan = false;
+r = await C.transcribe("https://pod.example/talk2", { isAdmin: true });
+ok(r.ok && !r.song && !demucsRan && /^Transcript \(cloud model;? may have mistakes/.test(r.message) && /verbatim/.test(cloud.at(-1).b.messages[0].content[0].text), "speech: straight to the cloud, no separating: " + r.message.split("\n")[0]);
+r = await C.transcribe("https://pod.example/talk2", { isAdmin: true, song: true, from: "1:20", to: "1:45" });
+ok(demucsRan && /^Sung words from 1:20 to 1:45/.test(r.message), "song: true and a clip: " + r.message.split("\n")[0]);
+creply = { ok: false, status: 502, json: async () => ({}) };
+r = await C.transcribe("https://pod.example/talk3", { isAdmin: true });
+ok(r.ok && /local Whisper; the cloud model said 502, so local Whisper listened instead/.test(r.message) && r.message.includes("whisper heard this"), "the cloud fails: local Whisper takes over: " + r.message.split("\n")[0]);
+info = { title: "Long", categories: ["Education"], duration: 3 * 3600 };
+cloud = [];
+creply = { ok: true, json: async () => ({ choices: [{ message: { content: "cloud" } }] }) };
+r = await C.transcribe("https://pod.example/long2", { isAdmin: true });
+ok(!cloud.length, "too long for the cloud: local Whisper (no upload)");
+info = null;
 
 console.log(fails ? `${fails} FAILED` : "all whisper tests passed");
 process.exit(fails ? 1 : 0);
