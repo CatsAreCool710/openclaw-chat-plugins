@@ -284,6 +284,8 @@ export default definePluginEntry({
       fish: `${p_}fish casts a line (once every 30 seconds). When it nibbles, say reel; a big one fights: slack when it runs, reel when it tires. ` +
         `A thief going for a catch, or a seagull eyeing the bait: anyone say shoo (a gull left alone holds a grudge). ${p_}fish nick tangles your lines: tug fast. ${p_}bait and one (${p_}bait alone lists them, or just say bait worms). ${p_}stop reels in a line nothing's biting. ` +
         `${p_}release lets your last catch go (it may come back bigger), ${p_}give nick fish (junk too: ${p_}give nick boot; ${p_}give nick last for the one you just caught, or just say "give it to nick"), ${p_}creel, ${p_}species, ${p_}fishtale for the one that got away, ${p_}fishstats, ${p_}fishboard. ` +
+        `With what's in your creel: ${p_}eat boot, ${p_}cook salmon (then eat it, or give it away), ${p_}throw boot (out over the water, or ${p_}throw boot at nick; ${p_}throws for the records). ` +
+        `A seagull after your catch: shoo it, or ${p_}cannon, ${p_}seltzer, ${p_}bribe it with something from your creel, or ${p_}grab it with your bare hands (seagull roast!); ${p_}gullwar for the score. ${p_}inv shows everything you've got. ` +
         `Now and then a cast brings up a coin (5, 10, 25, or a rare 50-credit doubloon) for the slots wallet, up to 50 credits a day.`,
       achievements: `Achievements are earned across every game (defuse 10 bombs, land the legend, a week without cussing...) and announced in the channel; each one pays 10 slots credits. ${p_}achievements, or ${p_}achievements nick.`,
       bomb: `${p_}bomb nick hands someone a bomb with 20 seconds to two minutes on the clock; they cut wires by saying a colour (or ${p_}cut red). One wire defuses it, one sets it off, and the rest are tricks: duds, ones that speed the clock up or knock time off, and lucky ones that put time back on. Made friends with a duck? Now and then one waddles over and pecks out a dud for you. ${p_}bombstats. ` +
@@ -303,7 +305,7 @@ export default definePluginEntry({
       "In light and crunchy the bot can also ask an oracle yes or no questions about the world (is the guard asleep?), which can throw in surprises; it never decides what a character does. " +
       `Several players can share a story; whoever started it owns it, and can rename it (${p_}rename New Title), add or remove players, hand it on, or reopen it after it ends. Anyone can leave a story. ${p_}forget removes a person's stories along with their other saved data.`;
     const HELP_ALIAS = { wtffw: "wtfw", bj: "blackjack", bjstats: "blackjack", hit: "blackjack", stand: "blackjack", double: "blackjack", twentyone: "blackjack", slot: "slots", slotstats: "slots", slotmachine: "slots", jackpot: "slots", wordchain: "chain", chainstats: "chain", streaks: "streak", birthdays: "birthday", bday: "birthday", number: "gtn", numbers: "gtn", guess: "gtn", hilo: "gtn", warmer: "gtn", hotcold: "gtn", gtnstats: "gtn", guessthenumber: "gtn", roll: "dice", flip: "dice", coin: "dice", coinflip: "dice", eightball: "8ball", magic8ball: "8ball", fortune: "8ball", cookie: "8ball", fortunecookie: "8ball", rock: "rps", paper: "rps", scissors: "rps", roshambo: "rps", rockpaperscissors: "rps", rpsstats: "rps", wordle: "words", hangman: "words", unscramble: "words", word: "words", wordgames: "words", madlibs: "madlib", poll: "polls",
-      snow: "snowball", snowballs: "snowball", duck: "ducks", bang: "ducks", befriend: "ducks", fishing: "fish", reel: "fish", slack: "fish", bait: "fish", creel: "fish", release: "fish", tug: "fish", shoo: "fish", species: "fish", gift: "fish", fishtale: "fish", tale: "fish", bombs: "bomb", cut: "bomb",
+      snow: "snowball", snowballs: "snowball", duck: "ducks", bang: "ducks", befriend: "ducks", fishing: "fish", reel: "fish", slack: "fish", bait: "fish", creel: "fish", release: "fish", tug: "fish", shoo: "fish", species: "fish", gift: "fish", fishtale: "fish", tale: "fish", eat: "fish", cook: "fish", cannon: "fish", seltzer: "fish", bribe: "fish", grab: "fish", gullwar: "fish", inv: "fish", inventory: "fish", throws: "fish", bombs: "bomb", cut: "bomb",
       duels: "duel", duelstats: "duel", draw: "duel", quickdraw: "duel", swearjar: "jar", swear: "jar", level: "levels", xp: "levels", rr: "roulette", story: "stories", campaign: "stories", campaigns: "stories", adventure: "stories", rpg: "stories", "20": "20q", twentyq: "20q", badges: "achievements", achievement: "achievements", twenty: "20q", questions: "20q" };
     // Every game's stats in one shape (lib/stats.js), written to stats.json each minute for the stats
     // site and anything else that wants them; the help text rides along for the site's commands page.
@@ -582,6 +584,15 @@ export default definePluginEntry({
         }
         case "throw": case "chuck": case "lob": case "hurl": case "fling": {
           // `throw nick a rock: anything that isn't a snowball (`throw nick with no thing is a snowball)
+          // something from the creel ("throw boot", "throw boot at nick", "throw nick boot"): the fishing throw
+          if (on("fishing") && inChan && rawArg.trim()) {
+            const f = outdoor.fish, opts = { present: (t) => present(chan, t) && !optedOut(t), botNick };
+            let m = /^(.+?)\s+at\s+@?(\S+)$/i.exec(rawArg.trim());
+            if (m && f.find(nick, m[1])) return say(f.throwIt(nick, m[1], m[2], opts));
+            m = /^@?(\S+)\s+(.+)$/.exec(rawArg.trim());
+            if (m && present(chan, m[1]) && f.find(nick, m[2]) && !/snow\s*ball/i.test(m[2])) return say(f.throwIt(nick, m[2], m[1], opts));
+            if (!/snow\s*ball/i.test(rawArg) && f.find(nick, rawArg) && !present(chan, rawArg.trim().split(/\s+/)[0])) return say(f.throwIt(nick, rawArg, "", opts));
+          }
           if (!on("snowball")) return null;
           const [who_, ...thing] = rawArg.replace(/^(?:at\s+)?@?/i, "").split(/\s+/);
           if (/^(?:it\s+)?back$/i.test(rawArg.trim())) { const r = outdoor.snow.throwBack({ from: nick, botNick }); return r.quiet ? { reply: r.message } : say(r); }
@@ -682,6 +693,26 @@ export default definePluginEntry({
         case "fishtale": case "tale": return on("fishing") ? say(outdoor.fish.tale(rawArg || nick)) : null;
         case "fishstats": return on("fishing") ? say(outdoor.fish.stats(rawArg || nick)) : null;
         case "fishboard": case "fishscores": return on("fishing") ? say(outdoor.fish.board()) : null;
+        case "eat": { if (!on("fishing")) return null; const r = outdoor.fish.eat(nick, rawArg); return r.quiet ? { reply: r.message } : say(r); }
+        case "cook": { if (!on("fishing")) return null; const r = outdoor.fish.cook(nick, rawArg); return r.quiet ? { reply: r.message } : say(r); }
+        case "throws": return on("fishing") ? say(outdoor.fish.throwBoard()) : null;
+        case "gullwar": case "seagulls": return on("fishing") ? say(outdoor.fish.warStatus()) : null;
+        case "cannon": case "grapeshot": case "seltzer": case "alkaseltzer": case "bribe": case "grab": case "nab": {
+          if (!on("fishing")) return null;
+          if (!inChan) return { reply: "The seagulls are in the channel, not in private messages." };
+          const f = outdoor.fish;
+          const r = name === "grab" || name === "nab" ? f.grab(chan, nick) : name === "bribe" ? f.bribe(chan, nick, rawArg) : name === "seltzer" || name === "alkaseltzer" ? f.seltzer(chan, nick) : f.cannon(chan, nick);
+          return r ? say(r) : { reply: "There's no seagull here right now." };
+        }
+        // everything a player has, across the games
+        case "inv": case "inventory": case "bag": case "pockets": {
+          const who = String(rawArg).trim().replace(/^@/, "").split(/\s+/)[0] || nick;
+          const parts = [];
+          if (on("fishing")) { const c = outdoor.fish.inventory(who); if (c) parts.push(`creel: ${c}`); }
+          for (const x of addons.all("inventory", who)) if (x) parts.push(String(x));
+          if (on("slots")) { const m = /has ([\d,]+) credits?/.exec(slots.credits(who).message); if (m) parts.push(`${m[1]} credits`); }
+          return { reply: parts.length ? `${who}'s stuff: ${parts.join("; ")}.` : `${who} hasn't got anything yet. Go fishing!` };
+        }
         // ---- parlor games: the bomb, Russian roulette, 20 Questions ----
         case "bomb": {
           if (!on("bomb")) return null;
@@ -728,7 +759,10 @@ export default definePluginEntry({
         case "give": {
           if (!on("fishing")) return null;
           const [to, ...what] = rawArg.split(/\s+/);
-          return say(outdoor.fish.give(nick, to, what.join(" "), { present: (t) => present(chan, t), botNick }));
+          const r = outdoor.fish.give(nick, to, what.join(" "), { present: (t) => present(chan, t), botNick });
+          const react = r.ok && !r.junk && Object.entries(cfg.fishGiftReactions ?? {}).find(([k]) => low(k) === low(String(to).replace(/^@/, "")))?.[1];
+          if (react?.length) r.message += ` ${String(react[Math.floor(Math.random() * react.length)])}`;
+          return say(r);
         }
         case "rules": {
           if (!on("stories")) return null;
@@ -1056,6 +1090,7 @@ export default definePluginEntry({
       "status", "scores", "score", "board", "tiles", "results", "close", "snowball", "snow", "throw", "throwback", "snowstats", "snowscores", "ducks", "duck", "bang", "shoot",
       "befriend", "friend", "duckart", "duckstats", "fish", "cast", "reel", "slack", "shoo", "tug", "bait", "release", "creel", "species", "fishdex", "collection", "gift",
       "fishstats", "fishboard", "fishtale", "tale", "bomb", "cut", "bombstats", "roulette", "roulettestats", "give",
+      "eat", "cook", "cannon", "grapeshot", "seltzer", "alkaseltzer", "bribe", "grab", "nab", "gullwar", "seagulls", "inv", "inventory", "bag", "pockets", "throws",
       "rules", "reroll", "luck", "track", "achievements", "rename", "recap", "20q", "twentyq", "duel", "accept", "decline", "duelstats", "draw", "fire",
       "jar", "swearjar", "wtfw", "wtffw", "slots", "slot", "slotstats", "bj", "blackjack", "bjstats", "hit", "stand", "double", "chuck", "lob", "hurl", "fling", "quickdraw", "challenge", "twenty", "rank", "previously",
       "duckscores", "fishscores", "bombscores", "duelscores", "20qscores", "level", "levels", "xp", "rspin", "rps", "rpsstats", "bingo", "chain", "wordchain", "chainstats", "streak", "streaks", "title", "birthday", "bday", "birthdays", "gtn", "guess", "gtnstats", "hilo", "warmer", "hotcold", "roll", "dice", "flip", "coin", "coinflip", "8ball", "eightball", "fortune", "cookie", "fortunecookie", "5050", "fifty", "play", "rr", "rrstats", "bef"]);
@@ -1066,7 +1101,7 @@ export default definePluginEntry({
     const NOT_PLAY = new Set(["help", "games", "commands", "status", "scores", "score", "level", "levels", "xp", "rank", "achievements", "achievement", "badges",
       "streak", "streaks", "title", "birthday", "bday", "birthdays", "duelstats", "duelscores", "rpsstats", "gtnstats", "chainstats", "jar", "swearjar", "cussjar", "wtfw", "wtffw", "slotstats", "bjstats",
       "snowstats", "snowscores", "duckstats", "duckscores", "fishstats", "fishboard", "fishscores", "creel", "species", "fishdex", "collection", "bombstats", "bombscores",
-      "roulettestats", "rrstats", "20qscores", "board", "results", "duckart", "tiles", "previously"]);
+      "gullwar", "seagulls", "inv", "inventory", "bag", "pockets", "throws", "roulettestats", "rrstats", "20qscores", "board", "results", "duckart", "tiles", "previously"]);
     function editDistance(a, b) {
       if (Math.abs(a.length - b.length) > 1) return 2;
       const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);

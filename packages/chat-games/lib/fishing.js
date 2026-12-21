@@ -128,6 +128,32 @@ const GULL_MISSES = [
   (n) => `${n} grabs the shotgun by the wrong end. The seagull waits politely.`,
 ];
 const THIEVES = [{ name: "seagull", upTo: 10, verb: "flaps off" }, { name: "bald eagle", upTo: 40, verb: "flies off" }, { name: "brown bear", upTo: Infinity, verb: "lumbers off" }];
+// The seagull war: the Boss Gull turns up when the gulls are winning (or now and then), doesn't shoo,
+// and takes two shotgun hits; a cannon, Alka-Seltzer or a bribe works on it like on any gull
+const BOSS_GULL = "Boss Gull";
+const BOSS_CHANCE = 0.08;
+const CANNON_HIT = 0.75;
+const SELTZER_WORKS = 0.7;
+// eating, cooking and throwing what's in the creel (a catch can bring its own lines: eat, dish)
+const GROSS = [
+  (n, w) => `${n} eats the ${w}. Crunchy.`,
+  (n, w) => `${n} eats the ${w}. Nobody stops them. Nobody could have.`,
+  (n, w) => `${n} chews on the ${w} for a long, thoughtful minute, then swallows. That's going to come out later.`,
+  (n, w) => `${n} takes a bite of the ${w}, and it fights back a little.`,
+  (n, w) => `${n} eats the ${w} like it's a granola bar. The dock goes quiet.`,
+];
+const RAW = [
+  (n, w) => `${n} bites straight into the raw ${w}. Sushi, technically.`,
+  (n, w) => `${n} eats the ${w} raw, scales and all, like a bear. The bears are impressed.`,
+];
+const MEAL = [
+  (n, w) => `${n} digs into the ${w}. Honestly? Delicious.`,
+  (n, w) => `${n} eats the ${w} right off the dock. Chef's kiss.`,
+  (n, w) => `${n} polishes off the ${w} and licks the plate.`,
+];
+const GULL_DISHES = ["seagull roast", "beach chicken", "seagull wings, extra hot", "seagull pot pie"];
+const DISHES = ["pan-fried {f}", "{f} chowder", "smoked {f}", "beer-battered {f}", "{f} tacos", "grilled {f}", "{f} on a stick, campfire style"];
+const BODY = ["chest", "back", "forehead", "lap", "elbow", "shin"];
 
 export class Fishing {
   constructor(store, { rand = Math.random, now = () => Date.now(), cooldownMs = 30_000, nothingChance = 0.15, biteChance = 0.5,
@@ -270,8 +296,14 @@ export class Fishing {
   #landed(nick, chan, c, lbs, tag, { lead, timed = false, out = "" }) {
     if (timed && chan && lbs >= this.thiefMinLbs && !this.thieves.has(low(chan)) && this.rand() < this.thiefChance) {
       const thief = THIEVES.find((x) => lbs <= x.upTo);
-      const message = `${lead} ${an(c.name)} ${c.name}, ${lbs} pounds! But ${an(thief.name)} ${thief.name} is going for it: anyone, shoo it off!${out}`;
-      this.thieves.set(low(chan), { chan, nick, c, lbs, tag, thief, ...this.#cue(message) });
+      const w = this.#war, me = w.by[low(nick)];
+      const boss = thief.name === "seagull" && (w.gulls - w.people >= 3 || this.rand() < BOSS_CHANCE);
+      // a gull that remembers: whoever has shot a lot of them gets told it's personal
+      const grudge = thief.name === "seagull" && (me?.shot ?? 0) >= 3 ? ` It recognizes ${nick}. This one's personal.` : "";
+      const message = boss
+        ? `${lead} ${an(c.name)} ${c.name}, ${lbs} pounds! But the ${BOSS_GULL} is going for it: twice the size of any seagull, and it doesn't shoo. Shoot it twice, cannon it, feed it Alka-Seltzer, or bribe it!${out}`
+        : `${lead} ${an(c.name)} ${c.name}, ${lbs} pounds! But ${an(thief.name)} ${thief.name} is going for it: anyone, shoo it off!${grudge}${out}`;
+      this.thieves.set(low(chan), { chan, nick, c, lbs, tag, thief, boss, ...this.#cue(message) });
       return { ok: true, thief: thief.name, message };
     }
     return { ok: true, big: Boolean(c.big), legend: Boolean(c.legend), message: `${lead} ${an(c.name)} ${c.name}, ${lbs} pounds!${this.#credit(nick, c, lbs, tag)}${out}` };
@@ -363,9 +395,11 @@ export class Fishing {
       this.gulls.delete(low(chan));
       return { ok: true, message: `${nick} shoos the seagull off. It flaps away over the water, squawking about it.` };
     }
+    if (t.boss) return { ok: true, message: `${nick} waves their arms at the ${BOSS_GULL}. It doesn't shoo. It looks at ${nick} like ${nick} is the one who should leave.` };
     this.thieves.delete(low(chan));
     const self = low(nick) === low(t.nick);
     if (!self) { const s = this.#p(nick); s.saves = (s.saves ?? 0) + 1; }
+    if (t.thief.name === "seagull") this.#won(nick, "shoo");
     return { ok: true, message: `${self ? `${nick} shoos the ${t.thief.name} off and keeps` : `${nick} shoos the ${t.thief.name} off, and ${t.nick} keeps`} the ${t.c.name}, ${t.lbs} pounds!${this.#credit(t.nick, t.c, t.lbs, t.tag)}` };
   }
 
@@ -398,13 +432,18 @@ export class Fishing {
         const s_ = this.#p(nick);
         s_.gullMisses = (s_.gullMisses ?? 0) + 1;
         this.store.save();
-        return { ok: true, missed: true, message: `${pickOne(GULL_MISSES, this.rand)(nick)} It's still going for the ${t.c.name}: shoo it!` };
+        return { ok: true, missed: true, message: `${pickOne(GULL_MISSES, this.rand)(nick)} It's still going for the ${t.c.name}: ${t.boss ? "get it!" : "shoo it!"}` };
+      }
+      if (t.boss && !t.hit) {
+        t.hit = true;
+        return { ok: true, message: `BOOM! ${nick} hits the ${BOSS_GULL}. It loses a few feathers and gets angrier. One more hit!` };
       }
       this.thieves.delete(low(chan));
+      this.#won(nick, "shotgun", t.boss);
       const s = this.#p(nick);
       s.gullsShot = (s.gullsShot ?? 0) + 1;
       if (low(nick) !== low(t.nick)) s.saves = (s.saves ?? 0) + 1;
-      return { ok: true, message: `BOOM! ${nick} takes a shotgun to the seagull, and it's nothing but drifting feathers. ${low(nick) === low(t.nick) ? `${nick} keeps` : `${t.nick} keeps`} the ${t.c.name}, ${t.lbs} pounds!${this.#credit(t.nick, t.c, t.lbs, t.tag)}` };
+      return { ok: true, message: `BOOM! ${nick} takes a shotgun to the ${t.boss ? BOSS_GULL : "seagull"}, and it's nothing but drifting feathers. ${low(nick) === low(t.nick) ? `${nick} keeps` : `${t.nick} keeps`} the ${t.c.name}, ${t.lbs} pounds!${this.#credit(t.nick, t.c, t.lbs, t.tag)}` };
     }
     if (!this.gullHere(chan)) return null;
     const g = this.gulls.get(low(chan));
@@ -419,7 +458,7 @@ export class Fishing {
     }
     this.gulls.delete(low(chan));
     s.gullsShot = (s.gullsShot ?? 0) + 1;
-    this.store.save();
+    this.#won(nick, "shotgun");
     return { ok: true, message: `BOOM! ${nick} grabs a shotgun and blasts the seagull that was eyeing the bait. A few feathers drift down onto the water.` };
   }
 
@@ -507,8 +546,10 @@ export class Fishing {
       this.thieves.delete(ch);
       const p = this.#p(t.nick);
       p.stolen = (p.stolen ?? 0) + 1;
+      if (t.thief.name === "seagull") { this.#war.gulls++; if (t.boss) this.#war.bossWins = (this.#war.bossWins ?? 0) + 1; }
       this.store.save();
-      posts.push({ chan: ch, text: `Nobody shooed it: the ${t.thief.name} ${t.thief.verb} with ${t.nick}'s ${t.c.name}.` });
+      posts.push({ chan: ch, text: t.boss ? `Nobody stopped it: the ${BOSS_GULL} flaps off with ${t.nick}'s ${t.c.name}, slowly, so everyone can watch.`
+        : `Nobody shooed it: the ${t.thief.name} ${t.thief.verb} with ${t.nick}'s ${t.c.name}.` });
     }
     for (const [ch, g] of this.tangles) {
       if (!g.armed || now <= g.deadline) continue;
@@ -587,9 +628,9 @@ export class Fishing {
   creel(nick) {
     const p = this.#s.players[low(cleanNick(nick))];
     if (!p?.creel?.length) return { ok: true, message: `${cleanNick(nick)}'s creel is empty.` };
-    const list = [...p.creel].sort((a, b) => b.lbs - a.lbs).slice(0, 10).map((f) => `${f.junk ? `${an(f.name)} ${f.name}` : `${f.name} ${f.lbs}`}${f.from ? ` (from ${f.from})` : ""}`);
-    const nf = p.creel.filter((f) => !f.junk).length, nj = p.creel.length - nf;
-    const count = [nf ? plural(nf, "fish", "fish") : "", nj ? plural(nj, "piece") + " of junk" : ""].filter(Boolean).join(" and ");
+    const list = [...p.creel].sort((a, b) => b.lbs - a.lbs).slice(0, 10).map((f) => `${f.dish ? `a plate of ${f.name}` : f.junk ? `${an(f.name)} ${f.name}` : `${f.name} ${f.lbs}`}${f.from ? ` (from ${f.from})` : ""}`);
+    const nd = p.creel.filter((f) => f.dish).length, nf = p.creel.filter((f) => !f.junk && !f.dish).length, nj = p.creel.length - nf - nd;
+    const count = [nf ? plural(nf, "fish", "fish") : "", nj ? plural(nj, "piece") + " of junk" : "", nd ? plural(nd, "dish", "dishes") : ""].filter(Boolean).join(", ");
     return { ok: true, message: `${p.nick}'s creel (${count}): ${list.join(", ")}${p.creel.length > 10 ? ", and more" : ""}.` };
   }
   release(nick) {
@@ -631,14 +672,14 @@ export class Fishing {
     return this.#hand(p, f, from, t);
   }
   #hand(p, f, from, t) {
-    if (f.junk) {
+    if (f.junk || f.dish) {
       p.creel.splice(p.creel.indexOf(f), 1);
       const q = this.#p(t);
       q.creel.push({ ...f, from });
       if (q.creel.length > this.creelMax) q.creel.splice(q.creel.indexOf(q.creel.reduce((a, b) => (b.lbs < a.lbs ? b : a))), 1);
       p.junkGiven = (p.junkGiven ?? 0) + 1;
       this.store.save();
-      return { ok: true, message: `${from} hands ${t} ${an(f.name)} ${f.name}. How thoughtful.` };
+      return { ok: true, junk: true, message: f.dish ? `${from} hands ${t} a plate of ${f.name}. Dinner's served.` : `${from} hands ${t} ${an(f.name)} ${f.name}. How thoughtful.` };
     }
     p.creel.splice(p.creel.indexOf(f), 1);
     const q = this.#p(t);
@@ -648,6 +689,229 @@ export class Fishing {
     q.received = (q.received ?? 0) + 1;
     this.store.save();
     return { ok: true, message: `${from} gives ${t} ${an(f.name)} ${f.name}, ${f.lbs} pounds.` };
+  }
+  // ---- what's in the creel: find, eat, cook, throw ----
+  // the creel item someone means ("boot", "the sockeye", "junk", "biggest"), or null
+  find(nick, what) {
+    const p = this.#s.players[low(cleanNick(nick))];
+    if (!p?.creel?.length) return null;
+    const w = low(String(what ?? "").replace(/^(?:a|an|the|my|that|this|some)\s+/i, "").replace(/^plate of\s+/i, "").trim());
+    if (!w) return null;
+    const junkWord = /^(?:junk|trash|garbage|rubbish)$/.test(w), fishWord = /^(?:fish|catch)$/.test(w);
+    const pool = p.creel.filter((f) => w === "biggest" || (junkWord && f.junk) || (fishWord && !f.junk && !f.dish) || low(f.name).includes(w) ||
+      (!f.junk && !f.dish && w.includes(low(f.name).split(" ")[0])) || low(f.name).split(/\s+/).some((x) => x.length >= 4 && w.split(/\s+/).includes(x)));
+    return pool.length ? pool.reduce((a, b) => (b.lbs > a.lbs ? b : a)) : null;
+  }
+  #out(p, f) {
+    p.creel.splice(p.creel.indexOf(f), 1);
+    if (!f.junk && !f.dish) p.total = Math.max(0, r1(p.total - f.lbs));
+    const r = this.recent.get(low(p.nick));
+    if (r && r.name === f.name && r.lbs === f.lbs && r.at === f.at) this.recent.delete(low(p.nick));
+  }
+  #catchOf(name) { return CATCHES.find((c) => c.name === name); }
+  eat(nick, what) {
+    const p = this.#p(nick);
+    const f = this.find(nick, what || "biggest");
+    if (!f) return { ok: false, quiet: true, message: what ? `There's no ${what} in your creel, ${nick}.` : `Your creel is empty, ${nick}.` };
+    this.#out(p, f);
+    const c = this.#catchOf(f.dish ? f.of : f.name);
+    let message;
+    if (f.dish) { p.meals = (p.meals ?? 0) + 1; message = pickOne(MEAL, this.rand)(nick, f.name); }
+    else if (f.junk) { p.junkEaten = (p.junkEaten ?? 0) + 1; message = c?.eat ? `${nick} eats the ${f.name}. ${c.eat}` : pickOne(GROSS, this.rand)(nick, f.name); }
+    else { p.rawEaten = (p.rawEaten ?? 0) + 1; message = pickOne(RAW, this.rand)(nick, `${f.lbs} pound ${f.name}`); }
+    this.store.save();
+    return { ok: true, message };
+  }
+  cook(nick, what) {
+    const p = this.#p(nick);
+    const f = this.find(nick, what || "fish");
+    if (!f) return { ok: false, quiet: true, message: what ? `There's no ${what} in your creel, ${nick}.` : `You haven't got a fish to cook, ${nick}.` };
+    if (f.dish) return { ok: false, quiet: true, message: `The ${f.name} is already cooked, ${nick}. Eat it!` };
+    if (f.junk) return { ok: true, message: `${nick} tries to cook the ${f.name}. It doesn't get any more edible, just hotter.` };
+    this.#out(p, f);
+    if (this.rand() < 0.15) {
+      p.burnt = (p.burnt ?? 0) + 1;
+      const name = `charcoal lump that used to be a ${f.name}`;
+      p.creel.push({ name, lbs: 0, junk: true, at: this.now() });
+      this.store.save();
+      return { ok: true, message: `${nick} cooks the ${f.name}, looks away for one second, and now it's ${an(name)} ${name}. It goes back in the creel, out of respect.` };
+    }
+    const c = this.#catchOf(f.name);
+    const dish = c?.dish ?? (f.name === "seagull" ? pickOne(GULL_DISHES, this.rand) : pickOne(DISHES, this.rand).replace("{f}", f.name));
+    p.cooked = (p.cooked ?? 0) + 1;
+    p.creel.push({ name: dish, lbs: 0, dish: true, of: f.name, at: this.now() });
+    this.store.save();
+    return { ok: true, message: `${nick} cooks the ${f.lbs} pound ${f.name} into ${dish}. It's in the creel, still warm: eat it, or give it to somebody.` };
+  }
+  // throw a creel item: at someone here (it may land in their creel) or out into the water, measured in feet
+  throwIt(nick, what, at = "", { present, botNick } = {}) {
+    const p = this.#p(nick);
+    const f = this.find(nick, what);
+    if (!f) return { ok: false, quiet: true, message: `There's no ${what || "anything"} in your creel to throw, ${nick}.` };
+    const t = cleanNick(at);
+    if (t && low(t) === low(nick)) return { ok: false, quiet: true, message: `You can't throw it at yourself, ${nick}. Well. You can. But no.` };
+    if (t && botNick && low(t) === low(botNick)) return { ok: false, quiet: true, message: "I'm not in range. Lucky me." };
+    if (t && present && !present(t)) return { ok: false, quiet: true, message: `${t} hasn't said anything here lately.` };
+    this.#out(p, f);
+    const c = this.#catchOf(f.dish ? f.of : f.name);
+    // a light thing flies further; a big fish barely leaves the dock
+    const heavy = !f.junk && !f.dish ? Math.min(0.8, f.lbs / 120) : 0;
+    const ft = Math.max(3, Math.round((15 + this.rand() * 75) * (1 - heavy) * (c?.throwBoost ?? 1)));
+    p.thrown = (p.thrown ?? 0) + 1;
+    const kind = f.dish ? "plate of food" : f.name;
+    const rec = (this.#s.throws ??= {});
+    const prev = rec[kind];
+    const record = !prev || ft > prev.ft;
+    if (record) rec[kind] = { nick, ft, at: this.now() };
+    const recNote = !prev ? ` That sets the mark for throwing ${an(kind)} ${kind}.` : record ? ` A new channel record for throwing ${an(kind)} ${kind}, beating ${prev.nick}'s ${prev.ft} feet!` : "";
+    const thing = f.dish ? `plate of ${f.name}` : f.name;
+    let message;
+    if (t && this.rand() < 0.55) {
+      const q = this.#p(t);
+      q.hitBy = (q.hitBy ?? 0) + 1;
+      p.hits = (p.hits ?? 0) + 1;
+      const keep = this.rand() < 0.5;
+      if (keep) q.creel.push({ ...f, from: nick });
+      if (q.creel.length > this.creelMax) q.creel.splice(q.creel.indexOf(q.creel.reduce((a, b) => (b.lbs < a.lbs ? b : a))), 1);
+      message = `${nick} throws the ${thing} ${ft} feet and hits ${t} square in the ${pickOne(BODY, this.rand)}!${keep ? ` It drops into ${t}'s creel. Finders keepers.` : " It bounces off into the water."}${recNote}`;
+    } else if (t) message = `${nick} throws the ${thing} at ${t}. It sails ${ft} feet, misses by a mile, and plops into the water.${recNote}`;
+    else message = `${nick} hurls the ${thing} out over the water: ${ft} feet!${recNote}`;
+    this.store.save();
+    return { ok: true, message };
+  }
+  throwBoard() {
+    const rec = Object.entries(this.#s.throws ?? {}).sort((a, b) => b[1].ft - a[1].ft).slice(0, 6);
+    if (!rec.length) return { ok: true, message: "Nobody has thrown anything out of their creel yet." };
+    return { ok: true, message: `Longest throws: ${rec.map(([k, r]) => `${an(k)} ${k}, ${r.ft} feet by ${r.nick}`).join("; ")}.` };
+  }
+
+  // ---- the seagull war ----
+  get #war() {
+    const w = (this.#s.gullWar ??= { gulls: 0, people: 0, bosses: 0, weapons: {}, by: {} });
+    w.weapons ??= {}; w.by ??= {};
+    return w;
+  }
+  // a gull beaten, by whom and with what
+  #won(nick, weapon, boss = false) {
+    const w = this.#war;
+    w.people++;
+    w.weapons[weapon] = (w.weapons[weapon] ?? 0) + 1;
+    const b = (w.by[low(nick)] ??= { nick, shot: 0 });
+    b.nick = nick;
+    if (weapon !== "shoo") b.shot++;
+    b[weapon] = (b[weapon] ?? 0) + 1;
+    if (boss) { w.bosses++; b.bosses = (b.bosses ?? 0) + 1; const p = this.#p(nick); p.bossGulls = (p.bossGulls ?? 0) + 1; }
+    this.store.save();
+  }
+  // the gull someone's after here: a seagull thief, or one eyeing the bait ({ t } or { g }), or null
+  #gullTarget(chan) {
+    const t = this.thieves.get(low(chan));
+    if (t) return { t };
+    this.#gullGone(chan);
+    const g = this.gulls.get(low(chan));
+    return g ? { g } : null;
+  }
+  #kept(nick, t, how) {
+    this.thieves.delete(low(t.chan));
+    if (low(nick) !== low(t.nick)) { const s = this.#p(nick); s.saves = (s.saves ?? 0) + 1; }
+    return ` ${low(nick) === low(t.nick) ? `${nick} keeps` : `${t.nick} keeps`} the ${t.c.name}, ${t.lbs} pounds!${this.#credit(t.nick, t.c, t.lbs, t.tag)}`;
+  }
+  cannon(chan, nick) {
+    const x = this.#gullTarget(chan);
+    if (!x) return null;
+    const { t, g } = x;
+    if (t && t.thief.name === "bald eagle") return { ok: true, message: `${nick} wheels the cannon around at the bald eagle, and everyone in the channel tackles ${nick}. Shoo it instead!` };
+    if (t && t.thief.name === "brown bear") return { ok: true, message: `${nick} fires grapeshot at the brown bear. It catches the cannonball in its mouth, chews, and swallows. Now it wants dessert. Shoo it!` };
+    const o = t ?? g;
+    o.cannonBy ??= new Set();
+    if (o.cannonBy.has(low(nick))) return { ok: true, message: `${nick}'s cannon is still reloading. Try something else!` };
+    o.cannonBy.add(low(nick));
+    const who = t?.boss ? `the ${BOSS_GULL}` : "the seagull";
+    if (this.rand() >= CANNON_HIT) return { ok: true, missed: true, message: `KABOOM! ${nick} fires grapeshot at ${who} and sinks a passing canoe instead. ${who[0].toUpperCase() + who.slice(1)} didn't even flinch.` };
+    if (g) { this.gulls.delete(low(chan)); this.#won(nick, "cannon"); return { ok: true, message: `KABOOM! ${nick} loads the cannon with grapeshot and fires. Where the seagull was, there's now a small cloud of feathers. Overkill? Never.` }; }
+    this.#won(nick, "cannon", t.boss);
+    // grapeshot isn't gentle: now and then the catch goes too
+    if (this.rand() < 0.25) {
+      this.thieves.delete(low(chan));
+      const p = this.#p(t.nick);
+      p.stolen = (p.stolen ?? 0) + 1;
+      this.store.save();
+      return { ok: true, message: `KABOOM! ${nick} fires grapeshot and takes out ${who}. Also the ${t.c.name}. It's fish paste now. Victory?` };
+    }
+    return { ok: true, message: `KABOOM! ${nick} fires grapeshot and ${who} is gone in a burst of feathers.${this.#kept(nick, t, "cannon")}` };
+  }
+  seltzer(chan, nick) {
+    const x = this.#gullTarget(chan);
+    if (!x) return null;
+    const { t, g } = x;
+    if (t && t.thief.name !== "seagull") return { ok: true, message: `The ${t.thief.name} sniffs ${nick}'s Alka-Seltzer and ignores it. Shoo it!` };
+    const o = t ?? g;
+    o.seltzerBy ??= new Set();
+    if (o.seltzerBy.has(low(nick))) return { ok: true, message: `${nick} is out of Alka-Seltzer.` };
+    o.seltzerBy.add(low(nick));
+    const who = t?.boss ? `the ${BOSS_GULL}` : "the seagull";
+    if (this.rand() >= SELTZER_WORKS) return { ok: true, missed: true, message: `${nick} tosses ${who} an Alka-Seltzer. It sniffs it, and spits it back at ${nick}. Fizzing.` };
+    if (g) { this.gulls.delete(low(chan)); this.#won(nick, "Alka-Seltzer"); return { ok: true, message: `${nick} tosses the seagull an Alka-Seltzer. It gulps it down, flaps off over the water, and goes pop. Plop, plop, fizz, fizz.` }; }
+    this.#won(nick, "Alka-Seltzer", t.boss);
+    return { ok: true, message: `${nick} tosses ${who} an Alka-Seltzer. It gulps it down, takes off, and explodes over the water. Plop, plop, fizz, fizz.${this.#kept(nick, t, "Alka-Seltzer")}` };
+  }
+  // give the gull something else from your creel, so it leaves the catch alone
+  bribe(chan, nick, what = "") {
+    const x = this.#gullTarget(chan);
+    if (!x) return null;
+    const { t, g } = x;
+    if (t && t.thief.name !== "seagull") return { ok: true, message: `The ${t.thief.name} can't be bought. Shoo it!` };
+    const p = this.#p(nick);
+    const f = this.find(nick, what || "junk") ?? (!what ? this.find(nick, "biggest") : null);
+    if (!f) return { ok: true, message: `${nick} pats their pockets: nothing in the creel to bribe it with${what ? ` called ${what}` : ""}.` };
+    this.#out(p, f);
+    const thing = f.dish ? `plate of ${f.name}` : f.name;
+    if (g) { this.gulls.delete(low(chan)); this.#won(nick, "bribe"); return { ok: true, message: `${nick} tosses the seagull the ${thing}. It grabs it and flaps off, satisfied. For now.` }; }
+    this.#won(nick, "bribe", t.boss);
+    const who = t.boss ? `The ${BOSS_GULL}` : "The seagull";
+    return { ok: true, message: `${nick} offers the ${thing}. ${who} considers it, takes it, and leaves.${this.#kept(nick, t, "bribe")}` };
+  }
+  // grab the gull with your bare hands: it goes in the creel, to cook (a seagull isn't a species)
+  grab(chan, nick) {
+    const x = this.#gullTarget(chan);
+    if (!x) return null;
+    const { t, g } = x;
+    if (t && t.thief.name !== "seagull") return { ok: true, message: `${nick} lunges at the ${t.thief.name}. Bad idea. Very bad idea. Shoo it!` };
+    const o = t ?? g;
+    o.grabBy ??= new Set();
+    if (o.grabBy.has(low(nick))) return { ok: true, message: `${nick} already tried. The gull is keeping its distance from ${nick} now.` };
+    o.grabBy.add(low(nick));
+    if (t?.boss || this.rand() >= 0.4) return { ok: true, missed: true, message: `${nick} dives for the ${t?.boss ? BOSS_GULL : "seagull"} and gets a face full of feathers and a peck on the nose. It's still there.` };
+    const lbs = r1(1.5 + this.rand() * 2.5);
+    const p = this.#p(nick);
+    p.creel.push({ name: "seagull", lbs, at: this.now() });
+    if (p.creel.length > this.creelMax) p.creel.splice(p.creel.indexOf(p.creel.reduce((a, b) => (b.lbs < a.lbs ? b : a))), 1);
+    p.gullsGrabbed = (p.gullsGrabbed ?? 0) + 1;
+    if (g) { this.gulls.delete(low(chan)); this.#won(nick, "bare hands"); return { ok: true, message: `${nick} snatches the seagull right out of the air! ${lbs} pounds of angry bird, into the creel. Cook it, if you dare.` }; }
+    this.#won(nick, "bare hands");
+    return { ok: true, message: `${nick} grabs the seagull mid-heist! ${lbs} pounds of angry bird, into the creel.${this.#kept(nick, t, "grab")}` };
+  }
+  warStatus() {
+    const w = this.#war;
+    if (!w.gulls && !w.people) return { ok: true, message: "The seagull war hasn't started yet. Give it time." };
+    const lead = w.gulls > w.people ? "The seagulls are winning." : w.people > w.gulls ? "The channel is winning." : "It's a dead heat.";
+    const weapons = Object.entries(w.weapons).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(", ");
+    const top = Object.values(w.by).sort((a, b) => b.shot - a.shot).filter((b) => b.shot).slice(0, 3).map((b) => `${b.nick} ${b.shot}`).join(", ");
+    return { ok: true, message: `The seagull war: gulls ${w.gulls}, channel ${w.people}. ${lead}${w.bosses ? ` The ${BOSS_GULL} has been beaten ${plural(w.bosses, "time")}.` : ""}` +
+      `${w.bossWins ? ` It has won ${plural(w.bossWins, "time")}.` : ""}${weapons ? ` Weapons: ${weapons}.` : ""}${top ? ` Most gulls downed: ${top}.` : ""}` };
+  }
+  // for a player's inventory: what's in their creel, grouped
+  inventory(nick) {
+    const p = this.#s.players[low(cleanNick(nick))];
+    if (!p?.creel?.length) return "";
+    const groups = new Map();
+    for (const f of p.creel) {
+      const k = f.dish ? `plate of ${f.name}` : f.name;
+      const g = groups.get(k) ?? { n: 0, lbs: 0, fish: !f.junk && !f.dish };
+      g.n++; g.lbs = Math.max(g.lbs, f.lbs);
+      groups.set(k, g);
+    }
+    return [...groups.entries()].sort((a, b) => b[1].lbs - a[1].lbs).map(([k, g]) => g.fish ? `${g.n > 1 ? `${g.n} ${k} (biggest ${g.lbs})` : `${k} ${g.lbs}`}` : `${g.n > 1 ? `${g.n}× ` : ""}${k}`).join(", ");
   }
   collection(nick) {
     const p = this.#s.players[low(cleanNick(nick))];

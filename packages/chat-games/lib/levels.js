@@ -14,7 +14,7 @@ export const XP = {
   words: { wins: 15 },
   snowball: { thrown: 1, hits: 2, crits: 3, yellow: 2, things: 1, returns: 2 },
   ducks: { shot: 5, friends: 5 },
-  fish: { casts: 1, fish: 3, legends: 50, released: 2, saves: 4, tugWins: 5, given: 2, gullsShot: 2 },
+  fish: { casts: 1, fish: 3, legends: 50, released: 2, saves: 4, tugWins: 5, given: 2, gullsShot: 2, cooked: 1, bossGulls: 8, gullsGrabbed: 3 },
   bomb: { defused: 10, boom: 2, sent: 1 },
   roulette: { pulls: 1 },
   "20q": { wins: 15 },

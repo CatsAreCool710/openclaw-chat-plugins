@@ -90,6 +90,11 @@
           "examples": { "type": "array", "items": { "type": "string" }, "description": "Their own lines, for the shape only" }
         }
       },
+      "fishGiftReactions": {
+        "type": "object",
+        "description": "A line or two said when someone is given a fish, by their nick: { nick: [\"line\", ...] } (for someone who feels strongly about fish).",
+        "additionalProperties": { "type": "array", "items": { "type": "string" } }
+      },
       "wtfwStyles": {
         "type": "object",
         "description": "Extra weather styles people can ask for by name (\"wtffw fargo <name>\"): { key: { names: [...], how: \"as ...\" } }.",
