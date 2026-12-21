@@ -32,6 +32,7 @@ export const DEFAULTS = {
   demucsModel: "htdemucs",
   demucsDevice: "cpu",
   songMaxMinutes: 15,
+  demucsThreads: 12,
   // full transcripts saved here and linked (transcriptUrl + "/" + id); empty: not saved
   transcriptDir: "",
   transcriptUrl: "",
@@ -142,9 +143,24 @@ export class Whisper {
     }
   }
 
-  #run(bin, args, timeout) {
-    return new Promise((resolve, reject) => this.exec(bin, args, { timeout, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) =>
-      (err ? reject(Object.assign(new Error(String(stderr || err.message).slice(-300)), { killed: err.killed })) : resolve(stdout))));
+  #run(bin, args, timeout, { env = undefined, both = false } = {}) {
+    return new Promise((resolve, reject) => this.exec(bin, args, { timeout, maxBuffer: 4 * 1024 * 1024, ...(env ? { env } : {}) }, (err, stdout, stderr) =>
+      (err ? reject(Object.assign(new Error(String(stderr || err.message).slice(-300)), { killed: err.killed })) : resolve(both ? `${stdout}\n${stderr}` : stdout))));
+  }
+  // average loudness of a file in dB (ffmpeg volumedetect), or null
+  async #loudness(file) {
+    const out = await this.#run(this.ffmpegBin, ["-hide_banner", "-nostats", "-i", file, "-af", "volumedetect", "-f", "null", "-"], 120_000, { both: true });
+    const m = /mean_volume:\s*(-?[\d.]+|-inf) dB/.exec(out);
+    return m ? (m[1] === "-inf" ? -120 : Number(m[1])) : null;
+  }
+  // Is there music under the voice? Demucs on 24 seconds from the middle: a talk, sketch or
+  // audiobook (which pages often file under Music too) leaves almost nothing but the voice.
+  async #hasMusic(file, dir, duration) {
+    const sample = await this.#prepare(file, dir, { from: Math.max(0, Math.floor((duration || 48) / 2) - 12), to: Math.max(24, Math.floor((duration || 48) / 2) + 12), name: "sample.mp3" });
+    const stems = await this.#vocals(sample, dir, "sample-stems", true);
+    const [v, m] = [await this.#loudness(stems.vocals), await this.#loudness(stems.rest)];
+    if (v == null || m == null) return true;
+    return m > -38 && v - m < 16;
   }
   // a clip (from/to in seconds) and/or a smaller mono file for uploading; returns the new path
   async #prepare(file, dir, { from = null, to = null, name = "clip.mp3" } = {}) {
@@ -159,13 +175,15 @@ export class Whisper {
     return out;
   }
   // the vocals of a song, pulled out with Demucs (two stems: vocals and everything else)
-  async #vocals(file, dir) {
-    const out = path.join(dir, "stems");
-    await this.#run(this.demucsPython, ["-m", "demucs", "--two-stems", "vocals", "-n", this.demucsModel, "-d", this.demucsDevice, "--mp3", "-o", out, file], 900_000);
-    const find = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? find(path.join(d, e.name)) : e.name === "vocals.mp3" ? [path.join(d, e.name)] : []));
-    const v = find(out)[0];
+  async #vocals(file, dir, sub = "stems", both = false) {
+    const out = path.join(dir, sub);
+    // niced and on a few threads, so the rest of the bot keeps answering meanwhile
+    const env = { ...process.env, OMP_NUM_THREADS: String(this.demucsThreads), MKL_NUM_THREADS: String(this.demucsThreads) };
+    await this.#run("nice", ["-n", "15", this.demucsPython, "-m", "demucs", "--two-stems", "vocals", "-n", this.demucsModel, "-d", this.demucsDevice, "--mp3", "-o", out, file], 900_000, { env });
+    const find = (d, name) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? find(path.join(d, e.name), name) : e.name === name ? [path.join(d, e.name)] : []));
+    const v = find(out, "vocals.mp3")[0];
     if (!v) throw new Error("no vocals came out");
-    return v;
+    return both ? { vocals: v, rest: find(out, "no_vocals.mp3")[0] ?? v } : v;
   }
   // an audio-capable model on OpenRouter listens to it
   async #cloud(file, { song = null, info = null } = {}) {
@@ -208,8 +226,12 @@ export class Whisper {
       const a = toSeconds(from), b = toSeconds(to);
       const clip = a != null || b != null;
       const length = clip ? (b ?? info?.duration ?? Infinity) - (a ?? 0) : (info?.duration ?? Infinity);
-      const song = songHint ?? looksLikeSong(info);
+      let song = songHint ?? looksLikeSong(info);
       const notes = [];
+      // the page says music: check there's really music under the voice (not a sketch or a talk)
+      if (song && songHint == null && this.demucsPython && (info?.duration ?? 0) <= this.songMaxMinutes * 60) {
+        try { if (!(await this.#hasMusic(audio, dir, info?.duration))) { song = false; notes.push("filed as music, but it's a voice with no music under it, so it's treated as speech"); } } catch { /* can't tell: go with the page */ }
+      }
       // a song's vocals, pulled out of the mix first (the whole track: Demucs needs the music around a clip)
       let src = audio;
       if (song && this.demucsPython && (info?.duration ?? 0) <= this.songMaxMinutes * 60) {

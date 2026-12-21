@@ -18,11 +18,13 @@ ok((await checkLink("https://u:p@pod.example/", { check: publicOnly })).error, "
 ok((await checkLink("--exec=rm", { check: publicOnly })).error, "options aren't links");
 
 console.log("transcribing");
-let calls = [], posted = null, tmpSeen = null, demucsRan = false, info = null;
+let calls = [], posted = null, tmpSeen = null, demucsRan = false, info = null, spoken = false, sampled = false, niced = false;
 const execImpl = (bin, args, _o, cb) => {
   // ffmpeg (the clip or the smaller upload) and Demucs: fake outputs
+  if (bin === "ffmpeg" && args.includes("volumedetect")) { const f = args[args.indexOf("-i") + 1]; const db = f.endsWith("no_vocals.mp3") ? (spoken ? -60 : -18) : -20; return cb(null, "", `[Parsed_volumedetect_0] mean_volume: ${db} dB`); }
   if (bin === "ffmpeg") { fs.writeFileSync(args.at(-1), "fake small"); return cb(null, "", ""); }
-  if (args.includes("demucs")) { const o = path.join(args[args.indexOf("-o") + 1], "htdemucs", "audio"); fs.mkdirSync(o, { recursive: true }); fs.writeFileSync(path.join(o, "vocals.mp3"), "voc"); demucsRan = true; return cb(null, "", ""); }
+  if (args.includes("demucs")) { const o = path.join(args[args.indexOf("-o") + 1], "htdemucs", "audio"); fs.mkdirSync(o, { recursive: true }); fs.writeFileSync(path.join(o, "vocals.mp3"), "voc"); fs.writeFileSync(path.join(o, "no_vocals.mp3"), "band");
+    if (!args.at(-1).includes("sample")) demucsRan = true; else sampled = true; niced = bin === "nice"; return cb(null, "", ""); }
   calls.push({ bin, args });
   const out = args[args.indexOf("-o") + 1];
   tmpSeen = path.dirname(out);
@@ -84,6 +86,7 @@ info = { title: "13 Jack O' Lanterns", track: "13 Jack O' Lanterns", artist: "Mu
 demucsRan = false;
 r = await C.transcribe("https://www.youtube.com/watch?v=song1", { isAdmin: true });
 ok(r.ok && r.song && demucsRan && /^Full transcript \(give people this link\): https:\/\/site\.example\/transcripts\/[A-Za-z0-9_-]{12}\nSung words \(google\/gemini-4-carbon; vocals separated from the music/.test(r.message), "a song: vocals first, then the cloud: " + r.message.split("\n")[0]);
+ok(sampled && niced, "a sample checked for music first, Demucs niced");
 ok(/Never paste the lyrics; point people to the link/.test(r.message), "and told not to paste the lyrics, but give the link");
 const saved = JSON.parse(fs.readFileSync(path.join(tdir, r.link.split("/").pop() + ".json"), "utf8"));
 ok(saved.text.includes("Thirteen jack") && saved.song && saved.artist === "Murderland" && saved.url.includes("song1"), "the full transcript saved for the page");
@@ -91,6 +94,12 @@ fs.utimesSync(path.join(tdir, saved.id + ".json"), new Date(Date.now() - 40 * 86
 const c0 = cloud[0];
 ok(c0.auth === "Bearer sk-test" && c0.b.model === "google/gemini-4-carbon" && c0.b.messages[0].content[1].input_audio.format === "mp3", "audio sent to the cloud model");
 ok(/isolated vocal track of a song, "13 Jack O' Lanterns" by Murderland/.test(c0.b.messages[0].content[0].text), "with the title and artist as a hint");
+info = { title: "Do It for Your Mama", track: "Do It for Your Mama", artist: "A Comedian", categories: ["Music"], duration: 324 };
+spoken = true; demucsRan = false;
+r = await C.transcribe("https://www.youtube.com/watch?v=sketch", { isAdmin: true });
+ok(r.ok && !r.song && !demucsRan && /treated as speech/.test(r.message) && /verbatim/.test(cloud.at(-1).b.messages[0].content[0].text) && cloud.at(-1).b.model === "google/gemini-3.1-pro-preview",
+  "filed as music but only a voice: transcribed as speech, no full separation: " + r.message.split("\n")[1]);
+spoken = false;
 info = { title: "A talk", categories: ["Education"], duration: 600 };
 demucsRan = false;
 r = await C.transcribe("https://pod.example/talk2", { isAdmin: true });

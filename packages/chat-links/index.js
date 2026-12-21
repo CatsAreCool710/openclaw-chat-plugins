@@ -9,6 +9,8 @@ import path from "node:path";
 import { YouTube, youtubeIds } from "./lib/links.js";
 import { linkInfo, linkNote, urlsIn } from "./lib/linkinfo.js";
 import { Whisper } from "./lib/whisper.js";
+// captions that are mostly [Music] / [Applause] markers aren't a transcript
+const mostlyMusic = (t) => { const tags = (String(t).match(/\[(?:music|applause|laughter|instrumental)\]|♪/gi) ?? []).length; const words = String(t).split(/\s+/).length; return tags * 8 > words; };
 import { chanOf, featureOn, nickOf, noteLinkTitle } from "./lib/util.js";
 
 const ID = "chat-links";
@@ -91,15 +93,23 @@ export default definePluginEntry({
     if (whisper) api.registerTool((tctx) => ({
       name: "transcribe_audio",
       description: "Transcribe the speech or singing in an audio or video link (podcast episode, SoundCloud, Bandcamp, Vimeo, YouTube, a direct .mp3/.mp4 file, and most video sites). " +
-        "For talks and videos with captions, youtube_transcript is quicker. For a SONG (what's he singing, check a lyric), use this one: the vocals are separated from the music first, then transcribed; set song true if it's music. " +
+        "A YouTube video's own captions are used when it has them (quick and free); set listen true only when someone says the captions are wrong. Without captions it listens: for a SONG the vocals are separated from the music first; set song true if it's music. " +
         "When there's a link to the full transcript, give that instead of pasting it. from/to transcribe just part of it (\"1:20\" to \"1:45\"). Up to 90 minutes; takes from 30 seconds to a few minutes (songs longer).",
       parameters: { type: "object", additionalProperties: false, properties: {
         url: { type: "string", description: "Link to the audio or video page or file" },
         song: { type: "boolean", description: "true if it's a song (vocals are separated first), false if it's speech; leave out to let the page decide" },
         from: { type: "string", description: "Start of the part to transcribe, like 1:20 (optional)" },
-        to: { type: "string", description: "End of the part to transcribe, like 1:45 (optional)" } }, required: ["url"] },
+        to: { type: "string", description: "End of the part to transcribe, like 1:45 (optional)" },
+        listen: { type: "boolean", description: "true: listen to the audio even if the YouTube video has captions" } }, required: ["url"] },
       async execute(_id, p) {
-        const r = await whisper.transcribe(String(p?.url ?? ""), { isAdmin: tctx?.senderIsOwner === true, nick: nickOf(tctx?.requesterSenderId),
+        const url = String(p?.url ?? "");
+        // YouTube's own captions first, where there are any (and they're words, not just [Music])
+        if (yt && youtubeIds(url).length && p?.listen !== true && p?.from == null && p?.to == null) {
+          const c = await yt.transcript(url, { isAdmin: tctx?.senderIsOwner === true, nick: nickOf(tctx?.requesterSenderId) }).catch(() => null);
+          if (c?.ok && !c.noCaptions && !mostlyMusic(c.message))
+            return { content: [{ type: "text", text: `From the video's YouTube captions (if they're wrong, ask again with listen true):\n${c.message}` }], details: { ok: true, captions: true } };
+        }
+        const r = await whisper.transcribe(url, { isAdmin: tctx?.senderIsOwner === true, nick: nickOf(tctx?.requesterSenderId),
           song: typeof p?.song === "boolean" ? p.song : null, from: p?.from ?? null, to: p?.to ?? null });
         return { content: [{ type: "text", text: r.message }], details: { ok: r.ok } };
       },
