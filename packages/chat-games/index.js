@@ -359,7 +359,25 @@ export default definePluginEntry({
     }
     // a typed command one letter off ("`fsih", "`snowbal") is taken as the one it's closest to, and
     // the answer says so, so nobody's left wondering what happened
+    // replies chat-games sends out itself (no model run): nothing to restore in them, and they must
+    // never take a waiting announcement's game text (a `help reply turned into achievement news)
+    const directOut = new Map();
+    const isDirectOut = (chan, text) => {
+      const k = low(chan), list = (directOut.get(k) ?? []).filter((x) => Date.now() - x.at < 30_000);
+      const i = list.findIndex((x) => x.text === String(text ?? "").trim());
+      if (i >= 0) list.splice(i, 1);
+      if (list.length) directOut.set(k, list); else directOut.delete(k);
+      return i >= 0;
+    };
     async function command(line) {
+      const r = await commandTypo(line);
+      if (r && typeof r === "object" && typeof r.reply === "string" && r.reply.trim()) {
+        const k = low(line.chan);
+        directOut.set(k, [...(directOut.get(k) ?? []), { text: r.reply.trim(), at: Date.now() }].slice(-6));
+      }
+      return r;
+    }
+    async function commandTypo(line) {
       const typo = {};
       const r = await commandOnce(line, typo);
       // a nick one letter off from exactly one person who's around ("`bomb store" for storm): use them
@@ -2084,6 +2102,17 @@ This is a private message with ${dm}.` } : undefined;
         const cut = dropEchoes(cur, [...(fx.texts ?? []), ...(outdoor.ducks.isWaiting(o.chan) ? [ARRIVE_TAIL] : [])]);
         if (cut !== cur) { out = cut; log.info?.(`${ID}: took a sentence repeating the game text out of a reply in ${o.chan}`); }
       }
+      // game text that starts with a nick ("amy: It's slowing down...") goes first: her lead-in
+      // glued in front of it ("Still rolling out there: amy: It's...") reads as one squashed line
+      for (const t of fx.texts ?? []) {
+        if (!/^[^\s:]{2,32}: /.test(t)) continue;
+        const cur = String(out ?? o.text ?? ""), i = cur.indexOf(t);
+        if (i <= 0) continue;
+        const lead = cur.slice(0, i).trim(), after = cur.slice(i + t.length).trim();
+        const keepLead = lead && !/[:\u2014\u2013-]$/.test(lead) ? lead : "";
+        out = [t, after, keepLead].filter(Boolean).join(" ");
+        log.info?.(`${ID}: moved game text to the front of a reply in ${o.chan}`);
+      }
       if (outdoor.ducks.isWaiting(o.chan) && carries(squash(out ?? o.text), ARRIVE_TAIL)) {
         game = true;
         goLive(o.chan, `the bot's announcement${o.runId ? `, run ${o.runId}` : ""}`);
@@ -2145,6 +2174,7 @@ This is a private message with ${dm}.` } : undefined;
     });
     function outgoingFix({ chan, text, runId }) {
       const k = low(chan);
+      if (!runId && isDirectOut(chan, text)) return { fixed: undefined, game: false };
       const all = (relayed.get(k) ?? []).filter((x) => Date.now() - x.at < 120_000);
       // this message's own turn, plus text with no turn attached (typed commands)
       // its own turn's text when there is some; otherwise typed-command text (no turn) that's still fresh
