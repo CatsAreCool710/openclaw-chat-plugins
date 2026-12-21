@@ -39,9 +39,14 @@ ok(!cleanPhrase("http://x.y").ok && !cleanPhrase("`kick").ok && cleanPhrase("goo
 B.start({ chan: "#c", by: "amy" });
 ok(B.stop("#c", "bob", false).ok === false && B.stop("#c", "amy", false).ok, "only the starter or an owner stops it");
 B.start({ chan: "#c", by: "amy" });
+t += 30 * 24 * 3600_000;
+ok(B.tick().length === 0 && B.get("#c"), "a card stays until it's won");
+B.stop("#c", "amy", false);
+const B2 = new Bingo({ file: path.join(dir, "bingo2.json"), now: () => t, roundMs: 24 * 3600_000 });
+B2.start({ chan: "#c", by: "amy" });
 t += 25 * 3600_000;
-const ended = B.tick();
-ok(ended.length === 1 && /ran out of time/.test(ended[0].text), ended[0]?.text);
+const ended = B2.tick();
+ok(ended.length === 1 && /ran out of time/.test(ended[0].text), "with a time limit set, it can still run out");
 
 console.log("word chain");
 const known = { apple: true, elephant: true, tiger: true, rabbit: true, tqzz: false };

@@ -50,7 +50,7 @@ export function cleanPhrase(raw) {
 }
 
 export class Bingo {
-  constructor({ file, rand = randomInt, now = () => Date.now(), findGapMs = 3 * 60_000, roundMs = 24 * 3600_000, cmd = "`" } = {}) {
+  constructor({ file, rand = randomInt, now = () => Date.now(), findGapMs = 3 * 60_000, roundMs = 0, cmd = "`" } = {}) {
     Object.assign(this, { file, rand, now, findGapMs, roundMs, cmd });
     try { this.state = JSON.parse(fs.readFileSync(file, "utf8")); } catch { this.state = {}; }
     this.state.players ??= {};            // nick -> { nick, finds, stars, wins }
@@ -142,9 +142,11 @@ export class Bingo {
     this.save();
     return { ok: true, message: `Bingo's off, with ${this.#found(r)} of ${CELLS} squares found. The card had: ${r.cells.map((c) => c.phrase).join(", ")}.` };
   }
-  // rounds that ran their course end quietly; returns them so the channel can be told if it's awake
+  // a card stays until it's won (or stopped); with roundMs set, one that runs that long ends quietly,
+  // returned so the channel can be told if it's awake
   tick() {
     const out = [];
+    if (!(this.roundMs > 0)) return out;
     for (const [k, r] of Object.entries(this.state.rounds)) {
       if (this.now() - r.at < this.roundMs) continue;
       delete this.state.rounds[k];

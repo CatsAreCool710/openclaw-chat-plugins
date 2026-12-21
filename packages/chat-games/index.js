@@ -68,7 +68,7 @@ export default definePluginEntry({
     const duels = new Duels({ file: path.join(dir, "duels.json"), cmd: String(cfg.commandPrefix ?? "`") });
     const rps = new Rps({ file: path.join(dir, "rps.json"), cmd: String(cfg.commandPrefix ?? "`") });
     const numbers = new NumberGame({ file: path.join(dir, "numbers.json"), cmd: String(cfg.commandPrefix ?? "`") });
-    const bingo = new Bingo({ file: path.join(dir, "bingo.json"), cmd: String(cfg.commandPrefix ?? "`") });
+    const bingo = new Bingo({ file: path.join(dir, "bingo.json"), cmd: String(cfg.commandPrefix ?? "`"), roundMs: Number(cfg.bingoHours) > 0 ? Number(cfg.bingoHours) * 3600_000 : 0 });
     // word chain checks words against a list on the server (words.txt in the data folder, or
     // cfg.wordList); only without one does it ask an online dictionary
     const wordList = wordListLookup(cfg.wordList || path.join(dir, "words.txt"));
@@ -249,7 +249,7 @@ export default definePluginEntry({
       duel: `${p_}duel nick challenges someone to a quick draw: they say accept, I call ready, steady, then DRAW, and the first to say draw (or bang) wins. Draw early and you shoot your own foot. Either of you can ${p_}stop a challenge before it's accepted. ` +
         `${p_}duel bomb nick is a bomb duel: take turns cutting wires by saying a colour; a dud hands it over, one wire defuses it (you win), one sets it off (you lose), and running out your turn sets it off in your hands. ${p_}duelstats.`,
       bingo: `Channel bingo: ${p_}bingo deals one hidden card of 16 everyday phrases for the whole channel. Just chat; when someone says one, its square turns over quietly. ` +
-        `A full row, column or diagonal and the channel wins together. ${p_}bingo card shows what's found and the closest line, ${p_}bingo phrases lists them all, ${p_}bingo suggest a phrase. ` +
+        `A full row, column or diagonal and the channel wins together; the card stays until it's won. ${p_}bingo card shows what's found and the closest line, ${p_}bingo phrases lists them all, ${p_}bingo suggest a phrase. ` +
         `Owners: ${p_}bingo add, remove, accept or reject. Game commands and my own lines never count, and each person finds at most one square every few minutes. ` +
         `A win pays 10 slots credits to everyone on the line and 15 to the star (up to 50 a day).`,
       chain: `Word chain: ${p_}chain starts one (${p_}chain 30 for 30 seconds a word). Each word starts with the last letter of the one before; just type one word. ` +
