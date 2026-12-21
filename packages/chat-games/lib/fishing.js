@@ -628,10 +628,9 @@ export class Fishing {
   creel(nick) {
     const p = this.#s.players[low(cleanNick(nick))];
     if (!p?.creel?.length) return { ok: true, message: `${cleanNick(nick)}'s creel is empty.` };
-    const list = [...p.creel].sort((a, b) => b.lbs - a.lbs).slice(0, 10).map((f) => `${f.dish ? `a plate of ${f.name}` : f.junk ? `${an(f.name)} ${f.name}` : `${f.name} ${f.lbs}`}${f.from ? ` (from ${f.from})` : ""}`);
     const nd = p.creel.filter((f) => f.dish).length, nf = p.creel.filter((f) => !f.junk && !f.dish).length, nj = p.creel.length - nf - nd;
     const count = [nf ? plural(nf, "fish", "fish") : "", nj ? plural(nj, "piece") + " of junk" : "", nd ? plural(nd, "dish", "dishes") : ""].filter(Boolean).join(", ");
-    return { ok: true, message: `${p.nick}'s creel (${count}): ${list.join(", ")}${p.creel.length > 10 ? ", and more" : ""}.` };
+    return { ok: true, message: `${p.nick}'s creel (${count}): ${this.inventory(p.nick)}.` };
   }
   release(nick) {
     const p = this.#p(nick);
@@ -907,13 +906,15 @@ export class Fishing {
     const groups = new Map();
     for (const f of p.creel) {
       const k = f.dish ? `plate of ${f.name}` : f.name;
-      const g = groups.get(k) ?? { n: 0, lbs: 0, fish: !f.junk && !f.dish };
+      const g = groups.get(k) ?? { n: 0, lbs: 0, fish: !f.junk && !f.dish, from: f.from };
       g.n++; g.lbs = Math.max(g.lbs, f.lbs);
+      if (g.from !== f.from) g.from = null; // "(from someone)" only when they all came from the same person
       groups.set(k, g);
     }
     const all = [...groups.entries()].sort((a, b) => b[1].lbs - a[1].lbs);
     const more = all.length > 12 ? `, and ${all.length - 12} more kinds` : "";
-    return all.slice(0, 12).map(([k, g]) => g.fish ? `${g.n > 1 ? `${g.n} ${k} (biggest ${g.lbs})` : `${k} ${g.lbs}`}` : `${g.n > 1 ? `${g.n}× ` : ""}${k}`).join(", ") + more;
+    const from = (g) => (g.from ? ` (from ${g.from})` : "");
+    return all.slice(0, 12).map(([k, g]) => (g.fish ? (g.n > 1 ? `${g.n} ${k} (biggest ${g.lbs})` : `${k} ${g.lbs}`) : `${g.n > 1 ? `${g.n}× ` : ""}${k}`) + from(g)).join(", ") + more;
   }
   collection(nick) {
     const p = this.#s.players[low(cleanNick(nick))];
