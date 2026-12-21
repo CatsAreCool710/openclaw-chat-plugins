@@ -256,8 +256,8 @@ export class Whisper {
       const head = `${song ? "Sung words" : "Transcript"}${clip ? ` from ${clock(a ?? 0)}${b != null ? ` to ${clock(b)}` : ""}` : ""} (${by}${notes.length ? `; ${notes.join("; ")}` : ""}; may have mistakes)`;
       const where = page ? `Full transcript (give people this link): ${page}\n` : "";
       const tail = song
-        ? `(It's a song, and its lyrics are someone's copyrighted work: in the channel quote at most a line or two, the bit they asked about, and summarize or react to the rest. Never paste the lyrics${page ? "; point people to the link for the rest" : ""}.)`
-        : `(Summarize or react to it; don't paste long stretches${page ? ", give the link instead" : ""}.)`;
+        ? `(It's a song, and its lyrics are someone's copyrighted work: in the channel quote at most a line or two, the bit they asked about, and summarize or react to the rest. Never paste the lyrics.)${page ? " Always put the full-transcript link in your reply." : ""}`
+        : `(Summarize or react to it; don't paste long stretches.)${page ? " Always put the full-transcript link in your reply." : ""}`;
       return { ok: true, song, link: page, message: `${where}${head}:\n${clipped}\n${tail}` };
     } catch (e) {
       return { ok: false, message: `Couldn't transcribe that: ${e.message}.` };

@@ -87,7 +87,7 @@ demucsRan = false;
 r = await C.transcribe("https://www.youtube.com/watch?v=song1", { isAdmin: true });
 ok(r.ok && r.song && demucsRan && /^Full transcript \(give people this link\): https:\/\/site\.example\/transcripts\/[A-Za-z0-9_-]{12}\nSung words \(google\/gemini-4-carbon; vocals separated from the music/.test(r.message), "a song: vocals first, then the cloud: " + r.message.split("\n")[0]);
 ok(sampled && niced, "a sample checked for music first, Demucs niced");
-ok(/Never paste the lyrics; point people to the link/.test(r.message), "and told not to paste the lyrics, but give the link");
+ok(/Never paste the lyrics\.\) Always put the full-transcript link in your reply/.test(r.message), "and told not to paste the lyrics, but give the link");
 const saved = JSON.parse(fs.readFileSync(path.join(tdir, r.link.split("/").pop() + ".json"), "utf8"));
 ok(saved.text.includes("Thirteen jack") && saved.song && saved.artist === "Murderland" && saved.url.includes("song1"), "the full transcript saved for the page");
 fs.utimesSync(path.join(tdir, saved.id + ".json"), new Date(Date.now() - 40 * 86_400_000), new Date(Date.now() - 40 * 86_400_000));
