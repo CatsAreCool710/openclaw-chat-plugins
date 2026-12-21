@@ -43,7 +43,10 @@ export default definePluginEntry({
       // the cloud listener (OpenRouter) unless switched off; Demucs for songs where it's installed
       cloudKey: wcfg.cloud === false ? "" : (process.env[wcfg.cloudKeyEnv ?? "OPENROUTER_API_KEY"] ?? ""), cloudModel: wcfg.cloudModel, cloudMaxMinutes: wcfg.cloudMaxMinutes,
       demucsPython: wcfg.demucsPython ?? (fs.existsSync(path.join(os.homedir(), ".local/share/demucs/bin/python")) ? path.join(os.homedir(), ".local/share/demucs/bin/python") : ""),
-      demucsModel: wcfg.demucsModel, demucsDevice: wcfg.demucsDevice });
+      demucsModel: wcfg.demucsModel, demucsDevice: wcfg.demucsDevice, songModel: wcfg.songModel,
+      // full transcripts saved for a web page that serves them (transcriptUrl + "/" + id)
+      transcriptDir: wcfg.transcriptUrl ? (wcfg.transcriptDir ?? path.join(os.homedir(), ".openclaw/plugin-data/chat-links/transcripts")) : "",
+      transcriptUrl: wcfg.transcriptUrl ?? "", transcriptDays: wcfg.transcriptDays });
 
     // same safe lookups as the prompt notes: YouTube's oEmbed, or a public page's title
     globalThis[LOOKUP_TITLE] = async (url) => {
@@ -89,7 +92,7 @@ export default definePluginEntry({
       name: "transcribe_audio",
       description: "Transcribe the speech or singing in an audio or video link (podcast episode, SoundCloud, Bandcamp, Vimeo, YouTube, a direct .mp3/.mp4 file, and most video sites). " +
         "For talks and videos with captions, youtube_transcript is quicker. For a SONG (what's he singing, check a lyric), use this one: the vocals are separated from the music first, then transcribed; set song true if it's music. " +
-        "from/to transcribe just part of it (\"1:20\" to \"1:45\"). Up to 90 minutes; takes from 30 seconds to a few minutes (songs longer).",
+        "When there's a link to the full transcript, give that instead of pasting it. from/to transcribe just part of it (\"1:20\" to \"1:45\"). Up to 90 minutes; takes from 30 seconds to a few minutes (songs longer).",
       parameters: { type: "object", additionalProperties: false, properties: {
         url: { type: "string", description: "Link to the audio or video page or file" },
         song: { type: "boolean", description: "true if it's a song (vocals are separated first), false if it's speech; leave out to let the page decide" },

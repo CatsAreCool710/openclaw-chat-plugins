@@ -45,7 +45,7 @@
       "whisper": {
         "type": "object",
         "additionalProperties": false,
-        "description": "Local Whisper speech-to-text (transcribe_audio, and YouTube without captions)",
+        "description": "Speech-to-text (transcribe_audio, and YouTube without captions): a cloud audio model with local Whisper as fallback; songs get their vocals separated first",
         "properties": {
           "enabled": {
             "type": "boolean"
@@ -66,6 +66,54 @@
           "perUserPerHour": {
             "type": "number",
             "minimum": 0
+          },
+          "ffmpegBin": {
+            "type": "string",
+            "description": "ffmpeg to run (default: ffmpeg)"
+          },
+          "cloud": {
+            "type": "boolean",
+            "description": "false: never send audio to the cloud model (local Whisper only)"
+          },
+          "cloudKeyEnv": {
+            "type": "string",
+            "description": "Environment variable holding the OpenRouter key (default OPENROUTER_API_KEY)"
+          },
+          "cloudModel": {
+            "type": "string",
+            "description": "Audio-capable model for speech (default google/gemini-3.1-pro-preview)"
+          },
+          "songModel": {
+            "type": "string",
+            "description": "Audio-capable model for songs (default google/gemini-4-carbon)"
+          },
+          "cloudMaxMinutes": {
+            "type": "number",
+            "description": "Longer audio goes to local Whisper (default 30)"
+          },
+          "demucsPython": {
+            "type": "string",
+            "description": "Python with demucs installed, for separating a song's vocals (default ~/.local/share/demucs/bin/python if it exists)"
+          },
+          "demucsModel": {
+            "type": "string",
+            "description": "Demucs model (default htdemucs)"
+          },
+          "demucsDevice": {
+            "type": "string",
+            "description": "cpu or cuda (default cpu)"
+          },
+          "transcriptUrl": {
+            "type": "string",
+            "description": "Base URL of a page that serves saved transcripts; set it to save full transcripts and link them"
+          },
+          "transcriptDir": {
+            "type": "string",
+            "description": "Where full transcripts are saved (default ~/.openclaw/plugin-data/chat-links/transcripts)"
+          },
+          "transcriptDays": {
+            "type": "number",
+            "description": "Saved transcripts are deleted after this many days (default 30)"
           }
         }
       }

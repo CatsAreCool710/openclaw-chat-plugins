@@ -7,6 +7,7 @@
 // Only public http(s) addresses; nothing user-supplied reaches a shell (execFile, URL as argument
 // after "--").
 import { execFile } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -23,14 +24,30 @@ export const DEFAULTS = {
   // the cloud: OpenRouter's chat API with audio in (only used when cloudKey is set)
   cloudUrl: "https://openrouter.ai/api/v1/chat/completions",
   cloudKey: "",
-  cloudModel: "google/gemini-3.7-flash",
+  cloudModel: "google/gemini-3.1-pro-preview", // speech
+  songModel: "google/gemini-4-carbon", // sung words: the strongest listener, worth it for a 3-minute song
   cloudMaxMinutes: 30, // longer than this goes to local Whisper (a smaller upload, and free)
   // Demucs, for songs: a Python with demucs installed (empty: songs are transcribed as they are)
   demucsPython: "",
   demucsModel: "htdemucs",
   demucsDevice: "cpu",
   songMaxMinutes: 15,
+  // full transcripts saved here and linked (transcriptUrl + "/" + id); empty: not saved
+  transcriptDir: "",
+  transcriptUrl: "",
+  transcriptDays: 30,
 };
+// a saved transcript: <dir>/<id>.json, an unguessable id
+export function saveTranscript(dir, rec, { days = 30, now = Date.now() } = {}) {
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  for (const f of fs.readdirSync(dir)) {
+    if (!f.endsWith(".json")) continue;
+    try { if (now - fs.statSync(path.join(dir, f)).mtimeMs > days * 86_400_000) fs.rmSync(path.join(dir, f)); } catch { /* gone */ }
+  }
+  const id = crypto.randomBytes(9).toString("base64url");
+  fs.writeFileSync(path.join(dir, `${id}.json`), JSON.stringify({ id, created: now, ...rec }), { mode: 0o600 });
+  return id;
+}
 // "1:20", "01:02:03", "80" (seconds) -> seconds, or null
 export function toSeconds(x) {
   const m = /^\s*(?:(\d+):)?(?:(\d+):)?(\d+(?:\.\d+)?)\s*$/.exec(String(x ?? ""));
@@ -161,9 +178,10 @@ export class Whisper {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 600_000);
     try {
+      const model = song ? this.songModel || this.cloudModel : this.cloudModel;
       const res = await this.fetch(this.cloudUrl, { method: "POST", signal: ctl.signal,
         headers: { authorization: `Bearer ${this.cloudKey}`, "content-type": "application/json" },
-        body: JSON.stringify({ model: this.cloudModel, temperature: 0, reasoning: { effort: "low" },
+        body: JSON.stringify({ model, temperature: 0,
           messages: [{ role: "user", content: [{ type: "text", text: `${what} Output only the transcript, nothing else.` }, { type: "input_audio", input_audio: { data, format: "mp3" } }] }] }) });
       if (!res.ok) throw new Error(`the cloud model said ${res.status}`);
       const j = await res.json();
@@ -200,16 +218,25 @@ export class Whisper {
       const piece = await this.#prepare(src, dir, { from: a, to: b });
       let text = "", by = "";
       if (this.cloudKey && length <= this.cloudMaxMinutes * 60) {
-        try { text = await this.#cloud(piece, { song, info }); by = "cloud model"; } catch (e) { notes.push(`${e.message}, so local Whisper listened instead`); }
+        try { text = await this.#cloud(piece, { song, info }); by = song ? this.songModel || this.cloudModel : this.cloudModel; } catch (e) { notes.push(`${e.message}, so local Whisper listened instead`); }
       }
       if (!by) { text = await this.#transcribeFile(piece); by = "local Whisper"; }
       if (!text) return { ok: true, message: `Transcribed (${by}), but no ${song ? "singing" : "speech"} was found${song ? "" : " (music only, or silence)"}.` };
+      let page = "";
+      if (this.transcriptDir && this.transcriptUrl) {
+        try {
+          const id = saveTranscript(this.transcriptDir, { url: link.url, title: info?.title ?? "", track: info?.track ?? "", artist: info?.artist ?? "",
+            song, by, from: a, to: b, notes, text }, { days: this.transcriptDays });
+          page = `${this.transcriptUrl.replace(/\/+$/, "")}/${id}`;
+        } catch { /* not saved: the transcript still comes back */ }
+      }
       const clipped = text.length > this.maxChars ? text.slice(0, this.maxChars) + "\n[...cut]" : text;
       const head = `${song ? "Sung words" : "Transcript"}${clip ? ` from ${clock(a ?? 0)}${b != null ? ` to ${clock(b)}` : ""}` : ""} (${by}${notes.length ? `; ${notes.join("; ")}` : ""}; may have mistakes)`;
+      const where = page ? `Full transcript (give people this link): ${page}\n` : "";
       const tail = song
-        ? "(It's a song, and its lyrics are someone's copyrighted work: in the channel quote at most a line or two, the bit they asked about, and summarize or react to the rest. Never paste the lyrics.)"
-        : "(Summarize or react to it; don't paste long stretches.)";
-      return { ok: true, song, message: `${head}:\n${clipped}\n${tail}` };
+        ? `(It's a song, and its lyrics are someone's copyrighted work: in the channel quote at most a line or two, the bit they asked about, and summarize or react to the rest. Never paste the lyrics${page ? "; point people to the link for the rest" : ""}.)`
+        : `(Summarize or react to it; don't paste long stretches${page ? ", give the link instead" : ""}.)`;
+      return { ok: true, song, link: page, message: `${where}${head}:\n${clipped}\n${tail}` };
     } catch (e) {
       return { ok: false, message: `Couldn't transcribe that: ${e.message}.` };
     } finally {
