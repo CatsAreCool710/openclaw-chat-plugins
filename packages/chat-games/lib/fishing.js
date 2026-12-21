@@ -911,7 +911,9 @@ export class Fishing {
       g.n++; g.lbs = Math.max(g.lbs, f.lbs);
       groups.set(k, g);
     }
-    return [...groups.entries()].sort((a, b) => b[1].lbs - a[1].lbs).map(([k, g]) => g.fish ? `${g.n > 1 ? `${g.n} ${k} (biggest ${g.lbs})` : `${k} ${g.lbs}`}` : `${g.n > 1 ? `${g.n}× ` : ""}${k}`).join(", ");
+    const all = [...groups.entries()].sort((a, b) => b[1].lbs - a[1].lbs);
+    const more = all.length > 12 ? `, and ${all.length - 12} more kinds` : "";
+    return all.slice(0, 12).map(([k, g]) => g.fish ? `${g.n > 1 ? `${g.n} ${k} (biggest ${g.lbs})` : `${k} ${g.lbs}`}` : `${g.n > 1 ? `${g.n}× ` : ""}${k}`).join(", ") + more;
   }
   collection(nick) {
     const p = this.#s.players[low(cleanNick(nick))];
