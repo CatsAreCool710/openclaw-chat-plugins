@@ -155,7 +155,7 @@ export class Wtfw {
     const x = res.find(fits) ?? (qual ? null : res[0]);
     if (!x) return null;
     const where = x.country_code === "US" ? x.admin1 : x.country;
-    return { name: where && (where !== x.name || x.country_code === "US") ? `${x.name}, ${where}` : x.name, lat: x.latitude, lon: x.longitude, cc: x.country_code };
+    return { name: where && (where !== x.name || x.country_code === "US") ? `${x.name}, ${where}` : x.name, lat: x.latitude, lon: x.longitude, cc: x.country_code, ...(x.timezone ? { tz: x.timezone } : {}) };
   }
   async forecast(place) {
     const us = place.cc === "US";
@@ -250,6 +250,15 @@ export class Wtfw {
   // the plain version (no bot voice): headline, facts, quip
   static plain(r) { return `${r.emoji} ${r.headline} ${r.facts} ${r.quip}`; }
   // someone's saved place (for "wtffw for sam")
+  // set (or, with null, clear) someone's saved place: { name, lat, lon, cc, tz? }
+  setPlace(nick, place) {
+    const k = low(String(nick ?? "").replace(/^@/, ""));
+    if (!k) return false;
+    if (place) this.state.places[k] = { name: place.name, lat: place.lat, lon: place.lon, cc: place.cc, ...(place.tz ? { tz: place.tz } : {}), nick };
+    else delete this.state.places[k];
+    this.save();
+    return true;
+  }
   placeOf(nick) { return this.state.places[low(String(nick ?? "").replace(/^@/, ""))] ?? null; }
   styleNames() { return Object.values(this.styles).map((s) => s.names[0]); }
   forget(nick) {

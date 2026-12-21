@@ -963,7 +963,7 @@ export default definePluginEntry({
           const v = wtfw.variety(sm.style ?? (sm.asked ? "signature" : null));
           return `[wtfw] ${nick} typed ${prefix}${name}${rawArg ? ` ${rawArg}` : ""}: the weather, the ${rude ? "fully explicit" : "cheeky"} way${forNick ? `, for ${forNick} (where they live; aim it at them, not at ${nick})` : ""}. It's already looked up; don't call any tools or skills. ` +
             `Tell it like a ${rude ? "foul-mouthed" : "cheeky"} all-caps weather app: always open with a loud ALL-CAPS headline of your own, then this word for word: "${r.facts}" ` +
-            `then one short line of your own. ${v.text} ${how} ${r.emoji} fits. All in one message under 350 characters.`;
+            `then one short line of your own. ${v.text} ${how} ${r.emoji} fits. All in one message under 350 characters.${addons?.first?.("wtfwNote", chan) ? ` ${addons.first("wtfwNote", chan)}` : ""}`;
         }
         // ---- slots (credits only, just for fun) ----
         case "slots": case "slot": {
@@ -2603,6 +2603,11 @@ This is a private message with ${dm}.` } : undefined;
         speak, postPlain, ensureSent, rememberRelay, holdClocks, clockResult, botMoveTell,
         // the swear jar, for add-on shops: cents in it, and buying straight from it
         jarTotal: () => jar.state.total ?? 0, jarBuy: (by, cents, what) => jar.buy(by, cents, what),
+        // and for taking the whole jar away and bringing (what's left of) it back
+        jarTake: (by, what) => { const c = jar.state.total ?? 0; return c > 0 && jar.buy(by, c, what) ? c : 0; },
+        jarPut: (by, cents, what) => jar.put(by, cents, what),
+        // where people saved themselves with wtfw ({ name, lat, lon, cc, tz? }), and finding a place
+        placeOf: (nick) => wtfw.placeOf(nick), geocode: (q) => wtfw.geocode(q), setPlace: (nick, place) => wtfw.setPlace(nick, place),
         gameKick, KICK_ASK,
         markEnded: (chan, kind, extra = {}) => justEnded.set(low(chan), { kind, at: Date.now(), ...extra }),
         duelRole: (chan, nick) => duels.role(chan, nick),
@@ -2631,6 +2636,8 @@ This is a private message with ${dm}.` } : undefined;
       for (const [g, k] of Object.entries(addons.merged("kicks"))) { GAME_OF[g] = () => k.switches; if (k.lines?.length) KICK_LINES[g] = k.lines; }
       for (const g of Object.keys(addons.merged("clocks"))) if (!GAMES.includes(g)) GAMES.push(g);
       setTimeout(() => addons.all("started"), 5_000).unref?.();
+      // joins, from irc-enhancements' live presence (the add-ons' joined hook)
+      (globalThis[Symbol.for("openclaw.irc-enhancements.onJoin")] ??= new Map()).set(ID, (x) => { try { addons.all("joined", x); } catch (e) { log.warn?.(`${ID}: joined hook failed: ${e}`); } });
     }
     log.info?.(`${ID}: ready${wordList ? ` (word chain: ${wordList.size} words on the server)` : " (word chain: no word list, using the online dictionary)"}`);
   },

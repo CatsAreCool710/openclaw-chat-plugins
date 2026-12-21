@@ -244,6 +244,17 @@ export class SwearJar {
     this.save();
     return { left: this.state.total };
   }
+  // money coming back in that isn't a fine or a swear (a stolen jar turning up again, say)
+  put(by, cents, what) {
+    cents = Math.round(Number(cents));
+    if (!(cents > 0)) return null;
+    this.state.total += cents;
+    (this.state.returned ??= []).push({ what, cents, by, at: this.now() });
+    if (this.state.returned.length > 50) this.state.returned.shift();
+    this.dirty = true;
+    this.save();
+    return { total: this.state.total };
+  }
   // anyone can put spending the jar to a vote: two more say yes within two minutes and it's spent
   propose(chan, by, { prefix = "`" } = {}) {
     const k = low(chan), v = this.votes.get(k);

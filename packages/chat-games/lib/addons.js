@@ -48,13 +48,15 @@ const require = createRequire(import.meta.url);
 //   snowball(chan, nick): something packed into their next snowball: { what, used() } or nothing
 //   fishSpecials(chan): { yourSpecial: true } when that catch may come up there right now
 //   fishSpecial(x): x = { chan, nick, special, message, say, tell }: a fishing special of yours came up
+//   wtfwNote(chan): a sentence added to the wtfw prompt there right now (a running joke), or nothing
+//   joined(x): x = { chan, nick }: someone joined a channel (needs irc-enhancements)
 //   tick(): every second; started(): once, a little after startup; outgoing(o, out): a bot line going out
 //   forget(nick): drop what you keep about them, return what it was ("my game stats") or ""
 //   toolHelp(game): text for the bot's game_help tool
 //   inventory(nick): a short phrase for their `inv ("2 dogfoodlids"), or nothing
 //   promptNote(x): x = { chan, lines: [{ nick, text }] said there in the last few minutes }: background
 //     for the bot's next reply (what a game word or name means), or nothing
-export const HOOKS = ["commands", "aliases", "help", "helpAlias", "helpGames", "helpExtra", "helpCategory", "helpCategories", "notPlay", "rewrite", "late", "busy", "stopBlock", "status", "eggHint",
+export const HOOKS = ["commands", "aliases", "help", "helpAlias", "helpGames", "helpExtra", "helpCategory", "helpCategories", "wtfwNote", "joined", "notPlay", "rewrite", "late", "busy", "stopBlock", "status", "eggHint",
   "clocks", "kicks", "snowball", "fishSpecials", "fishSpecial", "tick", "started", "outgoing", "forget", "toolHelp", "promptNote", "inventory"];
 
 export function loadAddons(list, host, log = console) {
