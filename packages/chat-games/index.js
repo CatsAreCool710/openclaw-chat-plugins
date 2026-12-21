@@ -1816,8 +1816,9 @@ export default definePluginEntry({
     const sessionFor = (chan) => `agent:${cfg.agentId || "main"}:irc:group:${low(chan)}`;
     // other plugins (irc-enhancements' birthday greeting) can have the bot say something in its own
     // voice, with a plain fallback, and ask who's been talking lately
-    globalThis[Symbol.for("openclaw.chat-games.voice")] = (chan, note, text) => speak(chan, note, { relay: text, fallback: text })
-      .then((run) => { if (run) ensureSent(chan, text, 20_000); return run; });
+    // (no text: a free turn, with nothing it must carry and nothing posted if the turn can't start)
+    globalThis[Symbol.for("openclaw.chat-games.voice")] = (chan, note, text) => speak(chan, note, text ? { relay: text, fallback: text } : {})
+      .then((run) => { if (run && text) ensureSent(chan, text, 20_000); return run; });
     globalThis[Symbol.for("openclaw.chat-games.around")] = (chan, nick, ms = 30 * 60_000) => Date.now() - (recent.get(low(chan))?.get(low(nick)) ?? -Infinity) < ms;
     async function speak(chan, note, { relay, fallback, onFail } = {}) {
       const id = `${ID}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
