@@ -1409,8 +1409,8 @@ const NOT_PLAY = new Set(["help", "stop", "giveup", "close", "reveal", "rules", 
       }
       // a duck that's out: "bang", "bef", ".bang" or "!bang" without the prefix
       if (featureOn(cfg, chan, "ducks") && outdoor.ducks.here(chan) && !outdoor.ducks.isWaiting(chan) && !text.trimStart().startsWith(prefix)) {
-        const d = /^[.!]?(bang+|shoot|pew+|bef|befriend|friend)\W*$/i.exec(bareAll);
-        if (d) text = `${prefix}${/^(?:bef|befriend|friend)$/i.test(d[1]) ? "bef" : "bang"}`;
+        const d = /^[.!]?(bang+|shoot|pew+|bef|be?r?fr?[ie]{1,2}n?d|befreind|friend)\W*$/i.exec(bareAll); // "berfriend", "befrend", "befreind" too
+        if (d) text = `${prefix}${/^(?:b[efr]|fr)/i.test(d[1]) ? "bef" : "bang"}`;
       }
       // "hatchet", "/me throws a hatchet at it": while there's a duck or a gull about
       if (/^[#&]/.test(String(chan)) && !text.trimStart().startsWith(prefix) && /^(?:(?:throws?|flings?|hurls?|chucks?|lobs?|tosses?)\s+(?:a|an|the|my|his|her|their)\s+)?(?:hatchet|axe)(?:\s+at\s+(?:it|the\s+[\w-]+))?\W*$/i.test(bareAll) &&
@@ -2335,6 +2335,8 @@ This is a private message with ${dm}.` } : undefined;
       // a weather report going out: remembered, so the next one says something else
       const ww = wtfwWatch.get(low(o.chan));
       if (ww && Date.now() - ww.at < 120_000 && String(out ?? o.text ?? "").includes(ww.facts)) { wtfwWatch.delete(low(o.chan)); wtfw.noteSaid(String(out ?? o.text ?? ""), ww.facts); }
+      // "...waddles off.`bang": the model drops the space before a command now and then
+      { const cur = String(out ?? o.text ?? ""), sp = cur.replace(/([.!?,;:)])`(?=[a-z])/gi, "$1 `"); if (sp !== cur) out = sp; }
       // irc-enhancements splits chatty replies into several lines; game lines stay whole
       if (story && globalThis[Symbol.for("openclaw.irc-enhancements.outgoingLines")] === true) return { text: out, lines: true };
       if (game && globalThis[Symbol.for("openclaw.irc-enhancements.outgoingWhole")] === true) return { text: out, whole: true };
