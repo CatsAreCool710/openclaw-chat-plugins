@@ -23,7 +23,7 @@ export function calculate(expr) {
   s = s.replace(/×|x(?=\s*[\d(])/g, "*").replace(/÷/g, "/").replace(/\*\*/g, "^").replace(/,(?=\d{3}\b)/g, "");
   // "15% of 80" -> (15/100)*80
   s = s.replace(/(\d+(?:\.\d+)?)\s*%\s*of\s*/g, "($1/100)*");
-  const tokens = s.match(/(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?|[a-z]+|[-+*/%^()]/g);
+  const tokens = s.match(/(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?|log(?:2|10)(?=\s*\()|[a-z]+|[-+*/%^()]/g);
   if (!tokens || tokens.join("") !== s.replace(/\s+/g, "")) return { ok: false, text: "I can only do numbers, + - * / % ^, brackets and sqrt, abs, round, floor, ceil, ln, log, sin, cos, tan, pi, e." };
   const out = [], ops = [];
   let prev = null;

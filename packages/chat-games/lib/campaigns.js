@@ -258,6 +258,9 @@ export class Campaigns {
     const onlySelf = rm.length && rm.every((p) => low(p) === low(by)) && !clean(newTitle, 80) && !add.length && !newOwner && !reopen;
     if (!isOwner && !onlySelf) return { ok: false, message: `Only ${c.owner || c.players[0]}, who started "${c.title}" (or a bot owner), can change that. Players can leave it themselves.` };
     const done = [];
+    // nothing changes unless it all can
+    if (rm.length && ![...c.players, ...add, nickOk(newOwner)].some((p) => p && !rm.some((x) => low(x) === low(p))))
+      return { ok: false, message: `${rm.join(" and ")} ${rm.length > 1 ? "are the only players" : "is the only player"}; end the story instead (or add someone first).` };
     const t = clean(newTitle, 80);
     if (t && t !== c.title) {
       if (this.everything().some((x) => x !== c && x.status === "active" && low(x.title) === low(t) && x.players.some((p) => this.#plays(c, p))))
@@ -268,7 +271,7 @@ export class Campaigns {
     for (const p of add) if (!this.#plays(c, p)) { c.players.push(p); done.push(`added ${p}`); }
     for (const p of rm) {
       if (!this.#plays(c, p)) continue;
-      if (c.players.length === 1) return { ok: false, message: `${p} is the only player; end the story instead (or add someone first).` };
+      if (c.players.length === 1 && nickOk(newOwner)) c.players.push(nickOk(newOwner));
       c.players = c.players.filter((x) => low(x) !== low(p));
       done.push(low(p) === low(by) ? `${p} left` : `removed ${p}`);
       if (low(c.owner) === low(p)) { c.owner = c.players[0]; done.push(`${c.owner} owns it now`); }

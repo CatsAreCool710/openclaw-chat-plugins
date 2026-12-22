@@ -146,7 +146,7 @@ export class Wtfw {
         if (w.length <= n) continue;
         const tail = low(w.slice(-n).join(" ")).replace(/\./g, "");
         const head = w.slice(0, -n).join(" ").replace(/\s+(?:in|the|in the)$/i, "");
-        if (head && (US[tail] || Object.values(US).includes(tail) || COUNTRY[tail])) { q = `${head}, ${tail}`; break; }
+        if (head && (US[tail] || Object.values(US).includes(tail) || PROVINCES[tail] || Object.values(PROVINCES).includes(tail) || COUNTRY[tail])) { q = `${head}, ${tail}`; break; }
       }
     }
     const [city, ...rest] = q.split(",").map((x) => x.trim()).filter(Boolean);

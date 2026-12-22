@@ -16,6 +16,7 @@
 //   lib: the shared lists an add-on can add to (stats games and extras, achievements, XP and level
 //     titles, fishing specials and baits, swear jar guards, bingo phrases and their other spellings
 //     (bingoAlso: { phrase: ["another way to say it"] }), 8-ball answers, slot machine symbols,
+//     fishWeights (push { lbs, within, chance, landed, eat, lucky }: weights that mean something, see lib/fishing.js),
 //     fishCatches (push { name, w, junk: true, quip? } for junk of your own), weatherMoods (push onto a mood's
 //     quips: a string, or { text, feature } for one said only where that feature is on; these are the
 //     wtfw lines: a mild swear at most, nothing crude), weatherMoodsExplicit (the same for wtffw: swearing and innuendo fine), loreTrivia (push { question, answer, wrong: [three] }) and helpers

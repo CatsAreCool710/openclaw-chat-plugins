@@ -1,0 +1,33 @@
+// The second audit's fixes, and the fishing and duck extras add-ons can use.
+import { Fishing, LUCKY } from "../packages/chat-games/lib/fishing.js";
+import { cussesIn, addFamilies } from "../packages/chat-games/lib/swearjar.js";
+import { makeOutdoor } from "../packages/chat-games/lib/outdoor.js";
+import { calculate } from "../packages/chat-utils/lib/calc.js";
+let fails = 0; const ok = (c, m) => { console.log(`  ${c ? "OK " : "BAD"} ${m}`); if (!c) fails++; };
+let t = 1e9, seq = [], dflt = 0.9; const rand = () => (seq.length ? seq.shift() : dflt), now = () => t;
+const store = { state: {}, save() {} };
+const F = new Fishing(store, { rand, now, creelMax: 3 });
+console.log("fishing");
+let x = F.dynamite("#c", "sam"); ok(x.ok && /KABOOM! Up floats/.test(x.message) && F.stats, x.message);
+const p = store.state.fish.players.sam; ok(p.creel.length <= 3 && !p.fish && !p.total, "into the creel (never overfull), not into the stats");
+ok(F.dynamite("#c", "sam").quiet, "one blast an hour");
+F.thieves.set("#c", { chan: "#c", nick: "sam", c: { name: "trout", min: 1, max: 9 }, lbs: 6, thief: { name: "seagull" } });
+ok(F.expects("#c", "sam").gull && !F.expects("#c", "ann").gull, "only whose catch it is may reel the gull");
+seq = [0.1]; x = F.reel("#c", "sam"); ok(/AND the seagull/.test(x.message) && !F.thieves.has("#c"), x.message);
+LUCKY.push({ lbs: 6.9, within: 0.6, chance: 1, landed: () => "Uh oh.", eat: () => "Bad idea.", lucky: true });
+seq = []; dflt = 0.5; F.thieves.set("#c", { chan: "#c", nick: "sam", c: { name: "trout", min: 1, max: 9 }, lbs: 6.9, thief: { name: "seagull" } });
+x = F.shoo("#c", "ann"); ok(/Uh oh\.$/.test(x.message) && p.lucky === true, x.message);
+ok(F.eat("sam", "trout").message === "Bad idea.", "and eating it");
+F.gulls.set("#c", { nick: "sam", at: t }); dflt = 0.1; ok(/^Bonk/.test(F.smack("#c", "ann", { weapon: "sock", hit: () => "Bonk.", miss: () => "Miss." }).message) && F.smack("#c", "ann", { weapon: "sock" }) === null, "an add-on's own weapon");
+console.log("ducks");
+const D = makeOutdoor({ now, rand: () => 0 }).ducks; D.toggle("#c", "on");
+D.release("#c"); D.announced("#c"); ok(D.raise("#c").why === "here", "not over a live one");
+t += 60_000; D.bang("#c", "ann"); x = D.raise("#c"); ok(x.ok && x.shotBy === "ann" && /pumpkin/.test(D.visitor("#c").what), "a shot duck gets back up");
+t += 60_000; x = D.bang("#c", "ann"); ok(D.here("#c") && /still here/.test(x.message), "the first shot only gets the head"); t += 60_000; D.bang("#c", "ann"); ok(!D.here("#c") && D.raise("#c").why === "none", "the second does it, for good");
+console.log("the jar");
+const dec = Date.parse("2026-12-10T12:00:00Z");
+ok(cussesIn("the elf you made is cute", dec).length === 0 && cussesIn("elf you!", dec).length === 1 && cussesIn("I know what the elf did", dec).length === 0, "elves aren't always swearing");
+addFamilies([{ root: "zorp", cents: 25, words: ["zorp", "zorp mushrooms"] }]); addFamilies([{ root: "zorp", cents: 25, words: ["zorp"] }]);
+ok(cussesIn("oh zorp mushrooms, zorp").join() === "zorp mushrooms,zorp", "an add-on's own cusses");
+{ const v = calculate("log2(8)"); ok(/^3$/.test(String(v?.value ?? v?.result ?? v)) || /\b3\b/.test(JSON.stringify(v)), "log2: " + JSON.stringify(v)); }
+console.log(fails ? `${fails} FAILED` : "all audit3 tests passed"); process.exit(fails ? 1 : 0);

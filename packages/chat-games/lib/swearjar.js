@@ -49,7 +49,21 @@ export const FAMILIES = [
 FAMILIES.push({ root: "elf", cents: 5, kind: "festive", words: ["elfing", "elfed", "elf you", "elf off", "what the elf", "holy elf", "motherelfer", "motherelfing"] });
 const isYule = (ms) => { const d = new Date(ms); return d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() === 1); };
 const FAMILY_OF = new Map(FAMILIES.flatMap((f) => f.words.map((w) => [w, f])));
-const RE = new RegExp(`(?<![\\w'])(?:${[...FAMILY_OF.keys()].sort((a, b) => b.length - a.length).join("|")})(?![\\w'])`, "gi");
+// ("the elf you made is cute" and "what the elf did" are about an elf)
+const asPattern = (w) => (/^elf /.test(w) ? `(?<!\\b(?:the|an|that|this|which|my|your|his|her|their|our|little|[a-z]+y) )${w}` : w === "what the elf" ? `${w}(?=\\W*(?:$|[.!?,;:]))` : w);
+const wordsRe = () => new RegExp(`(?<![\\w'])(?:${[...FAMILY_OF.keys()].sort((a, b) => b.length - a.length).map(asPattern).join("|")})(?![\\w'])`, "gi");
+let RE = wordsRe();
+// more words for the jar, from an add-on: [{ root, cents, words: [] }] (plain lowercase words); the same root again does nothing
+export function addFamilies(list) {
+  for (const f of list ?? []) {
+    const words = (f.words ?? []).map((w) => String(w).toLowerCase()).filter((w) => /^[a-z][a-z' ]*$/.test(w) && !FAMILY_OF.has(w));
+    if (!f.root || !(f.cents > 0) || !words.length || FAMILIES.some((x) => x.root === f.root)) continue;
+    const fam = { root: f.root, cents: f.cents, words };
+    FAMILIES.push(fam);
+    for (const w of words) FAMILY_OF.set(w, fam);
+  }
+  RE = wordsRe();
+}
 const MAX_PER_LINE = 5;
 
 // What the jar could buy by now, for the ding and `jar (the biggest thing it can afford).
@@ -215,7 +229,7 @@ export class SwearJar {
     return ` ${money(this.state.total + out + gone)} has gone in and ${money(out + gone)} has come out (${list}).`;
   }
   jar() {
-    if (!this.state.total) return { ok: true, message: (this.state.spent ?? []).length
+    if (!this.state.total) return { ok: true, message: (this.state.spent ?? []).length && !((this.state.stolen ?? []).at(-1)?.at > this.state.spent.at(-1).at)
       ? `🫙 The swear jar is empty: it's all been spent.${this.#spentLine()}` : (this.state.stolen ?? []).length
       ? `🫙 The swear jar is empty: somebody cleaned it out.${this.#spentLine()}` : "🫙 The swear jar is empty. Everyone's been very polite." };
     const b = buys(this.state.total);

@@ -53,7 +53,7 @@ export class Polls {
   choiceFor(chan, text) {
     const p = this.open(chan);
     if (!p) return -1;
-    const t = String(text ?? "").trim().replace(/^(?:vote|i vote|my vote|option)\s*:?\s*/i, "").replace(/[.!]+$/, "");
+    const t = String(text ?? "").trim().replace(/^(?:vote|i vote|my vote|option)\b\s*:?\s*/i, "").replace(/[.!]+$/, "");
     if (lettered(p)) {
       const i = /^[a-h]$/i.test(t) ? "abcdefgh".indexOf(t.toLowerCase()) : -1;
       if (i >= 0 && i < p.options.length) return i;

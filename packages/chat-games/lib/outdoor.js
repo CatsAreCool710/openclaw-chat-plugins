@@ -235,6 +235,7 @@ export class Ducks {
   visitor(chan) {
     const d = this.store.state.ducks.chans[low(chan)]?.duck;
     if (!d) return null;
+    if (d.undead) return { name: "duck", what: `an undead duck${d.headless ? " with no head" : " with a pumpkin for a head"}` };
     if (d.kind !== "reindeer") return { name: "duck", what: "a duck" };
     return { name: "reindeer", what: d.glow ? "a reindeer with a glowing red nose (the famous one, worth extra)" : d.elfed ? "an elfed-up reindeer (far too much eggnog: it wobbles)" : "a reindeer" };
   }
@@ -304,6 +305,18 @@ export class Ducks {
     this.store.save();
     return { ok: true, ...a, message: a.text };
   }
+  // a hidden extra for add-ons: a duck shot here in the last half hour gets back up, undead (once each)
+  raise(chan) {
+    const c = this.store.state.ducks.chans[low(chan)], now = this.now();
+    if (!c?.on) return { ok: false, why: "off" };
+    if (c.duck) return { ok: false, why: "here" };
+    if (!c.fell || now - c.fell.at > 30 * 60_000) return { ok: false, why: "none" };
+    const shotBy = c.fell.nick;
+    delete c.fell;
+    c.duck = { at: now, spotted: now, undead: true };
+    this.store.save();
+    return { ok: true, shotBy };
+  }
   // A spotted duck waiting for its announcement?
   here(chan) { return Boolean(this.store.state.ducks.chans[low(chan)]?.duck); }
   friendsOf(nick) { return this.store.state.ducks.players[low(nick)]?.friends ?? 0; }
@@ -335,6 +348,14 @@ export class Ducks {
         facts: kind === "bang" ? `${nick} missed, and the duck is still here.` : `The duck won't trust ${nick} yet, and it's still here.`,
         hint: kind === "bang" ? `${nick} shot at the duck and missed. Describe the miss your own way.` : `${nick} tried to make friends with the duck, and it snubbed them. Describe how, your own way.` };
     }
+    // the undead kind takes two: the first shot only gets the pumpkin
+    if (kind === "bang" && c.duck.undead && !c.duck.headless) {
+      c.duck.headless = true;
+      this.store.save();
+      const facts = `${nick} shoots the pumpkin clean off the undead duck. It doesn't seem to need it: the duck is still here.`;
+      return { ok: true, message: facts, facts, hint: "Tell it like a cheap horror movie, pumpkin everywhere, nothing gory." };
+    }
+    if (kind === "bang" && !c.duck.undead) c.fell = { nick, at: now }; else delete c.fell;
     c.duck = null;
     this.#schedule(c);
     if (kind === "bang") p.shot++; else p.friends++;

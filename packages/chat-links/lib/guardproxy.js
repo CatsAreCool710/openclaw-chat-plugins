@@ -22,7 +22,8 @@ export async function guardProxy({ maxBytes = 400 * 1024 * 1024, check = checked
       const host = await target(u.hostname, u.port || 80);
       const headers = { ...req.headers };
       delete headers["proxy-connection"]; delete headers["proxy-authorization"];
-      const up = http.request({ host, port: Number(u.port || 80), method: req.method, path: `${u.pathname}${u.search}`, headers: { ...headers, host: u.host } }, (r) => {
+      // (a socket of its own each time: a reused one would have its bytes counted again)
+      const up = http.request({ agent: false, host, port: Number(u.port || 80), method: req.method, path: `${u.pathname}${u.search}`, headers: { ...headers, host: u.host } }, (r) => {
         res.writeHead(r.statusCode, r.headers);
         r.on("error", () => res.destroy());
         r.pipe(res);

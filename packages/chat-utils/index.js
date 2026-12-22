@@ -48,7 +48,7 @@ export default definePluginEntry({
         async execute(_id, p) { return say(countdown(p?.date, p?.timezone || tz).text); } },
       { name: "moon_phase", description: "Current moon phase and illumination, or for a date.",
         parameters: p0({ date: { type: "string" } }),
-        async execute(_id, p) { return say(moonPhase(p?.date ? Date.parse(p.date) : Date.now()).text); } },
+        async execute(_id, p) { return say(moonPhase(p?.date ? Date.parse(/\d{4}/.test(p.date) ? p.date : `${p.date} ${new Date().getFullYear()}`) : Date.now()).text); } },
     ];
     if (cfg.hostStatus !== false) tools.push({
       name: "system_status", description: "The host machine's current CPU load, RAM, GPU memory (the GPU your local models run on) and local disk use. Answer in one short sentence.",

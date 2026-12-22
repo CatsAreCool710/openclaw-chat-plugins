@@ -61,6 +61,7 @@ export const decodeHtml = (s) =>
     .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
     .replace(/&([a-z]+);/gi, (m, n) => ENTITIES[n.toLowerCase()] ?? m);
 
+const bareAnswer = (s) => String(s ?? "").trim().replace(/^(?:is it|i say|maybe)\s+/i, "").replace(/[?!.]+$/, "").trim();
 const norm = (s) => low(decodeHtml(s)).replace(/^(the|a|an)\s+/, "").replace(/[^a-z0-9]+/g, "");
 function lev(a, b) {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
@@ -118,6 +119,13 @@ export class Trivia {
     fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(this.state, null, 1), { mode: 0o600 });
     fs.renameSync(`${this.file}.tmp`, this.file);
   }
+  // a timed question's clock is kept with it, so a restart doesn't leave it open with no end
+  setClock(chan, clock) {
+    const o = this.state.opens[low(chan)];
+    if (!o) return;
+    if (clock) o.clock = clock; else delete o.clock;
+    this.#save();
+  }
   get open() { return this.state.opens[this.cur] ?? null; }
   set open(v) { if (v) this.state.opens[this.cur] = v; else delete this.state.opens[this.cur]; }
   #at(chan) { this.cur = low(chan || this.defaultChan); }
@@ -145,6 +153,8 @@ export class Trivia {
     if (want && !cat && !fromPlayers && !fromLore) return { ok: false, message: `There's no "${category}" trivia category. Pick one of: ${CATEGORY_NAMES}, or players for ones people here wrote. Or leave it out for anything.` };
     const stale = this.#expire();
     let skipped = "";
+    // what happened to the question before this one, said whether or not a new one comes
+    const before = () => skipped + (stale ? `(The last question timed out; the answer was ${stale.choices[stale.answerIndex]}.) ` : "");
     if (this.open && skip) {
       const o = this.open;
       skipped = `(Skipped: the answer was ${"ABCD"[o.answerIndex]}) ${o.choices[o.answerIndex]}.) `;
@@ -184,11 +194,11 @@ export class Trivia {
       if (!q && tooSoon && attempt === 0) await new Promise((r) => setTimeout(r, this.retryMs ?? 5500));
       else if (!q) break;
     }
-    if (!q) return { ok: false, message: "The question machine is jammed (Open Trivia DB didn't answer). Try again in a bit." };
+    if (!q) return { ok: false, message: before() + "The question machine is jammed (Open Trivia DB didn't answer). Try again in a bit." };
     // other lines were heard while the question was fetched, so point back at this channel, and don't
     // write over a question somebody else opened meanwhile
     this.#at(chan);
-    if (this.open) return { ok: false, message: `There's already an open question. ${this.#questionText(this.open)}` };
+    if (this.open) return { ok: false, message: `${before()}There's already an open question. ${this.#questionText(this.open)}` };
     const answer = decodeHtml(q.correct_answer);
     const choices = [answer, ...q.incorrect_answers.map(decodeHtml)];
     for (let i = choices.length - 1; i > 0; i--) {
@@ -203,7 +213,7 @@ export class Trivia {
     return {
       ok: true,
       message:
-        skipped + (stale ? `(The last question timed out; the answer was ${stale.choices[stale.answerIndex]}.) ` : "") +
+        before() +
         `${this.open.category}, ${q.difficulty}: ${this.#questionText(this.open)}`,
     };
   }
@@ -215,12 +225,16 @@ export class Trivia {
     if (stale) this.#stumped(stale);
     if (!o) return { ok: false, message: stale ? `Too slow, that question timed out. It was ${stale.choices[stale.answerIndex]}.` : "There's no open trivia question." };
     if (o.author && low(o.author) === low(nick)) return { ok: false, correct: false, own: true, message: `Nice try, ${nick}, but you wrote that one. Let someone else get it.` };
-    const g = String(guess ?? "").trim();
+    // "is it b?", "maybe java"
+    const said = String(guess ?? "").trim();
+    const g = this.open.choices.some((c) => low(c) === low(said)) ? said : bareAnswer(said) || said;
     const letter = g.match(/^\(?([abcd])\)?[.)!]?$/i);
     let idx = letter ? "abcd".indexOf(letter[1].toLowerCase()) : -1;
     if (idx < 0) {
       const ng = norm(g);
-      idx = o.choices.findIndex((c) => norm(c) === ng);
+      idx = o.choices.findIndex((c) => low(c) === low(g)); // "C#" when C and C++ are choices too
+      const same = ng ? o.choices.map((c, i) => (norm(c) === ng ? i : -1)).filter((i) => i >= 0) : [];
+      if (idx < 0 && same.length === 1) idx = same[0];
       if (idx < 0 && ng.length >= 4 && !/\d/.test(ng)) { // (a near-miss number is a wrong number)
         const maxd = ng.length < 7 ? 1 : 2;
         const close = o.choices.map((c, i) => [i, lev(norm(c), ng)]).filter(([, d]) => d <= maxd).sort((a, b) => a[1] - b[1]);
@@ -298,7 +312,8 @@ export class Trivia {
     if (!o || this.now() - o.askedAt > this.openMs) return false;
     const t = String(text ?? "").trim();
     if (/^(?:is it\s+|i say\s+|maybe\s+)?\(?[abcd]\)?[.!?]*$/i.test(t)) return true;
-    const n = norm(t.replace(/^(?:is it|i say|maybe)\s+/i, "").replace(/[?!.]+$/, ""));
+    if (o.choices.some((c) => low(c) === low(t) || low(c) === low(bareAnswer(t)))) return true;
+    const n = norm(bareAnswer(t));
     return n.length >= 2 && o.choices.some((c) => norm(c) === n);
   }
 

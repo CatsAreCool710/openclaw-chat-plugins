@@ -79,7 +79,7 @@ const clean = (s, max) => decodeEntities(s).replace(/<[^>]*>/g, "").replace(/[\u
 export function extractMeta(html) {
   // one tag at a time, each of a limited length, then its attributes (a page built to be slow to match can't be)
   const metas = new Map();
-  for (const [, tag] of html.matchAll(/<meta\b((?:"[^"]{0,2000}"|'[^']{0,2000}'|[^<>"']){0,60})>/gi)) {
+  for (const [, tag] of html.matchAll(/<meta\b((?:[^<>"']{0,300}(?:"[^"]{0,2000}"|'[^']{0,2000}')){0,20}[^<>"']{0,300})>/gi)) {
     const at = {};
     for (const m of tag.matchAll(/([a-z:-]{1,30})\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) at[m[1].toLowerCase()] ??= m[2] ?? m[3];
     const n = (at.property ?? at.name ?? "").toLowerCase();
