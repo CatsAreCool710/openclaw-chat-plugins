@@ -492,7 +492,7 @@ export default definePluginEntry({
       };
       // told freely (checked by lib/ownwords.js) or word for word? Freely for plain results; word for
       // word for anything with a clock, a pattern, a list or rules in it. An add-on says ownWords: true.
-      const ownWords = (r, t) => cfg.ownWords !== false && t.length <= 280 && !outdoor.fish.waiting(chan) && !/waits for a bite|^Fish on\b|_ /.test(t) &&
+      const ownWords = (r, t) => cfg.ownWords !== false && t.length <= 280 && !outdoor.fish.waiting(chan) && !/waits for a bite|^Fish on\b|_ |\bA\) |trivia question/.test(t) &&
         (r?.ownWords ?? (OWN_WORDS.has(name) && !infoOnly && r?.ok !== false));
       const say = (r) => {
         const msg = String(r.message ?? r);
