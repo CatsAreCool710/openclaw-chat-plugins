@@ -27,5 +27,12 @@ ok(n.forget({ match: "fact 2", from: "boss", isAdmin: true }).ok, "admin can for
 ok(n.promptBlock().includes("dave: fact 1"), "prompt block lists notes");
 ok(!n.add({ about: "", fact: "x y z", from: "bob" }).ok, "needs a nick");
 fs.rmSync(dir, { recursive: true });
+{ const f2 = path.join(dir, "b.md"), m = new Notes({ file: f2 });
+  m.add({ about: "bob", fact: "has two cats", from: "bob" }); m.add({ about: "sam[", fact: "plays drums", from: "sam[" }); m.add({ about: "bob", fact: "a private thing", from: "bob", priv: true });
+  ok(m.promptBlock({ text: "[sam[]: hi all" }).includes("drums") && !m.promptBlock({ text: "sam[: hi" }).includes("cats"), "only notes about who's in the conversation");
+  ok(m.promptBlock({ text: "nothing", speaker: "BOB" }).includes("cats") && m.promptBlock({ text: "bobsled" }) === "", "the speaker's own; whole nicks only");
+  ok(!m.promptBlock({ text: "bob", channel: true }).includes("private thing") && m.promptBlock({ text: "bob" }).includes("private thing"), "told in private stays out of channels");
+  ok(m.read().length === 3 && m.read()[2].priv === true && m.read()[2].from === "bob", "the private mark survives the file"); fs.rmSync(f2); }
+
 console.log(fails ? `${fails} FAILED` : "all notes tests passed");
 process.exit(fails ? 1 : 0);

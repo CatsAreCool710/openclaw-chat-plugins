@@ -862,6 +862,14 @@ export class Fishing {
     const r = this.recent.get(low(p.nick));
     if (r && r.name === f.name && r.lbs === f.lbs && r.at === f.at) this.recent.delete(low(p.nick));
   }
+  // something gone for good (used up by another game): what it was, or null
+  lose(nick, what) {
+    const f = this.find(nick, what);
+    if (!f) return null;
+    this.#out(this.#p(nick), f);
+    this.store.save();
+    return f;
+  }
   #catchOf(name) { return CATCHES.find((c) => c.name === name); }
   eat(nick, what) {
     const p = this.#p(nick);

@@ -1,7 +1,7 @@
 {
   "id": "chat-notes",
   "name": "Chat Notes",
-  "description": "Remember and forget short facts about people, shown to the model every turn, plus an about_me view (with Honcho if set up).",
+  "description": "Remember and forget short facts about people, shown to the model when that person is talking or being talked about, plus an about_me view (with Honcho if set up).",
   "activation": {
     "onStartup": true
   },
@@ -18,6 +18,10 @@
     "properties": {
       "notesFile": {
         "type": "string"
+      },
+      "allNotes": {
+        "type": "boolean",
+        "description": "Send every note each turn, instead of only the ones about people in the conversation."
       },
       "maxNotes": {
         "type": "number",

@@ -1,0 +1,10 @@
+import { SwearJar } from "../packages/chat-games/lib/swearjar.js";
+import fs from "node:fs"; import os from "node:os"; import path from "node:path";
+let fails = 0; const ok = (c, l) => { console.log(`  ${c ? "OK " : "BAD"} ${l}`); if (!c) fails++; };
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "own-"));
+const j = new SwearJar({ file: path.join(dir, "jar.json") });
+ok(/hasn't put anything/.test(j.ownTab("Bot").message), "an empty tab");
+ok(j.ownLine("what a lovely day") === 0 && j.ownLine("well shit, that's a damn shame") > 0, "only cusses cost");
+ok(/2 cusses/.test(j.ownTab("Bot").message) && j.state.total > 0, "the tab, and the money's in the jar");
+ok(!/Bot/i.test(j.board().message), "never on the board");
+fs.rmSync(dir, { recursive: true }); console.log(fails ? `${fails} FAILED` : "all jar-own-tab tests passed"); process.exit(fails ? 1 : 0);

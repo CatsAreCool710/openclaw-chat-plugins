@@ -380,6 +380,7 @@ export default definePluginEntry({
     // (ducks, an add-on's wild things) wait while a game is going on, so two never land on top of each other.
     const lastGameCmd = new Map(); // chan -> ms
     const lastDing = new Map(); // chan -> ms, the swear jar's last ding
+    const jarAsked = new Map(); // chan -> when the jar was last asked something
     function channelBusy(chan) {
       const k = low(chan);
       return Boolean(parlor.bomb.get(chan) || addons.first("busy", chan) || duels.get(chan) || rps.get(chan) || numbers.get(chan) || chain.get(chan) || triviaClocks.has(k) || outdoor.ducks.here(chan) || outdoor.fish.waiting(chan) ||
@@ -1114,6 +1115,7 @@ export default definePluginEntry({
         // ---- the swear jar ----
         case "jar": case "swearjar": case "cussjar":
           if (!on("swearJar")) return null;
+          jarAsked.set(low(chan), Date.now()); // (the answer may quote cusses: the bot isn't charged for those)
           if (!rawArg || /^(?:total|all)$/i.test(arg)) return say(jar.jar());
           if (/^(?:help|how|rules)$/.test(arg)) return { reply: helpFor("jar") };
           if (/^(?:top|board|scores|leaders?)$/.test(arg)) return say(jar.board());
@@ -1143,6 +1145,7 @@ export default definePluginEntry({
             }
             return say(r);
           }
+          if (/^(?:you|you?rself|yours|bot)$/.test(arg) || low(rawArg.replace(/^@/, "").trim()) === low(botNick)) return say(jar.ownTab(botNick));
           return say(jar.of(rawArg));
         // ---- XP and levels ----
         case "level": case "xp": case "levels": case "rank": {
@@ -1212,7 +1215,7 @@ export default definePluginEntry({
 const OWN_WORDS = new Set(("fish cast eat cook throw release give fishtale tale bait shoo grab seltzer cannon bribe hatchet bang shoot befriend " +
   "bef tunes dynamite snowball sb slots spin slot title " +
   // add-on commands, where there are any
-  "beer coffee coffeebeer drink funnel beerbong hug love highfive glomp compliment roast insult bite fight present food catify dogify raid promote demote").split(" "));
+  "beer coffee coffeebeer drink funnel beerbong shoey jump hug love highfive glomp compliment roast insult bite fight present food catify dogify raid promote demote").split(" "));
 const NOT_PLAY = new Set(["help", "stop", "giveup", "close", "reveal", "rules", "recap", "play", "games", "commands", "status", "scores", "score", "level", "levels", "xp", "rank", "achievements", "achievement", "badges",
       "streak", "streaks", "title", "birthday", "bday", "birthdays", "duelstats", "duelscores", "rpsstats", "gtnstats", "chainstats", "jar", "swearjar", "cussjar", "wtfw", "wtffw", "slotstats", "bjstats",
       "snowstats", "snowscores", "duckstats", "duckscores", "fishstats", "fishboard", "fishscores", "creel", "species", "fishdex", "collection", "bombstats", "bombscores",
@@ -1406,6 +1409,11 @@ const NOT_PLAY = new Set(["help", "stop", "giveup", "close", "reveal", "rules", 
       if (bo && low(bo.target) === low(line.nick) && featureOn(cfg, chan, "bomb")) {
         const w = /^\s*(?:cut\s+)?(?:the\s+)?([a-z]+)(?:\s+(?:wire|one))?\s*[.!]*\s*$/i.exec(text);
         if (w && bo.wires.includes(w[1].toLowerCase())) text = `${prefix}cut ${w[1]}`;
+      }
+      // "eat trout", "cook the salmon": plainly said, when it's in their creel
+      if (!isAct && /^[#&]/.test(String(chan)) && !text.trimStart().startsWith(prefix) && featureOn(cfg, chan, "fishing")) {
+        const m = /^(eat|cook)\s+((?:(?:the|my|that|this|a|an)\s+)?[a-z' -]{3,30})[.!]*$/i.exec(bareAll);
+        if (m && m[2].trim().split(/\s+/).length <= 4 && outdoor.fish.find(line.nick, m[2])) text = `${prefix}${low(m[1])} ${m[2]}`;
       }
       // a duck that's out: "bang", "bef", ".bang" or "!bang" without the prefix
       if (featureOn(cfg, chan, "ducks") && outdoor.ducks.here(chan) && !outdoor.ducks.isWaiting(chan) && !text.trimStart().startsWith(prefix)) {
@@ -2337,6 +2345,11 @@ This is a private message with ${dm}.` } : undefined;
       if (ww && Date.now() - ww.at < 120_000 && String(out ?? o.text ?? "").includes(ww.facts)) { wtfwWatch.delete(low(o.chan)); wtfw.noteSaid(String(out ?? o.text ?? ""), ww.facts); }
       // "...waddles off.`bang": the model drops the space before a command now and then
       { const cur = String(out ?? o.text ?? ""), sp = cur.replace(/([.!?,;:)])`(?=[a-z])/gi, "$1 `"); if (sp !== cur) out = sp; }
+      // the bot pays for its own swearing (not for reading out the jar's words, a vote or the cuss dictionary)
+      if (/^[#&]/.test(String(o.chan ?? "")) && featureOn(cfg, o.chan, "swearJar") && Date.now() - (jarAsked.get(low(o.chan)) ?? 0) > 45_000) {
+        const cur = String(out ?? o.text ?? "");
+        if (!/^\s*(?:🗳|📖|🏆|🤬|🫙)/u.test(cur)) jar.ownLine(cur);
+      }
       // irc-enhancements splits chatty replies into several lines; game lines stay whole
       if (story && globalThis[Symbol.for("openclaw.irc-enhancements.outgoingLines")] === true) return { text: out, lines: true };
       if (game && globalThis[Symbol.for("openclaw.irc-enhancements.outgoingWhole")] === true) return { text: out, whole: true };
@@ -2756,6 +2769,10 @@ This is a private message with ${dm}.` } : undefined;
         // and for taking the whole jar away and bringing (what's left of) it back
         jarTake: (by) => jar.takeAll(by),
         jarWords: (list) => addFamilies(list),
+        // a word of its own: whether it's an ordinary dictionary word (null: no word list here)
+        isWord: (w) => (wordList?.has ? wordList.has(low(w)) : null),
+        // something in someone's creel ({ name, lbs, junk } or null), and taking it out for good
+        creelFind: (nick, what) => outdoor.fish.find(nick, what), creelLose: (nick, what) => outdoor.fish.lose(nick, what),
         duckRaise: (chan) => outdoor.ducks.raise(chan), gullSmack: (chan, nick, how) => outdoor.fish.smack(chan, nick, how),
         jarPut: (by, cents, what) => jar.put(by, cents, what),
         // where people saved themselves with wtfw ({ name, lat, lon, cc, tz? }), and finding a place

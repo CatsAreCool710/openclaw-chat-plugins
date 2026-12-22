@@ -195,6 +195,24 @@ export class SwearJar {
       return `🫙 ${nick} has now put ${money(Math.floor(p.cents / 1000) * 1000)} in the swear jar all by themself.`;
     return halo;
   }
+  // the bot's own cusses: into the jar like everyone's, but on a tab of its own (never on the board)
+  ownLine(text) {
+    const words = cussesIn(text, this.now());
+    if (!words.length) return 0;
+    const b = (this.state.bot ??= { cusses: 0, cents: 0, words: {} });
+    let cents = 0;
+    for (const w of words) { cents += FAMILY_OF.get(w).cents; b.words[w] = (b.words[w] ?? 0) + 1; }
+    b.cusses += words.length; b.cents += cents; b.lastAt = this.now(); b.firstAt ??= this.now();
+    this.state.total += cents;
+    this.dirty = true;
+    return cents;
+  }
+  ownTab(name) {
+    const b = this.state.bot;
+    if (!b?.cusses) return { ok: true, message: `${name} hasn't put anything in the swear jar yet.` };
+    const fav = Object.entries(b.words).sort((x, y) => y[1] - x[1])[0];
+    return { ok: true, message: `${name}'s own swear jar tab: ${money(b.cents)} for ${plural(b.cusses, "cuss", "cusses")}, mostly ${fav[0]} (${plural(fav[1], "time")}).` };
+  }
   // a clean line from someone who's cussed before: a day and 20 lines clean makes a saint, once a streak
   #clean(nick) {
     const p = this.state.players[low(nick)];

@@ -1,5 +1,5 @@
 // chat-notes: simple, safe memory for a chat bot. Anyone can have it remember a short fact about
-// themselves (owners: about anyone); the notes go into every prompt; people can make it forget
+// themselves (owners: about anyone); the notes about whoever is talking or being talked about go into the prompt; people can make it forget
 // notes about themselves; and about_me shows a person what the bot knows about them, including
 // what Honcho has learned if Honcho is set up.
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { Notes } from "./lib/notes.js";
 import { Honcho } from "./lib/honcho.js";
-import { nickOf, isOwner, onForget } from "./lib/util.js";
+import { chanOf, nickOf, privateWith, isOwner, onForget } from "./lib/util.js";
 
 const ID = "chat-notes";
 
@@ -33,8 +33,11 @@ export default definePluginEntry({
       return `${all.length - keep.length} note${all.length - keep.length === 1 ? "" : "s"}`;
     });
 
-    api.on("before_prompt_build", () => {
-      const block = notes.promptBlock();
+    // only what's about the people in this conversation right now: the latest messages and who's talking
+    const said = (m) => (typeof m?.content === "string" ? m.content : Array.isArray(m?.content) ? m.content.map((x) => x?.text ?? "").join(" ") : "");
+    api.on("before_prompt_build", (event, ctx) => {
+      const text = `${event?.prompt ?? ""}\n${(event?.messages ?? []).slice(-6).map(said).join("\n").slice(-6000)}`;
+      const block = notes.promptBlock({ ...(cfg.allNotes ? {} : { text }), speaker: nickOf(ctx?.senderId) || privateWith(ctx), channel: Boolean(chanOf(ctx?.sessionKey)) });
       return block ? { appendContext: block } : undefined;
     });
 
@@ -56,7 +59,7 @@ export default definePluginEntry({
             const p = { ...p0, about: String(p0?.about ?? "").trim() || from };
             if (!owner && String(p?.about ?? "").toLowerCase() !== from.toLowerCase())
               return out({ ok: false, message: `Only ${from}'s own facts can be saved by ${from}; owners can save facts about anyone.` });
-            const r = notes.add({ about: p?.about, fact: p?.fact, from, isAdmin: owner });
+            const r = notes.add({ about: p?.about, fact: p?.fact, from, isAdmin: owner, priv: Boolean(privateWith(tctx)) });
             // read it back, so a wrong detail gets caught by the people who know
             if (r.ok && r.message.startsWith("Remembered"))
               return out({ ...r, message: `${r.message}\nNow tell them exactly what you saved (this note, near word for word, not "saved" or a summary of it), so they can correct it: forget and a few of its words takes it out.` });
