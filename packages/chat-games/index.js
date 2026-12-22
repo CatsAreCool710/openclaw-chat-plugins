@@ -9,7 +9,7 @@ import { roll, pick, eightBall, fortune, Trivia, LORE_TRIVIA } from "./lib/games
 import { WordGames, ircTiles, emojiRow, WORDS } from "./lib/wordgames.js";
 import { MadLibs } from "./lib/madlibs.js";
 import { Polls } from "./lib/polls.js";
-import { makeOutdoor, ARRIVE_TAIL } from "./lib/outdoor.js";
+import { makeOutdoor, ARRIVE_TAIL, VISITORS } from "./lib/outdoor.js";
 import { makeParlor, WIRES, kickSwitches } from "./lib/parlor.js";
 import { Duels } from "./lib/duels.js";
 import { Rps, moveOf, nearMove } from "./lib/rps.js";
@@ -63,7 +63,7 @@ export default definePluginEntry({
     const words = new WordGames({ file: path.join(dir, "wordgames.json") });
     const polls = new Polls({ file: path.join(dir, "polls.json") });
     const madlibs = new MadLibs({ file: path.join(dir, "madlibs.json") });
-    const outdoor = makeOutdoor({ file: path.join(dir, "outdoor.json"), ducks: { reindeer: true, ...(cfg.ducks ?? {}) } });
+    const outdoor = makeOutdoor({ file: path.join(dir, "outdoor.json"), ducks: { reindeer: true, guest: (chan) => addons?.first?.("visitor", chan) ?? null, ...(cfg.ducks ?? {}) } });
     const secs = (n) => (typeof n === "number" && n >= 0 ? n * 1000 : undefined);
     const parlor = makeParlor({ file: path.join(dir, "parlor.json"),
       bomb: { minSeconds: cfg.bomb?.minSeconds, maxSeconds: cfg.bomb?.maxSeconds, cooldownMs: secs(cfg.bomb?.cooldownSeconds), cmd: String(cfg.commandPrefix ?? "`") },
@@ -250,7 +250,7 @@ export default definePluginEntry({
       progress: { title: "Progress", list: ["achievements", "levels"], tail: ` ${"`"}scores shows a game's leaderboard.` },
     };
     const CATEGORY_ALIAS = { game: "games", play: "games", outside: "outdoors", outdoor: "outdoors", nature: "outdoors", silly: "fun", misc: "fun",
-      stats: "progress", progression: "progress", xp: "progress" };
+      stats: "progress", progression: "progress", xp: "progress", me: "you" };
     // (a let: add-ons join once they're loaded)
     let HELP = "";
     const categoryHelp = (k) => {
@@ -648,7 +648,7 @@ export default definePluginEntry({
           const back = name === "throwback" || /^(?:it\s+)?back$/i.test(rest) || (!rest && outdoor.snow.canThrowBack(nick));
           const aim = rest.split(/\s+/)[0].replace(/^@/, "");
           if (!back && aim && !inChan) return { reply: "Snowballs fly in the channel, not in private messages." };
-          if (!back && aim && !/^(?:me|myself)$/i.test(aim) && ![nick, botNick].some((x) => low(x) === low(aim)) && (!present(chan, aim) || optedOut(aim)))
+          if (!back && aim && !/^(?:me|myself)$/i.test(aim) && ![nick, botNick].some((x) => low(x) === low(aim)) && (!inRoom(chan, aim) || optedOut(aim)))
             return { reply: `${aim} hasn't said anything here lately.` };
           // an add-on may have something nasty to pack into it ({ what, used() })
           const boost = addons.first("snowball", chan, nick);
@@ -662,7 +662,7 @@ export default definePluginEntry({
           // `throw nick a rock: anything that isn't a snowball (`throw nick with no thing is a snowball)
           // something from the creel ("throw boot", "throw boot at nick", "throw nick boot"): the fishing throw
           if (on("fishing") && inChan && rawArg.trim()) {
-            const f = outdoor.fish, opts = { present: (t) => present(chan, t) && !optedOut(t), botNick };
+            const f = outdoor.fish, opts = { present: (t) => inRoom(chan, t) && !optedOut(t), botNick };
             let m = /^(.+?)\s+at\s+@?(\S+)$/i.exec(rawArg.trim());
             if (m && f.find(nick, m[1])) return say(f.throwIt(nick, m[1], m[2], opts));
             m = /^@?(\S+)\s+(.+)$/.exec(rawArg.trim());
@@ -678,7 +678,7 @@ export default definePluginEntry({
           const t = thing.join(" ").replace(/^(?:a|an|the|some)\s+/i, (x) => x.toLowerCase());
           const isSnow = !t || /^(?:a\s+|another\s+)?(yellow\s+)?snow\s*balls?$/i.test(t);
           if (!inChan) return { reply: "Throwing things happens in the channel, not in private messages." };
-          if (low(who_) !== low(botNick) && low(who_) !== low(nick) && !/^(?:me|myself)$/i.test(who_) && (!present(chan, who_) || optedOut(who_))) return { reply: `${who_} hasn't said anything here lately.` };
+          if (low(who_) !== low(botNick) && low(who_) !== low(nick) && !/^(?:me|myself)$/i.test(who_) && (!inRoom(chan, who_) || optedOut(who_))) return { reply: `${who_} hasn't said anything here lately.` };
           const r = outdoor.snow.throw({ from: nick, target: who_, botNick, thing: isSnow ? "" : (/^(?:a|an|the|some|my|his|her|their)\s/i.test(t) ? t : `a ${t}`), yellow: /yellow/i.test(t) });
           return r.quiet ? { reply: r.message } : say(r);
         }
@@ -749,7 +749,7 @@ export default definePluginEntry({
           const timed = /^[#&]/.test(String(chan)) && Boolean(helperSend());
           const specials = { bomb: inChan && on("bomb") && !parlor.bomb.get(chan), bottle: on("trivia") && !trivia.openIn?.(chan), ...(inChan ? Object.assign({}, ...addons.all("fishSpecials", chan)) : {}),
             coins: on("slots") ? slots.bonusLeft(nick, "fish") : 0 }; // coins only while there's room in today's cap
-          const r = outdoor.fish.cast(nick, { chan, target: /^(?:at\s+)?@?[^\s]+$/i.test(rawArg) ? rawArg.replace(/^(?:at\s+)?@?/i, "") : "", timed, specials, botNick, present: (t) => present(chan, t) && !optedOut(t) });
+          const r = outdoor.fish.cast(nick, { chan, target: /^(?:at\s+)?@?[^\s]+$/i.test(rawArg) ? rawArg.replace(/^(?:at\s+)?@?/i, "") : "", timed, specials, botNick, region: addons.first("fishRegion", nick) ?? [], present: (t) => present(chan, t) && !optedOut(t) });
           if (r.quiet) return { reply: r.message };
           if (r.coin) slots.bonus(nick, "fish", r.coin);
           if (r.special === "bomb") {
@@ -791,7 +791,7 @@ export default definePluginEntry({
         case "gift": {
           if (!on("fishing")) return null;
           const [to, ...what] = rawArg.split(/\s+/);
-          return say(outdoor.fish.give(nick, to, what.join(" "), { present: (t) => present(chan, t) && !optedOut(t), botNick }));
+          return say(outdoor.fish.give(nick, to, what.join(" "), { present: (t) => known(chan, t) && !optedOut(t), botNick }));
         }
         case "fishtale": case "tale": return on("fishing") ? say(outdoor.fish.tale(rawArg || nick)) : null;
         case "fishstats": return on("fishing") ? say(outdoor.fish.stats(rawArg || nick)) : null;
@@ -862,7 +862,7 @@ export default definePluginEntry({
         case "give": {
           if (!on("fishing")) return null;
           const [to, ...what] = rawArg.split(/\s+/);
-          const r = outdoor.fish.give(nick, to, what.join(" "), { present: (t) => present(chan, t) && !optedOut(t), botNick });
+          const r = outdoor.fish.give(nick, to, what.join(" "), { present: (t) => known(chan, t) && !optedOut(t), botNick });
           const react = r.ok && !r.junk && Object.entries(cfg.fishGiftReactions ?? {}).find(([k]) => low(k) === low(String(to).replace(/^@/, "")))?.[1];
           if (react?.length) r.message += ` ${String(react[Math.floor(Math.random() * react.length)])}`;
           return say(r);
@@ -912,7 +912,7 @@ export default definePluginEntry({
           if (/^bomb$/i.test(rawArg.trim())) return { reply: `Duel whom? ${prefix}duel bomb and a nick.` };
           const bomb = /^bomb\s+/i.test(rawArg) && on("bomb");
           const t = rawArg.replace(/^bomb\s+/i, "").replace(/^@/, "").split(/\s+/)[0];
-          const r = duels.challenge({ chan, from: nick, target: t, kind: bomb ? "bomb" : "quick", botNick, present: (x) => present(chan, x) && !optedOut(x) });
+          const r = duels.challenge({ chan, from: nick, target: t, kind: bomb ? "bomb" : "quick", botNick, present: (x) => known(chan, x) && !optedOut(x) });
           if (!r.ok) return { reply: r.message };
           if (cfg.commandVoice !== false) holdClocks(chan, r.message, "duel"); // (the bot accepts at once: no Steady before this is out)
           return say(r);
@@ -1110,7 +1110,7 @@ export default definePluginEntry({
               return r.ok ? say({ ...r, message: `(Taking ${w} as ${mv}.) ${r.message}` }) : { reply: r.message };
             }
           }
-          const r = rps.challenge({ chan, from: nick, target: rawArg.split(/\s+/)[0], botNick, present: (x) => present(chan, x) && !optedOut(x) });
+          const r = rps.challenge({ chan, from: nick, target: rawArg.split(/\s+/)[0], botNick, present: (x) => known(chan, x) && !optedOut(x) });
           return r.ok ? say(r) : { reply: r.message };
         }
         case "rpsstats": return on("rps") ? say(rps.stats(rawArg || nick)) : null;
@@ -1595,6 +1595,12 @@ const NOT_PLAY = new Set(["help", "stop", "giveup", "close", "reveal", "rules", 
     const aroundFor = (chan, ms = 10 * 60_000) => [...(recent.get(low(chan)) ?? new Map())]
       .filter(([k, at]) => Date.now() - at < ms && !optedOut(k)).map(([k]) => shownAs.get(low(chan))?.get(k) ?? k);
     const present = (chan, nick) => Date.now() - (recent.get(low(chan))?.get(low(nick)) ?? -Infinity) < 30 * 60_000;
+    // in the channel right now, talking or not
+    const inRoom = (chan, nick) => { if (present(chan, nick)) return true; try { return Boolean(globalThis[Symbol.for("openclaw.irc-enhancements.people")]?.here?.(chan, nick)); } catch { return false; } };
+    // or been here before: a gift, a hug or a challenge that keeps can wait for them
+    const known = (chan, nick) => { if (inRoom(chan, nick)) return true; try { return Boolean(globalThis[Symbol.for("openclaw.irc-enhancements.people")]?.seen?.(chan, nick)); } catch { return false; } };
+    // a name nobody has here, one letter off from exactly one person who's around
+    const nearNick = (chan, name) => { const w = low(name), near = w.length < 3 || known(chan, name) ? [] : [...new Set(aroundFor(chan, 30 * 60_000).filter((n) => editDistance(low(n), w) === 1))]; return near.length === 1 ? near[0] : ""; };
     const looksLikeQuestion = (t) => /\?\s*$/.test(t) || /^\s*(is|are|does|do|can|could|would|will|has|have|was|did|should|might)\s+(it|they|you)\b/i.test(t);
 
     // The bomb: it starts ticking when the bot's announcement goes out (seen on the way out below);
@@ -1996,9 +2002,9 @@ const NOT_PLAY = new Set(["help", "stop", "giveup", "close", "reveal", "rules", 
     // A spotted duck goes live (the clock starts, people can shoot or befriend it) when the bot's
     // announcement is actually sent: seen on the way out below. If none comes within 90 seconds,
     // it's announced plainly instead.
-    const duckNote = (chan, v = outdoor.ducks.visitor(chan) ?? { name: "duck", what: "a duck" }) => `[duck] ${v.what[0].toUpperCase()}${v.what.slice(1)} just turned up in ${chan}${v.name === "duck" ? "" : " (a reindeer this time, not a duck: it's December)"}, and you're the one who spotted it. ` +
+    const duckNote = (chan, v = outdoor.ducks.visitor(chan) ?? { name: "duck", what: "a duck" }) => `[duck] ${v.what[0].toUpperCase()}${v.what.slice(1)} just turned up in ${chan}${v.how ? ` (${v.how.replace(/\.$/, "")})` : ""}, and you're the one who spotted it. ` +
       "Tell the channel in your own voice, in one message under 250 characters, how it showed up, however you like (be inventive, and never the same way twice). " +
-      `Start with the ${v.name === "duck" ? "duck" : "deer"} emoji (another fitting or funny one after it is fine), then ${OPEN_FIRST}and end with this, word for word: "${ARRIVE_TAIL}" Don't call any tools. Nobody can shoot or befriend it until your message is out.`;
+      `Start with ${v.emoji ?? "the duck emoji"} (another fitting or funny one after it is fine), then ${OPEN_FIRST}and end with this, word for word: "${ARRIVE_TAIL}" Don't call any tools. Nobody can shoot or befriend it until your message is out.`;
     const waitingDucks = new Map(); // chan -> { text, art, timer }
     function watchDuck(chan, p) {
       const k = low(chan);
@@ -2751,7 +2757,7 @@ This is a private message with ${dm}.` } : undefined;
     // Loaded last, so everything they may use exists. What they're given is all they can touch.
     const lib = { kickSwitches, statGames: STAT_GAMES, statExtras: STAT_EXTRAS, achievements: ACHIEVEMENTS, played: PLAYED, achievementValues: ACH_VALUES,
         xp: XP, titles: TITLES, fishSpecials: FISH_SPECIALS, baits: BAITS, baitNames: BAIT_NAMES, baitKey, jarGuards: GUARDS, bingoPhrases: BINGO_PHRASES, eightBall: EIGHT_BALL, slotSymbols: SLOT_SYMBOLS,
-        bingoAlso: BINGO_ALSO, fishCatches: FISH_CATCHES, fishWeights: FISH_WEIGHTS, weatherMoods: WEATHER_MOODS, weatherMoodsExplicit: WEATHER_RUDE, loreTrivia: LORE_TRIVIA };
+        bingoAlso: BINGO_ALSO, fishCatches: FISH_CATCHES, fishWeights: FISH_WEIGHTS, weatherMoods: WEATHER_MOODS, weatherMoodsExplicit: WEATHER_RUDE, loreTrivia: LORE_TRIVIA, visitors: VISITORS, weatherStyles: wtfw.styles };
     pristine(lib);
     addons = loadAddons(cfg.addons, {
       chatCfg: cfg, dir, prefix, log, low, cmd: prefix, OPEN_FIRST,
@@ -2759,7 +2765,7 @@ This is a private message with ${dm}.` } : undefined;
       chat: {
         commandVoice: () => cfg.commandVoice !== false,
         featureOn: (chan, f) => featureOn(cfg, chan, f),
-        aroundFor, present, optedOut, channelBusy,
+        aroundFor, present, inRoom, known, nearNick, optedOut, channelBusy,
         // what's taking bare numbers as answers here right now, if anything
         jarLocked: () => jar.lockedFor(),
         numbersTaken: (chan) => (numbers.awake(chan) ? "Guess the number" : polls.open(chan) ? "A poll" : ""), tooQuietForWild, hasPlayed,

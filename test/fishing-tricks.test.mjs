@@ -42,7 +42,7 @@ ok(posts.length === 1 && /amy, something's nibbling at your line\.\.\. reel!/.te
 F.arm(C, posts[0].text); // the bot's announcement goes out
 roll(0.9); // no thief
 x = F.reel(C, "amy");
-ok(/amy sets the hook and reels in a sockeye salmon, [\d.]+ pounds!/.test(x.message), x.message);
+ok(/amy sets the hook and reels in a sockeye salmon, [\d.]+ pounds \([\d.]+ kg\)!/.test(x.message), x.message);
 t += 31_000; roll(0.5, sockeye, 0.5, 0.1, 0);
 F.cast("amy", timed); F.arm(C, later(16_000)[0].text);
 posts = later(13_000);

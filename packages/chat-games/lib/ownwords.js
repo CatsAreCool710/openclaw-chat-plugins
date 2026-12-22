@@ -11,6 +11,7 @@ const STOP = new Set(("the and that this with from for but not are was were has 
 const numbers = (s) => (String(s).match(/\d+(?:[.,]\d+)*/g) ?? []).map((x) => String(Number(x.replace(/,(?=\d{3}\b)/g, "").replace(/,/g, "."))));
 // content words, cut to four letters so "blasts" and "blasted" count as the same
 const stems = (s) => new Set((low(s).match(/\p{L}{3,}/gu) ?? []).filter((w) => !STOP.has(w)).map((w) => w.slice(0, 4)));
+const KG = /\(\s*[\d.,]+ kg\)/g;
 const esc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const hasName = (said, n) => new RegExp(`(?<![\\p{L}\\p{N}_])${esc(low(n))}(?![\\p{L}\\p{N}_])`, "u").test(said);
 
@@ -19,7 +20,8 @@ export function mustOf(text, { names = [], extra = [], prefix = "`" } = {}) {
   const t = String(text ?? ""), l = low(t);
   return {
     names: [...new Set(names.filter((n) => n && hasName(l, n)).map(low))],
-    numbers: [...new Set(numbers(t))],
+    numbers: [...new Set(numbers(t.replace(KG, "")))],
+    also: numbers(t), // right if said, fine if not (the same weight in kilos)
     commands: [...new Set((t.match(new RegExp(`(?<![\\w])${esc(prefix)}[a-z][a-z0-9]*`, "gi")) ?? []).map(low))],
     extra: extra.map((x) => low(x)).filter(Boolean),
     stems: stems(t),
@@ -43,7 +45,7 @@ export function toldWrong(reply, must, { share = 0.25 } = {}) {
     if (!got.has(n) && !(word && new RegExp(`\\b${word}\\b`).test(said)) && !(n === "1" && /\b(?:an?|first|once|single)\b/.test(said))) return `left out ${n}`;
   }
   // ("1 miss", "0 matching" are just a way of saying one and none)
-  for (const n of got) if (n !== "0" && n !== "1" && !must.numbers.includes(n) && !must.names.some((x) => x.includes(n))) return `made up ${n}`;
+  for (const n of got) if (n !== "0" && n !== "1" && !must.numbers.includes(n) && !must.also?.includes(n) && !must.names.some((x) => x.includes(n))) return `made up ${n}`;
   if (must.miss && HIT.test(said) && !/\b(?:miss|nothing|empty|away|still|no|not|n't|snap|slack|nope|nobody)\w*/i.test(said)) return "told a miss as a hit";
   const mine = stems(said);
   const shared = [...must.stems].filter((w) => mine.has(w)).length;

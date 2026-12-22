@@ -93,6 +93,12 @@ export function plainGive(text) {
   const r = plainGiveRaw(text);
   return r && !NOT_A_NICK.test(r.to) ? r : null;
 }
+// "12.5 pounds (5.7 kg)"
+export const weight = (lbs) => `${lbs} pounds (${Math.round(lbs * 4.5359237) / 10} kg)`;
+// Fish and junk from somewhere in particular ({ region: ["AU"] }, pushed by add-ons): mostly for people
+// who are there (cast's `region`), and a rare stray for everyone else. Together the locals come up about
+// four times in ten; a stray about once in forty.
+const LOCAL_SHARE = 0.65, STRAY_SHARE = 0.025;
 export const SPECIES = CATCHES.filter((c) => !c.junk && !c.silly).map((c) => c.name);
 // Bait: what it draws (weight multipliers), for a few casts; `what` is how the bait list describes it.
 // Add-ons add their own to BAITS, with names people might say for it in BAIT_NAMES.
@@ -218,10 +224,14 @@ export class Fishing {
     return wait > 0 ? { ok: false, quiet: true, message: `${nick}, you only just cast. Untangle your line and try again in ${s} second${s === 1 ? "" : "s"}.` } : null;
   }
   // what's on the end of the line, with bait and any allowed specials
-  #roll(p, specials = {}, tune = null) {
+  #roll(p, specials = {}, tune = null, region = []) {
+    const at = new Set([region].flat().filter(Boolean)), isLocal = (c) => c.region.some((r) => at.has(r));
+    const sum = (xs) => xs.reduce((a, c) => a + c.w, 0), placed = CATCHES.filter((c) => c.region?.length);
+    const base = sum(CATCHES.filter((c) => !c.region?.length)), locals = sum(placed.filter(isLocal)), strays = sum(placed) - locals;
+    const from = (c) => (!c.region?.length ? 1 : isLocal(c) ? (base * LOCAL_SHARE) / locals : (base * STRAY_SHARE) / strays);
     const bait = p.bait && BAITS[p.bait.kind];
     const coins = COINS.filter((x) => x.coin <= (Number(specials.coins) || 0));
-    const list = [...CATCHES, ...coins, ...SPECIALS.filter((x) => specials[x.special])].map((c) => ({ c, w: c.w * (bait?.boost?.[c.name] ?? 1) * (tune?.w(c) ?? 1) }));
+    const list = [...CATCHES, ...coins, ...SPECIALS.filter((x) => specials[x.special])].map((c) => ({ c, w: c.w * (bait?.boost?.[c.name] ?? 1) * (tune?.w(c) ?? 1) * from(c) }));
     const total = list.reduce((a, x) => a + x.w, 0);
     let r = this.rand() * total, c = list[0].c;
     for (const x of list) { if ((r -= x.w) < 0) { c = x.c; break; } }
@@ -251,7 +261,7 @@ export class Fishing {
   // ---- casting ----
   // timed: bites, fights, thieves and tangles (the caller can post tick()'s lines);
   // specials: { bomb, bottle, ...an add-on's } that may come up; target: cast at someone to tangle lines
-  cast(nick, { chan = "", target = "", timed = false, specials = {}, botNick = "", present } = {}) {
+  cast(nick, { chan = "", target = "", timed = false, specials = {}, botNick = "", present, region = [] } = {}) {
     const now = this.now();
     if (timed && chan && this.lines.has(this.#key(chan, nick))) return { ok: false, quiet: true, message: `${nick}, your line's already in the water.` };
     const busy = this.#ready(nick);
@@ -284,7 +294,7 @@ export class Fishing {
       this.store.save();
       return { ok: true, message: `${nick} casts a line${baitSay}. ${what}${out}` };
     }
-    const c = this.#roll(p, specials, tune);
+    const c = this.#roll(p, specials, tune, region);
     const out = this.#useBait(p);
     if (c.special) {
       p.junk++;
@@ -344,12 +354,12 @@ export class Fishing {
       // a gull that remembers: whoever has shot a lot of them gets told it's personal
       const grudge = thief.name === "seagull" && (me?.shot ?? 0) >= 3 ? ` It recognizes ${nick}. This one's personal.` : "";
       const message = boss
-        ? `${lead} ${an(c.name)} ${c.name}, ${lbs} pounds! But the ${BOSS_GULL} is going for it: twice the size of any seagull, and it doesn't shoo. Shoot it twice, cannon it, feed it Alka-Seltzer, or bribe it!${out}`
-        : `${lead} ${an(c.name)} ${c.name}, ${lbs} pounds! But ${an(thief.name)} ${thief.name} is going for it: anyone, shoo it off!${grudge}${out}`;
+        ? `${lead} ${an(c.name)} ${c.name}, ${weight(lbs)}! But the ${BOSS_GULL} is going for it: twice the size of any seagull, and it doesn't shoo. Shoot it twice, cannon it, feed it Alka-Seltzer, or bribe it!${out}`
+        : `${lead} ${an(c.name)} ${c.name}, ${weight(lbs)}! But ${an(thief.name)} ${thief.name} is going for it: anyone, shoo it off!${grudge}${out}`;
       this.thieves.set(low(chan), { chan, nick, c, lbs, tag, thief, boss, ...this.#cue(message) });
       return { ok: true, thief: thief.name, message };
     }
-    return { ok: true, big: Boolean(c.big), legend: Boolean(c.legend), message: `${lead} ${an(c.name)} ${c.name}, ${lbs} pounds!${this.#credit(nick, c, lbs, tag)}${out}` };
+    return { ok: true, big: Boolean(c.big), legend: Boolean(c.legend), message: `${lead} ${an(c.name)} ${c.name}, ${weight(lbs)}!${this.#credit(nick, c, lbs, tag)}${out}` };
   }
   // counts the catch; returns what's special about it
   #credit(nick, c, lbs, tag) {
@@ -387,7 +397,7 @@ export class Fishing {
       first ? `That's the first ${c.name} caught in here.` : "",
       record ? `That's a new channel record for ${c.name}, ${beat}!` : "",
       pb && !record && p.fish > 1 ? "A new personal best!" : "",
-      newSpecies && !c.silly && p.fish > 1 ? `A new species for ${nick}: ${have} of ${SPECIES.length}.` : "",
+      newSpecies && SPECIES.includes(c.name) && p.fish > 1 ? `A new species for ${nick}: ${have} of ${SPECIES.length}.` : "",
     ].filter(Boolean).join(" ");
     return extra ? ` ${extra}` : "";
   }
@@ -508,7 +518,7 @@ export class Fishing {
     const self = low(nick) === low(t.nick);
     if (!self) { const s = this.#p(nick); s.saves = (s.saves ?? 0) + 1; }
     if (t.thief.name === "seagull") this.#won(nick, "shoo");
-    return { ok: true, message: `${self ? `${nick} shoos the ${t.thief.name} off and keeps` : `${nick} shoos the ${t.thief.name} off, and ${t.nick} keeps`} the ${t.c.name}, ${t.lbs} pounds!${this.#credit(t.nick, t.c, t.lbs, t.tag)}` };
+    return { ok: true, message: `${self ? `${nick} shoos the ${t.thief.name} off and keeps` : `${nick} shoos the ${t.thief.name} off, and ${t.nick} keeps`} the ${t.c.name}, ${weight(t.lbs)}!${this.#credit(t.nick, t.c, t.lbs, t.tag)}` };
   }
 
   // A hidden extra (not in the help): bang takes a shotgun to a seagull, one going for a catch or one
@@ -558,7 +568,7 @@ export class Fishing {
       const s = this.#p(nick);
       s.gullsShot = (s.gullsShot ?? 0) + 1;
       if (low(nick) !== low(t.nick)) s.saves = (s.saves ?? 0) + 1;
-      return { ok: true, message: `BOOM! ${nick} takes a shotgun to the ${t.boss ? BOSS_GULL : "seagull"}, and it's nothing but drifting feathers. ${low(nick) === low(t.nick) ? `${nick} keeps` : `${t.nick} keeps`} the ${t.c.name}, ${t.lbs} pounds!${this.#credit(t.nick, t.c, t.lbs, t.tag)}` };
+      return { ok: true, message: `BOOM! ${nick} takes a shotgun to the ${t.boss ? BOSS_GULL : "seagull"}, and it's nothing but drifting feathers. ${low(nick) === low(t.nick) ? `${nick} keeps` : `${t.nick} keeps`} the ${t.c.name}, ${weight(t.lbs)}!${this.#credit(t.nick, t.c, t.lbs, t.tag)}` };
     }
     if (!this.gullHere(chan)) return null;
     const g = this.gulls.get(low(chan));
@@ -705,7 +715,7 @@ export class Fishing {
       const score = `${Math.max(ta, tb)} tugs to ${Math.min(ta, tb)}`;
       if (c.junk) { w.junk++; this.store.save(); posts.push({ chan: ch, text: `${win} wins the tug of war against ${lose}, ${score}, and lands... ${an(c.name)} ${c.name}.` }); continue; }
       const lbs = this.#weigh(c);
-      posts.push({ chan: ch, text: `${win} wins the tug of war against ${lose}, ${score}, and lands ${an(c.name)} ${c.name}, ${lbs} pounds!${this.#credit(win, c, lbs)}` });
+      posts.push({ chan: ch, text: `${win} wins the tug of war against ${lose}, ${score}, and lands ${an(c.name)} ${c.name}, ${weight(lbs)}!${this.#credit(win, c, lbs)}` });
     }
     return posts;
   }
@@ -831,7 +841,7 @@ export class Fishing {
     if (!f.from) p.given = (p.given ?? 0) + 1; // (passing on a gift isn't another gift)
     q.received = (q.received ?? 0) + 1;
     this.store.save();
-    return { ok: true, message: `${from} gives ${t} ${an(f.name)} ${f.name}, ${f.lbs} pounds.` };
+    return { ok: true, message: `${from} gives ${t} ${an(f.name)} ${f.name}, ${weight(f.lbs)}.` };
   }
   // ---- what's in the creel: find, eat, cook, throw ----
   // the creel item someone means ("boot", "the sockeye", "junk", "biggest"), or null
@@ -993,7 +1003,7 @@ export class Fishing {
   #kept(nick, t, how) {
     this.thieves.delete(low(t.chan));
     if (low(nick) !== low(t.nick)) { const s = this.#p(nick); s.saves = (s.saves ?? 0) + 1; }
-    return ` ${low(nick) === low(t.nick) ? `${nick} keeps` : `${t.nick} keeps`} the ${t.c.name}, ${t.lbs} pounds!${this.#credit(t.nick, t.c, t.lbs, t.tag)}`;
+    return ` ${low(nick) === low(t.nick) ? `${nick} keeps` : `${t.nick} keeps`} the ${t.c.name}, ${weight(t.lbs)}!${this.#credit(t.nick, t.c, t.lbs, t.tag)}`;
   }
   // a hatchet at the gull: even odds, one throw each per gull
   hatchet(chan, nick) {
@@ -1130,15 +1140,15 @@ export class Fishing {
       p.lost ? `${plural(p.lost, "fish", "fish")} got away${p.gotAway ? ` (the biggest about ${Math.round(p.gotAway.lbs)} pounds)` : ""}` : "",
       p.stolen ? `${p.stolen} stolen` : "", p.saves ? `saved ${plural(p.saves, "catch", "catches")} from thieves` : "", p.released ? `released ${p.released}` : "",
       p.tugWins ? `won ${plural(p.tugWins, "tug of war", "tugs of war")}` : ""].filter(Boolean);
-    return { ok: true, message: `${p.nick}: ${plural(p.fish, "fish", "fish")} from ${plural(p.casts, "cast")}, ${p.total} pounds kept, ${plural(p.junk, "piece")} of junk` +
-      `${p.best ? `, biggest a ${p.best.lbs} pound ${p.best.name}` : ""}, ${have} of ${SPECIES.length} species${more.length ? `; ${more.join(", ")}` : ""}.` };
+    return { ok: true, message: `${p.nick}: ${plural(p.fish, "fish", "fish")} from ${plural(p.casts, "cast")}, ${weight(p.total)} kept, ${plural(p.junk, "piece")} of junk` +
+      `${p.best ? `, biggest a ${p.best.lbs} pound (${Math.round(p.best.lbs * 4.5359237) / 10} kg) ${p.best.name}` : ""}, ${have} of ${SPECIES.length} species${more.length ? `; ${more.join(", ")}` : ""}.` };
   }
   board() {
     const all = Object.values(this.#s.players);
     const ps = all.filter((p) => p.best);
     if (!ps.length) return { ok: true, message: "Nobody has caught a fish yet." };
-    const big = [...ps].sort((a, b) => b.best.lbs - a.best.lbs).slice(0, 5).map((p, i) => `${i + 1}. ${p.nick}, ${p.best.lbs} pound ${p.best.name}`).join("; ");
-    const most = all.filter((p) => p.total > 0).sort((a, b) => b.total - a.total).slice(0, 3).map((p) => `${p.nick} ${p.total} pounds`).join(", ");
+    const big = [...ps].sort((a, b) => b.best.lbs - a.best.lbs).slice(0, 5).map((p, i) => `${i + 1}. ${p.nick}, ${p.best.lbs} pound (${Math.round(p.best.lbs * 4.5359237) / 10} kg) ${p.best.name}`).join("; ");
+    const most = all.filter((p) => p.total > 0).sort((a, b) => b.total - a.total).slice(0, 3).map((p) => `${p.nick} ${weight(p.total)}`).join(", ");
     // (everything released: nobody has pounds to their name, so that part is left out)
     return { ok: true, message: `Biggest catches: ${big}.${most ? ` Most pounds caught: ${most}.` : ""}` };
   }

@@ -15,7 +15,10 @@ const US = { al: "alabama", ak: "alaska", az: "arizona", ar: "arkansas", ca: "ca
   ny: "new york", nc: "north carolina", nd: "north dakota", oh: "ohio", ok: "oklahoma", or: "oregon", pa: "pennsylvania", ri: "rhode island", sc: "south carolina",
   sd: "south dakota", tn: "tennessee", tx: "texas", ut: "utah", vt: "vermont", va: "virginia", wa: "washington", wv: "west virginia", wi: "wisconsin", wy: "wyoming", dc: "district of columbia" };
 const COUNTRY = { us: "us", usa: "us", "united states": "us", america: "us", uk: "gb", gb: "gb", england: "gb", scotland: "gb", wales: "gb", britain: "gb", "great britain": "gb",
-  canada: "ca", australia: "au", "new zealand": "nz", ireland: "ie", germany: "de", france: "fr", netherlands: "nl", sweden: "se", norway: "no", finland: "fi", denmark: "dk", india: "in" };
+  canada: "ca", australia: "au", "new zealand": "nz", ireland: "ie", germany: "de", france: "fr", netherlands: "nl", sweden: "se", norway: "no", finland: "fi", denmark: "dk", india: "in",
+  japan: "jp", china: "cn", "south korea": "kr", philippines: "ph", indonesia: "id", malaysia: "my", singapore: "sg", thailand: "th", vietnam: "vn", pakistan: "pk", israel: "il", turkey: "tr", egypt: "eg",
+  "south africa": "za", nigeria: "ng", kenya: "ke", brazil: "br", argentina: "ar", chile: "cl", colombia: "co", peru: "pe", mexico: "mx", spain: "es", portugal: "pt", italy: "it", greece: "gr", poland: "pl",
+  austria: "at", switzerland: "ch", belgium: "be", iceland: "is", czechia: "cz", hungary: "hu", romania: "ro", bulgaria: "bg", croatia: "hr", serbia: "rs", slovenia: "si", slovakia: "sk", estonia: "ee", latvia: "lv", lithuania: "lt", ukraine: "ua" };
 const AU = { nsw: "new south wales", vic: "victoria", qld: "queensland", wa: "western australia", sa: "south australia",
   tas: "tasmania", act: "australian capital territory", nt: "northern territory" };
 const PROVINCES = { ab: "alberta", bc: "british columbia", mb: "manitoba", nb: "new brunswick", nl: "newfoundland and labrador", ns: "nova scotia", on: "ontario", pe: "prince edward island", qc: "quebec", sk: "saskatchewan", yt: "yukon", nt: "northwest territories", nu: "nunavut" };
@@ -83,6 +86,16 @@ export const STYLES = {
   trucker: { names: ["trucker", "cb", "cb radio"], how: "as a trucker on the CB radio, all handles and road slang, ten-four good buddy" },
   shakespeare: { names: ["shakespeare", "bard", "olde"], how: "as an overwrought Shakespearean soliloquy, thee and thou and woe" },
   sportscaster: { names: ["play by play", "announcer"], how: "as a screaming play-by-play announcer calling the weather's big moment" },
+  aussie: { names: ["aussie", "australian", "ocker", "bogan"], how: "as a laid-back Aussie bloke leaning on the ute: strewth, she'll be right, mate, arvo, a scorcher or a bit brisk, everything with a shortened name" },
+  british: { names: ["british", "brit", "english"], how: "as a very British forecaster apologizing for the weather: mustn't grumble, bit nippy, a spot of rain, put the kettle on, deep understatement about anything terrible" },
+  scottish: { names: ["scottish", "scots", "glaswegian"], how: "as a blunt Scot who has seen worse: dreich, baltic, taps aff the moment it's mild, wee, aye right" },
+  irish: { names: ["irish"], how: "as an Irish neighbor over the wall: grand soft day, thank God, desperate altogether, there's fierce drying out or there isn't" },
+  kiwi: { names: ["kiwi", "new zealander", "nz"], how: "as a relaxed Kiwi: sweet as, yeah nah, chilly bin, jandals, a bit of a southerly, four seasons in one day" },
+  canadian: { names: ["canadian", "canuck"], how: "as a painfully polite Canadian: sorry about the weather, eh, toque, double-double, plugging in the car, it's a dry cold" },
+  southern: { names: ["southern", "southerner", "dixie"], how: "as a front-porch Southerner with a glass of sweet tea: bless its heart, fixin' to, y'all, hotter than a two-dollar pistol, everybody buying bread and milk at the first snowflake" },
+  texan: { names: ["texan"], how: "as a big-hatted Texan to whom all of it is bigger here: howdy, y'all, reckon, blue northers, and if you don't like it, wait five minutes" },
+  midwestern: { names: ["midwestern", "midwesterner", "minnesotan"], how: "as a Midwesterner who won't leave the doorway: ope, you betcha, not too bad, could be worse, watch out for deer" },
+  newyorker: { names: ["new yorker", "newyorker", "brooklyn"], how: "as an impatient New Yorker in traffic: fuhgeddaboudit, what am I, the weatherman? I'm walkin' here" },
   grandma: { names: ["grandma", "granny", "nana"], how: "as a worried grandma on the phone: have you eaten, wear a hat, call your mother" },
 };
 // The one-big-comparison signature (config wtfwSignature.comparison): the word is picked here from the
@@ -153,7 +166,7 @@ export class Wtfw {
       return p ? { name: `${p["place name"]}, ${p.state}`, lat: Number(p.latitude), lon: Number(p.longitude), cc: "US" } : null;
     }
     // "London UK", "Springfield in Missouri": a known state or country on the end works without a comma
-    if (!q.includes(",")) {
+    if (!q.includes(",") && !Object.values(US).includes(low(q)) && !COUNTRY[low(q)]) { // (not "New Mexico": Mexico is no part of it)
       const w = q.split(" ");
       for (const n of [3, 2, 1]) {
         if (w.length <= n) continue;

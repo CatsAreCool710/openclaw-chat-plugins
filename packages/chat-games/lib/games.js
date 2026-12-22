@@ -151,7 +151,10 @@ export class Trivia {
     // an unknown category gets the list, not a surprise question, and never drops an open one
     const fromPlayers = /^(players?|mine|ours|bank|player\s+questions?|custom)$/.test(want);
     const fromLore = /^(?:lore|channel|us)$/.test(want);
-    if (want && !cat && !fromPlayers && !fromLore) return { ok: false, message: `There's no "${category}" trivia category. Pick one of: ${CATEGORY_NAMES}, or players for ones people here wrote. Or leave it out for anything.` };
+    // add-ons' questions on a topic of their own ({ topics: ["australia", "aussie"] }): asked for by name, or now and then
+    const topic = LORE_TRIVIA.filter((x) => x.topics?.length && (want ? x.topics.includes(want) : !difficulty));
+    const fromTopic = Boolean(want) && !cat && topic.length > 0;
+    if (want && !cat && !fromPlayers && !fromLore && !fromTopic) return { ok: false, message: `There's no "${category}" trivia category. Pick one of: ${[CATEGORY_NAMES, ...new Set(LORE_TRIVIA.map((x) => x.topics?.[0]).filter(Boolean))].join(", ")}, or players for ones people here wrote. Or leave it out for anything.` };
     const stale = this.#expire();
     let skipped = "";
     // what happened to the question before this one, said whether or not a new one comes
@@ -170,6 +173,7 @@ export class Trivia {
     const lore = this.#lore(chan);
     if (lore.length && !this.open && (fromLore || (!cat && !difficulty && this.rand(0, 100) < 10))) return this.#askLore(lore, skipped, stale);
     if (fromLore) return { ok: false, message: "There's no channel lore trivia yet." };
+    if (topic.length && !this.open && (fromTopic || (!want && this.rand(0, 100) < 10))) return this.#askLore(topic, skipped, stale);
     // a question people here wrote: always when asked for, otherwise now and then (1 in 5)
     if (this.state.bank.length && (fromPlayers || (!cat && !difficulty && this.rand(0, 100) < 20))) {
       const r = this.#askBank(skipped, stale);
@@ -372,7 +376,7 @@ export class Trivia {
   #author(nick) { const k = low(nick); const a = (this.state.authors[k] ??= { nick, written: 0, asked: 0, stumped: 0 }); a.nick = nick; return a; }
   // the lore questions that may be asked here: well formed, and their add-on on in this channel
   #lore(chan) {
-    return LORE_TRIVIA.filter((x) => x && typeof x.question === "string" && typeof x.answer === "string" && Array.isArray(x.wrong) && x.wrong.length === 3 &&
+    return LORE_TRIVIA.filter((x) => x && !x.topics && typeof x.question === "string" && typeof x.answer === "string" && Array.isArray(x.wrong) && x.wrong.length === 3 &&
       x.wrong.every((w) => typeof w === "string") && (!x.feature || this.featureOn(chan ?? this.cur, x.feature)));
   }
   #askLore(list, skipped, stale) {
@@ -383,10 +387,10 @@ export class Trivia {
     this.loreAsked.set(q.question, fewest + 1);
     const choices = [q.answer, ...q.wrong];
     for (let i = choices.length - 1; i > 0; i--) { const j = this.rand(0, i + 1); [choices[i], choices[j]] = [choices[j], choices[i]]; }
-    this.open = { question: q.question, choices, answerIndex: choices.indexOf(q.answer), category: "Channel lore", difficulty: "lore", askedAt: this.now(), guesses: {}, ruledOut: [] };
+    this.open = { question: q.question, choices, answerIndex: choices.indexOf(q.answer), category: q.topics ? q.topics[0] : "Channel lore", difficulty: "lore", askedAt: this.now(), guesses: {}, ruledOut: [] };
     this.#save();
     return { ok: true, message: skipped + (stale ? `(The last question timed out; the answer was ${stale.choices[stale.answerIndex]}.) ` : "") +
-      `A channel lore question: ${this.#questionText(this.open)}` };
+      `${q.topics ? "" : "A channel lore question: "}${this.#questionText(this.open)}` };
   }
   #askBank(skipped, stale) {
     const fewest = Math.min(...this.state.bank.map((x) => x.asked ?? 0));
