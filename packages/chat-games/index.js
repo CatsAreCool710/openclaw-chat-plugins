@@ -56,7 +56,7 @@ export default definePluginEntry({
     const words = new WordGames({ file: path.join(dir, "wordgames.json") });
     const polls = new Polls({ file: path.join(dir, "polls.json") });
     const madlibs = new MadLibs({ file: path.join(dir, "madlibs.json") });
-    const outdoor = makeOutdoor({ file: path.join(dir, "outdoor.json"), ducks: cfg.ducks ?? {} });
+    const outdoor = makeOutdoor({ file: path.join(dir, "outdoor.json"), ducks: { reindeer: true, ...(cfg.ducks ?? {}) } });
     const secs = (n) => (typeof n === "number" && n >= 0 ? n * 1000 : undefined);
     const parlor = makeParlor({ file: path.join(dir, "parlor.json"),
       bomb: { minSeconds: cfg.bomb?.minSeconds, maxSeconds: cfg.bomb?.maxSeconds, cooldownMs: secs(cfg.bomb?.cooldownSeconds), cmd: String(cfg.commandPrefix ?? "`") },
@@ -291,17 +291,18 @@ export default definePluginEntry({
       wtfw: `${p_}wtfw and a place (a city, and its state or country) is the weather, the cheeky way: loud, sarcastic and a little rude (a mild swear, nothing crude), with real numbers. A US ZIP code works too. It remembers your place (or ${p_}wtfw set place just to save it), so ${p_}wtfw alone does it again. ${p_}wtffw is the full explicit version: swearing, crude jokes and innuendo. ${cfg.wtfwSignature?.nick ? ` Add "${cfg.wtfwSignature.nick} style" (${p_}wtffw ${cfg.wtfwSignature.nick}, or ${p_}wtfw Fargo ${cfg.wtfwSignature.nick} style) to have it told the way ${cfg.wtfwSignature.nick} would.` : ""} Other styles on request: add one after the place (${p_}wtffw Fargo drunk): ${wtfw.styleNames().join(", ")}. ${p_}wtfw for nick (or ${p_}wtfw nick) does someone else's weather, if they've saved a place.`,
       "8ball": `${p_}8ball and a yes or no question asks the magic 8-ball, like ${p_}8ball will it snow tomorrow? ${p_}fortune cracks open a fortune cookie.`,
       rps: `Rock paper scissors. ${p_}rps rock (or paper, or scissors) plays me on the spot. ${p_}rps nick challenges someone: you both send me your throw in a private message (${p_}rps rock), so neither of you sees the other's, and I tell the channel who won. ${p_}rps stop (or ${p_}stop) calls it off; ${p_}rpsstats, or ${p_}rpsstats nick.`,
-      jar: `Every cuss said in the channel goes in the swear jar, priced by how strong it is: 5 cents for a heck, 50 cents for an f-word, a dollar for the worst. ${p_}jar for the total and what it could buy, ${p_}jar me or ${p_}jar nick for one person, ${p_}jar top for the board, ${p_}jar words for the channel's favourites, ${p_}jar word shit for one word, ${p_}jar prices for the price list. ` +
+      jar: `Every cuss said in the channel goes in the swear jar, priced by how strong it is: 5 cents for a heck (or an elf swear, in December), 50 cents for an f-word, a dollar for the worst. ${p_}jar for the total and what it could buy, ${p_}jar me or ${p_}jar nick for one person, ${p_}jar top for the board, ${p_}jar words for the channel's favourites, ${p_}jar word shit for one word, ${p_}jar prices for the price list. ` +
         `${p_}jar spend buys the biggest thing the jar can afford (from $5): owners just do it, anyone else starts a vote, and two more ${p_}jar yes within two minutes. ${p_}jar receipts lists what's been bought and stolen. ` +
         `${p_}jar steal tries to swipe some (once an hour): get caught and you pay double back, and watch out for duck friends keeping watch. A clean getaway also pays a slots credit for every 5 cents (up to 50 a day). ` +
         `A whole day and 20 lines without cussing makes you a saint, and your next cuss is free. People who opted out of logging aren't counted.`,
       levels: `Everything you do in every game earns XP (achievements are worth ${25}, story scenes count too), and levels come with titles. ${p_}level, or ${p_}level nick; ${p_}levels for the top players.`,
-      ducks: `When a duck shows up: ${p_}bang to shoot it, ${p_}befriend to make friends. ${p_}duckstats; ${p_}duckart on gets you the ASCII duck privately. Owners: ${p_}ducks on or off, ${p_}ducks release.`,
+      ducks: `When a duck shows up: ${p_}bang to shoot it, ${p_}befriend to make friends, or ${p_}hatchet (harder to land, worth 10 slots credits, and it can come back at you). In December some of them are reindeer (5 credits, or 25 for the one with the glowing nose; the elfed-up ones wobble). ${p_}duckstats; ${p_}duckart on gets you the ASCII duck privately. Owners: ${p_}ducks on or off, ${p_}ducks release.`,
       fish: `${p_}fish casts a line (once every 30 seconds). When it nibbles, say reel; a big one fights: slack when it runs, reel when it tires. ` +
         `A thief going for a catch, or a seagull eyeing the bait: anyone say shoo (a gull left alone holds a grudge). ${p_}fish nick tangles your lines: tug fast (I tug back too, if it's my line). ${p_}bait and one (${p_}bait alone lists them, or just say bait worms). ${p_}stop reels in a line nothing's biting. ` +
         `${p_}release lets your last catch go (it may come back bigger), ${p_}give nick fish (junk too: ${p_}give nick boot; ${p_}give nick last for the one you just caught, or just say "give it to nick"), ${p_}creel, ${p_}species, ${p_}fishtale for the one that got away, ${p_}fishstats, ${p_}fishboard. ` +
         `With what's in your creel: ${p_}eat boot, ${p_}cook salmon (then eat it, or give it away), ${p_}throw boot (out over the water, or ${p_}throw boot at nick; ${p_}throws for the records). ` +
-        `A seagull after your catch: shoo it, or ${p_}cannon, ${p_}seltzer, ${p_}bribe it with something from your creel, or ${p_}grab it with your bare hands (seagull roast!); ${p_}gullwar for the score. ${p_}inv shows everything you've got. ` +
+        `A seagull after your catch: shoo it, or ${p_}cannon, ${p_}seltzer, ${p_}bribe it with something from your creel, throw a ${p_}hatchet, or ${p_}grab it with your bare hands (seagull roast!); ${p_}gullwar for the score. ${p_}inv shows everything you've got. ` +
+        `${p_}tunes and a song, band or style (or "/me puts on some metal for the fish") sets the mood for your next cast: loud brings bigger, stranger things, mellow keeps the junk away, anything else is a party. ` +
         `Now and then a cast brings up a coin (5, 10, 25, or a rare 50-credit doubloon) for the slots wallet, up to 50 credits a day.`,
       achievements: `Achievements are earned across every game (defuse 10 bombs, land the legend, a week without cussing...) and announced in the channel; each one pays 10 slots credits. ${p_}achievements, or ${p_}achievements nick.`,
       bomb: `${p_}bomb nick hands someone a bomb with 20 seconds to two minutes on the clock; they cut wires by saying a colour (or ${p_}cut red). One wire defuses it, one sets it off, and the rest are tricks: duds, ones that speed the clock up or knock time off, and lucky ones that put time back on. Made friends with a duck? Now and then one waddles over and pecks out a dud for you. Hand it to me and I keep it and cut the wires myself. ${p_}bombstats. ` +
@@ -321,7 +322,7 @@ export default definePluginEntry({
       "In light and crunchy the bot can also ask an oracle yes or no questions about the world (is the guard asleep?), which can throw in surprises; it never decides what a character does. " +
       `Several players can share a story; whoever started it owns it, and can rename it (${p_}rename New Title), add or remove players, hand it on, or reopen it after it ends. Anyone can leave a story. ${p_}forget removes a person's stories along with their other saved data.`;
     const HELP_ALIAS = { wtffw: "wtfw", bj: "blackjack", bjstats: "blackjack", hit: "blackjack", stand: "blackjack", double: "blackjack", twentyone: "blackjack", slot: "slots", slotstats: "slots", slotmachine: "slots", jackpot: "slots", wordchain: "chain", chainstats: "chain", streaks: "streak", birthdays: "birthday", bday: "birthday", number: "gtn", numbers: "gtn", guess: "gtn", hilo: "gtn", warmer: "gtn", hotcold: "gtn", gtnstats: "gtn", guessthenumber: "gtn", roll: "dice", flip: "dice", coin: "dice", coinflip: "dice", eightball: "8ball", magic8ball: "8ball", fortune: "8ball", cookie: "8ball", fortunecookie: "8ball", rock: "rps", paper: "rps", scissors: "rps", roshambo: "rps", rockpaperscissors: "rps", rpsstats: "rps", wordle: "words", hangman: "words", unscramble: "words", word: "words", wordgames: "words", madlibs: "madlib", poll: "polls",
-      snow: "snowball", snowballs: "snowball", duck: "ducks", bang: "ducks", befriend: "ducks", fishing: "fish", reel: "fish", slack: "fish", bait: "fish", creel: "fish", release: "fish", tug: "fish", shoo: "fish", species: "fish", gift: "fish", fishtale: "fish", tale: "fish", eat: "fish", cook: "fish", cannon: "fish", seltzer: "fish", bribe: "fish", grab: "fish", gullwar: "fish", inv: "fish", inventory: "fish", throws: "fish", bombs: "bomb", cut: "bomb",
+      snow: "snowball", snowballs: "snowball", hatchet: "ducks", axe: "ducks", reindeer: "ducks", tunes: "fish", fishtunes: "fish", duck: "ducks", bang: "ducks", befriend: "ducks", fishing: "fish", reel: "fish", slack: "fish", bait: "fish", creel: "fish", release: "fish", tug: "fish", shoo: "fish", species: "fish", gift: "fish", fishtale: "fish", tale: "fish", eat: "fish", cook: "fish", cannon: "fish", seltzer: "fish", bribe: "fish", grab: "fish", gullwar: "fish", inv: "fish", inventory: "fish", throws: "fish", bombs: "bomb", cut: "bomb",
       duels: "duel", duelstats: "duel", draw: "duel", quickdraw: "duel", swearjar: "jar", swear: "jar", level: "levels", xp: "levels", rr: "roulette", story: "stories", campaign: "stories", campaigns: "stories", adventure: "stories", rpg: "stories", "20": "20q", twentyq: "20q", badges: "achievements", achievement: "achievements", twenty: "20q", questions: "20q" };
     // Every game's stats in one shape (lib/stats.js), written to stats.json each minute for the stats
     // site and anything else that wants them; the help text rides along for the site's commands page.
@@ -663,6 +664,7 @@ export default definePluginEntry({
           if (name === "draw") return null;
           // falls through: `fire at a duck
         case "bang": case "shoot": case "befriend": case "bef": case "friend": {
+          const duckPay = () => (on("slots") ? slots.bonusLeft(nick, "ducks") : 0);
           if ((name === "bang" || name === "shoot" || name === "fire") && duels.role(chan, nick) === "drawing") return duelResult(chan, duels.draw({ chan, nick }), say);
           // no duck out, but a seagull around the fishing: the shotgun (not in the help)
           if ((name === "bang" || name === "shoot" || name === "fire") && inChan && on("fishing") && !outdoor.ducks.here(chan) && outdoor.fish.gullHere(chan)) {
@@ -670,9 +672,25 @@ export default definePluginEntry({
             if (g) return say(g);
           }
           if (!on("ducks")) return null;
-          const r = name === "bang" || name === "shoot" ? outdoor.ducks.bang(chan, nick) : outdoor.ducks.befriend(chan, nick);
+          const r = name === "bang" || name === "shoot" ? outdoor.ducks.bang(chan, nick, duckPay()) : outdoor.ducks.befriend(chan, nick, duckPay());
+          if (r.coin) slots.bonus(nick, "ducks", r.coin);
           if (r.art) queueArt(chan, r.art);
           return tell(r, "all in one message under 250 characters");
+        }
+        // harder to land than a shot, and worth more: at a duck, a reindeer, or the gull after a catch
+        case "hatchet": case "axe": {
+          const duckPay = () => (on("slots") ? slots.bonusLeft(nick, "ducks") : 0);
+          if (!inChan) return null;
+          if (on("fishing") && !outdoor.ducks.here(chan) && outdoor.fish.gullHere(chan)) { const g = outdoor.fish.hatchet(chan, nick); if (g) return say(g); }
+          if (!on("ducks")) return null;
+          const r = outdoor.ducks.hatchet(chan, nick, duckPay());
+          if (r.coin) slots.bonus(nick, "ducks", r.coin);
+          return tell(r, "all in one message under 250 characters");
+        }
+        case "tunes": case "fishtunes": {
+          if (!on("fishing")) return null;
+          const r = outdoor.fish.music(nick, rawArg);
+          return r.quiet ? { reply: r.message } : say(r);
         }
         case "duckart": return say(outdoor.ducks.duckArt(nick, arg === "on" || arg === "off" ? arg : ""));
         case "duckstats": case "duckscores": return on("ducks") ? say(outdoor.ducks.stats(rawArg)) : null;
@@ -1123,7 +1141,7 @@ export default definePluginEntry({
 
     // Every command name, for near misses; and the misspellings people actually type
     const KNOWN = new Set(["help", "games", "commands", "trivia", "skip", "next", "madlib", "madlibs", "reveal", "wordle", "hangman", "unscramble", "hint", "stop", "giveup",
-      "status", "scores", "score", "board", "tiles", "results", "close", "snowball", "snow", "throw", "throwback", "snowstats", "snowscores", "ducks", "duck", "bang", "shoot",
+      "status", "scores", "score", "board", "tiles", "results", "close", "snowball", "snow", "throw", "throwback", "snowstats", "snowscores", "ducks", "duck", "bang", "shoot", "hatchet", "axe", "tunes", "fishtunes",
       "befriend", "friend", "duckart", "duckstats", "fish", "cast", "reel", "slack", "shoo", "tug", "bait", "release", "creel", "species", "fishdex", "collection", "gift",
       "fishstats", "fishboard", "fishtale", "tale", "bomb", "cut", "bombstats", "roulette", "roulettestats", "give",
       "eat", "cook", "cannon", "grapeshot", "seltzer", "alkaseltzer", "bribe", "grab", "nab", "gullwar", "seagulls", "inv", "inventory", "bag", "pockets", "throws",
@@ -1332,6 +1350,16 @@ export default definePluginEntry({
       if (featureOn(cfg, chan, "ducks") && outdoor.ducks.here(chan) && !outdoor.ducks.isWaiting(chan) && !text.trimStart().startsWith(prefix)) {
         const d = /^[.!]?(bang+|shoot|pew+|bef|befriend|friend)\W*$/i.exec(bareAll);
         if (d) text = `${prefix}${/^(?:bef|befriend|friend)$/i.test(d[1]) ? "bef" : "bang"}`;
+      }
+      // "hatchet", "/me throws a hatchet at it": while there's a duck or a gull about
+      if (/^[#&]/.test(String(chan)) && !text.trimStart().startsWith(prefix) && /^(?:(?:throws?|flings?|hurls?|chucks?|lobs?|tosses?)\s+(?:a|an|the|my|his|her|their)\s+)?(?:hatchet|axe)(?:\s+at\s+(?:it|the\s+[\w-]+))?\W*$/i.test(bareAll) &&
+        ((featureOn(cfg, chan, "ducks") && outdoor.ducks.here(chan) && !outdoor.ducks.isWaiting(chan)) || (featureOn(cfg, chan, "fishing") && outdoor.fish.gullHere(chan)))) text = `${prefix}hatchet`;
+      // "/me puts on "Some Song" by Some Band to attract more fish": music for the next cast. Only when
+      // it says fish, or from someone who's been fishing (and then it has to look like a song)
+      if (isAct && /^[#&]/.test(String(chan)) && featureOn(cfg, chan, "fishing") && !text.trimStart().startsWith(prefix)) {
+        const m = /^(?:puts?\s+on|plays?|blasts?|cranks?(?:\s+up)?|turns?\s+on)\s+(?:some\s+)?(.{2,120}?)(?:\s+(?:(?:to|for)\s+)?(?:attract|lure|call|summon|wake|charm|bring|for)\b.*)?$/i.exec(bareAll);
+        const forFish = /\b(?:fish(?:es|ies)?|lake|salmon|halibut|trout)\b/i.test(bareAll.slice((m?.[1]?.length ?? 0) + 4));
+        if (m && (forFish || (outdoor.fish.castRecently(line.nick) && /["“”]|\sby\s/i.test(m[1])))) text = `${prefix}tunes ${m[1]}`;
       }
       // fishing: "reel", "slack", "tug", "shoo" without the prefix, while something's on the line
       if (featureOn(cfg, chan, "fishing") && !text.trimStart().startsWith(prefix) && /^[#&]/.test(String(chan))) {
@@ -1859,9 +1887,9 @@ export default definePluginEntry({
     // A spotted duck goes live (the clock starts, people can shoot or befriend it) when the bot's
     // announcement is actually sent: seen on the way out below. If none comes within 90 seconds,
     // it's announced plainly instead.
-    const duckNote = (chan) => `[duck] A duck just turned up in ${chan}, and you're the one who spotted it. ` +
+    const duckNote = (chan, v = outdoor.ducks.visitor(chan) ?? { name: "duck", what: "a duck" }) => `[duck] ${v.what[0].toUpperCase()}${v.what.slice(1)} just turned up in ${chan}${v.name === "duck" ? "" : " (a reindeer this time, not a duck: it's December)"}, and you're the one who spotted it. ` +
       "Tell the channel in your own voice, in one message under 250 characters, how it showed up, however you like (be inventive, and never the same way twice). " +
-      `Start with the duck emoji (another fitting or funny one after it is fine), then ${OPEN_FIRST}and end with this, word for word: "${ARRIVE_TAIL}" Don't call any tools. Nobody can shoot or befriend it until your message is out.`;
+      `Start with the ${v.name === "duck" ? "duck" : "deer"} emoji (another fitting or funny one after it is fine), then ${OPEN_FIRST}and end with this, word for word: "${ARRIVE_TAIL}" Don't call any tools. Nobody can shoot or befriend it until your message is out.`;
     const waitingDucks = new Map(); // chan -> { text, art, timer }
     function watchDuck(chan, p) {
       const k = low(chan);
@@ -1917,7 +1945,7 @@ export default definePluginEntry({
           speak(p.chan, duckNote(p.chan), { relay: ARRIVE_TAIL, onFail: () => duckFallback(p.chan) });
         } else {
           queueArt(p.chan, p.art);
-          speak(p.chan, `[duck] The duck in ${p.chan} hung around, but nobody shot it or made friends with it, so it left. ` +
+          speak(p.chan, `[duck] The ${p.visitor?.name ?? "duck"} in ${p.chan} hung around, but nobody shot it or made friends with it, so it left. ` +
             "Say so in one short line, in your own words. Don't call any tools.", { fallback: p.text });
         }
       }
@@ -2612,6 +2640,7 @@ This is a private message with ${dm}.` } : undefined;
         markEnded: (chan, kind, extra = {}) => justEnded.set(low(chan), { kind, at: Date.now(), ...extra }),
         duelRole: (chan, nick) => duels.role(chan, nick),
         duckHere: (chan) => outdoor.ducks.here(chan),
+        duckName: (chan) => outdoor.ducks.visitor(chan)?.name ?? "", // "duck", or in December maybe "reindeer"
         duckFriends: (nick) => outdoor.ducks.friendsOf(nick),
         countExtra: (nick, what) => extras.add(nick, what),
         ownerNicks: () => [...new Set(owners.map((m) => String(m).split("!")[0]).filter((x) => /^[A-Za-z0-9_\-\[\]\^{}|`]{1,30}$/.test(x)))],

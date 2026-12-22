@@ -115,6 +115,10 @@
             "type": "number",
             "description": "Shortest wait between ducks (default 20)."
           },
+          "reindeer": {
+            "type": "boolean",
+            "description": "From December 1 to New Year's Day, some of the ducks are reindeer (default true)."
+          },
           "maxMinutes": {
             "type": "number",
             "description": "Longest wait between ducks (default 90)."

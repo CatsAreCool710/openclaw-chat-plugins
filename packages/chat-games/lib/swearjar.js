@@ -45,6 +45,9 @@ export const FAMILIES = [
   { root: "cunt", cents: 100, words: ["cunt", "cunts", "cunty", "cunting", "cuntface"] },
   { root: "motherfucker", cents: 100, words: ["motherfucker", "motherfuckers", "motherfucking", "motherfuckin"] },
 ];
+// Elf swears ("elfing awesome", "elf you"): a festive nickel each, from December 1 to New Year's Day.
+FAMILIES.push({ root: "elf", cents: 5, kind: "festive", words: ["elfing", "elfin", "elfed", "elf you", "elf off", "elf this", "elf it", "elf that", "what the elf", "holy elf", "motherelfer", "motherelfing"] });
+const isYule = (ms) => { const d = new Date(ms); return d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() === 1); };
 const FAMILY_OF = new Map(FAMILIES.flatMap((f) => f.words.map((w) => [w, f])));
 const RE = new RegExp(`(?<![\\w'])(?:${[...FAMILY_OF.keys()].sort((a, b) => b.length - a.length).join("|")})(?![\\w'])`, "gi");
 const MAX_PER_LINE = 5;
@@ -84,7 +87,8 @@ const ago = (ms) => {
 };
 export const buys = (cents) => [...BUYS].reverse().find(([c]) => cents >= c)?.[1] ?? "";
 
-export const cussesIn = (text) => (String(text ?? "").match(RE) ?? []).slice(0, MAX_PER_LINE).map(low);
+export const cussesIn = (text, now = Date.now()) => (String(text ?? "").match(RE) ?? []).map(low)
+  .filter((w) => FAMILY_OF.get(w)?.kind !== "festive" || isYule(now)).slice(0, MAX_PER_LINE);
 export function countCusses(text) { return cussesIn(text).length; }
 
 export class SwearJar {
@@ -132,7 +136,7 @@ export class SwearJar {
   heard(nick, text) {
     // arguing about a word ("darn isn't a cuss word", "is shit even a swear?") isn't using it
     if (/\b(?:cuss|swear|curse)\s*-?\s*words?\b|\b(?:not|isn'?t|ain'?t|never)\s+(?:a\s+|even\s+a\s+)?(?:cuss|swear|curse)/i.test(String(text ?? ""))) return "";
-    const words = cussesIn(text);
+    const words = cussesIn(text, this.now());
     if (!nick) return "";
     if (!words.length) return this.#clean(nick);
     const p = this.#p(nick);
@@ -384,7 +388,7 @@ export class SwearJar {
   }
   prices() {
     const by = new Map();
-    for (const f of FAMILIES) by.set(f.cents, [...(by.get(f.cents) ?? []), f.root]);
+    for (const f of FAMILIES) if (f.kind !== "festive" || isYule(this.now())) by.set(f.cents, [...(by.get(f.cents) ?? []), f.root]);
     return { ok: true, message: `Swear jar prices: ${[...by].map(([c, rs]) => `${price(c)} for ${rs.join(", ")}`).join("; ")}. Five a line at most.` };
   }
   forget(nick) {

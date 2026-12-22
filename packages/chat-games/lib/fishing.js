@@ -107,6 +107,18 @@ export const BAIT_NAMES = { worm: "worms", worms: "worms", nightcrawler: "worms"
 export const baitKey = (what) => BAIT_NAMES[String(what ?? "").trim().toLowerCase()] ?? null;
 const baitList = () => Object.entries(BAITS).map(([k, b]) => `${k}${b.what ? ` (${b.what})` : ""}`);
 const orList = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} or ${xs[xs.length - 1]}`);
+// Music for the fish (`tunes, or "/me puts on ... to attract more fish"): what's playing changes the
+// next cast. Loud brings up bigger and stranger things, mellow keeps the junk away and always gets
+// something, and anything else is a party (coins and oddballs).
+const LOUD_MUSIC = /\b(?:metal|punk|hardcore|grindcore|thrash|doom|djent|gwar|slayer|metallica|megadeth|pantera|motorhead|mot\u00f6rhead|misfits|danzig|samhain|maiden|sabbath|slipknot|cannibal|anthrax|ramones|rammstein|ministry|manson|zombie|murderland|diemonsterdie|steel\s*panther|ac\/?dc|judas\s+priest|dio|sepultura|venom|mayhem)\b/i;
+const MELLOW_MUSIC = /\b(?:country|folk|jazz|classical|ambient|lullab\w*|acoustic|blues|bluegrass|gospel|lo-?fi|piano|enya|whale\s*song|mozart|bach|chopin|cash|parton|nelson|denver|taylor|simon|norah|easy\s+listening)\b/i;
+const TUNES = {
+  loud: { line: "The water starts to shake. Something big down there is headbanging.", w: (c) => (c.big || c.legend ? 2.5 : c.silly ? 3 : 1) },
+  mellow: { line: "The lake goes still. Something down there is swaying.", w: (c) => (c.junk ? 0.25 : 1) },
+  party: { line: "Something under the surface is dancing, badly.", w: (c) => (c.coin || c.silly ? 3 : 1) },
+};
+const TUNE_MS = 10 * 60_000, TUNE_EVERY = 3 * 60_000;
+export const musicKind = (title) => (LOUD_MUSIC.test(title) ? "loud" : MELLOW_MUSIC.test(title) ? "mellow" : "party");
 const NOTHING = [
   "The line goes slack. Nothing but cold water.",
   "Something nibbled, then thought better of it.",
@@ -198,10 +210,10 @@ export class Fishing {
     return wait > 0 ? { ok: false, quiet: true, message: `${nick}, you only just cast. Untangle your line and try again in ${s} second${s === 1 ? "" : "s"}.` } : null;
   }
   // what's on the end of the line, with bait and any allowed specials
-  #roll(p, specials = {}) {
+  #roll(p, specials = {}, tune = null) {
     const bait = p.bait && BAITS[p.bait.kind];
     const coins = COINS.filter((x) => x.coin <= (Number(specials.coins) || 0));
-    const list = [...CATCHES, ...coins, ...SPECIALS.filter((x) => specials[x.special])].map((c) => ({ c, w: c.w * (bait?.boost?.[c.name] ?? 1) }));
+    const list = [...CATCHES, ...coins, ...SPECIALS.filter((x) => specials[x.special])].map((c) => ({ c, w: c.w * (bait?.boost?.[c.name] ?? 1) * (tune?.w(c) ?? 1) }));
     const total = list.reduce((a, x) => a + x.w, 0);
     let r = this.rand() * total, c = list[0].c;
     for (const x of list) { if ((r -= x.w) < 0) { c = x.c; break; } }
@@ -238,7 +250,10 @@ export class Fishing {
     this.last.set(low(nick), now);
     const p = this.#p(nick);
     p.casts++;
-    const baitSay = p.bait ? ` with ${BAITS[p.bait.kind]?.say ?? p.bait.kind}` : "";
+    // music lasts for one cast
+    const song = p.music && now - p.music.at < TUNE_MS ? p.music : null, tune = song ? TUNES[song.kind] : null;
+    if (p.music) { p.musicAt = p.music.at; delete p.music; }
+    const baitSay = `${p.bait ? ` with ${BAITS[p.bait.kind]?.say ?? p.bait.kind}` : ""}${song ? ` to the sound of ${song.title}` : ""}`;
     if (chan) this.#gullGone(chan);
     if (chan && this.grudges.delete(this.#key(chan, nick))) {
       // the gull nobody shooed: it's back, and it takes the bait before it hits the water
@@ -248,7 +263,7 @@ export class Fishing {
       this.store.save();
       return { ok: true, message: `${nick} casts, and that seagull from before swoops in and snatches ${what} right off the hook. It's been waiting. Nothing on the line this time.` };
     }
-    if (this.rand() < this.nothingChance) {
+    if (song?.kind !== "mellow" && this.rand() < this.nothingChance) {
       const out = this.#useBait(p);
       const what = pickOne(NOTHING, this.rand);
       if (/nibbled/.test(what)) p.teased = (p.teased ?? 0) + 1;
@@ -256,7 +271,7 @@ export class Fishing {
       this.store.save();
       return { ok: true, message: `${nick} casts a line${baitSay}. ${what}${out}` };
     }
-    const c = this.#roll(p, specials);
+    const c = this.#roll(p, specials, tune);
     const out = this.#useBait(p);
     if (c.special) {
       p.junk++;
@@ -290,6 +305,21 @@ export class Fishing {
     }
     this.store.save();
     return this.#landed(nick, chan, c, lbs, tag, { lead: `${nick} casts a line${baitSay} and lands`, timed, out });
+  }
+
+  // put some music on for the fish: it goes with the next cast
+  music(nick, title) {
+    const t = String(title ?? "").replace(/[\u0000-\u001f`]/g, "").replace(/\s+/g, " ").trim().replace(/[.!,;:]+$/, "").slice(0, 70);
+    if (!t) return { ok: false, quiet: true, message: `Put what on, ${nick}? ${this.cmd}tunes and a song, a band or a style: loud brings up bigger, stranger things, mellow keeps the junk away.` };
+    const p = this.#p(nick), now = this.now();
+    if (p.music && now - p.music.at < TUNE_MS) return { ok: false, quiet: true, message: `${p.music.title} is already playing, ${nick}. Cast!` };
+    const wait = TUNE_EVERY - (now - (p.musicAt ?? -Infinity));
+    if (wait > 0) return { ok: false, quiet: true, message: `The fish are still humming your last one, ${nick}. Give them ${Math.ceil(wait / 60_000)} more minute${Math.ceil(wait / 60_000) === 1 ? "" : "s"}.` };
+    const kind = musicKind(t);
+    p.music = { title: t, kind, at: now };
+    p.tunes = (p.tunes ?? 0) + 1;
+    this.store.save();
+    return { ok: true, kind, message: `${nick} puts on ${t} for the fish. ${TUNES[kind].line} Now cast!` };
   }
 
   // a fish is out of the water: it's theirs, unless a thief gets it first
@@ -842,6 +872,23 @@ export class Fishing {
     this.thieves.delete(low(t.chan));
     if (low(nick) !== low(t.nick)) { const s = this.#p(nick); s.saves = (s.saves ?? 0) + 1; }
     return ` ${low(nick) === low(t.nick) ? `${nick} keeps` : `${t.nick} keeps`} the ${t.c.name}, ${t.lbs} pounds!${this.#credit(t.nick, t.c, t.lbs, t.tag)}`;
+  }
+  // a hatchet at the gull: even odds, one throw each per gull
+  hatchet(chan, nick) {
+    const x = this.#gullTarget(chan);
+    if (!x) return null;
+    const { t, g } = x;
+    if (t && t.thief.name !== "seagull") return { ok: true, message: `${nick} weighs the hatchet, looks at the ${t.thief.name}, and puts the hatchet down. Shoo it instead!` };
+    const o = t ?? g;
+    o.hatchetBy ??= new Set();
+    if (o.hatchetBy.has(low(nick))) return { ok: true, message: `${nick}'s hatchet is still stuck in the dock. Try something else!` };
+    o.hatchetBy.add(low(nick));
+    const who = t?.boss ? `the ${BOSS_GULL}` : "the seagull";
+    if (this.rand() >= 0.5) return { ok: true, missed: true, message: this.rand() < 0.35 ? `${nick} throws a hatchet at ${who}. It ducks, and the hatchet comes right back and trims ${nick}'s eyebrows.`
+      : `${nick} throws a hatchet at ${who} and it sticks in the dock, wobbling. ${who[0].toUpperCase() + who.slice(1)} perches on the handle.` };
+    this.#won(nick, "hatchet", t?.boss);
+    if (g) { this.gulls.delete(low(chan)); return { ok: true, message: `THUNK! ${nick}'s hatchet pins the seagull to a piling by one tail feather. It leaves the feather, and its dignity.` }; }
+    return { ok: true, message: `THUNK! ${nick}'s hatchet gives ${who} a brand new haircut, and it flees, bald and screaming.${this.#kept(nick, t, "hatchet")}` };
   }
   cannon(chan, nick) {
     const x = this.#gullTarget(chan);

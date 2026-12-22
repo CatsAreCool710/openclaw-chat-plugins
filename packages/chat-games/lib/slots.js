@@ -42,7 +42,7 @@ export const TRICK_CHANCE = 0.07;
 // Credits from other games, paid into the same wallet: a coin fished up, a bingo win, an achievement,
 // a clean getaway from the swear jar.
 // Small, and capped per person per day for each, so nothing can be farmed for credits.
-export const BONUS_CAPS = { fish: 50, bingo: 50, achievement: 100, jar: 50 };
+export const BONUS_CAPS = { fish: 50, bingo: 50, achievement: 100, jar: 50, ducks: 50 };
 const NO_REPEAT = "Don't repeat the numbers or what the machine does next in your own sentence.";
 export const TRICKS = [
   { kind: "hot", w: 1, set: () => "The lights start flashing: whatever your next spin pays, it pays double.", now: "The lights are still flashing" },

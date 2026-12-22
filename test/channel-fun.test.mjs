@@ -125,7 +125,7 @@ ok(J.state.players.bob.cents === 125 && J.state.players.bob.british === 1 && J.s
 ok(/favourite words: shit 2, damn 1/.test(J.words().message), J.words().message);
 ok(/"shit" and its family cost 25 cents each and have been said 2 times\. Most often: amy \(2\)/.test(J.word("shitty").message), J.word("shitty").message);
 ok(/isn't in the swear jar's book/.test(J.word("banana").message), "not a swear word");
-ok(/5 cents for heck, frick, darn, frak; .*50 cents for cocksucker, twat, fuck; \$1 for cunt, motherfucker/.test(J.prices().message), J.prices().message);
+ok(/5 cents for heck, frick, darn, frak(?:, elf)?; .*50 cents for cocksucker, twat, fuck; \$1 for cunt, motherfucker/.test(J.prices().message), J.prices().message);
 ok(/1\. bob \$1\.25, 2\. amy \$1\.10/.test(J.board().message), J.board().message);
 ok(countCusses("hello, shell, Hell's Kitchen, hellish") === 1, "hell is a whole word only");
 // a vote buys what people voted for, even if the jar changed while they voted

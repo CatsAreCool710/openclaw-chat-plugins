@@ -185,9 +185,32 @@ const SNUB = [
   "reaches out, and the duck nips their finger. Not yet.",
 ];
 
+// Reindeer: from December 1 to New Year's Day some of the ducks are reindeer (config ducks.reindeer
+// false to leave them out). Some are elfed up (on the eggnog: they wobble, so they're harder to hit
+// and easier to befriend), and now and then one has a glowing nose, worth slots credits.
+const DEER_CHANCE = 0.45, GLOW_CHANCE = 0.12, ELFED_CHANCE = 0.3, GLOW_CREDITS = 25, DEER_CREDITS = 5;
+const DEER_IN = [
+  "A reindeer trots into the channel, harness jingling and no sleigh in sight.",
+  "A reindeer skids across the roof, misses the chimney and lands in here.",
+  "A reindeer wanders in, looking for carrots and a bathroom.",
+];
+const DEER_ELFED = [
+  "A reindeer staggers in, smelling of eggnog. It's completely elfed up and it can't fly straight.",
+  "An elfed-up reindeer weaves through the door sideways, hiccuping bells.",
+];
+const DEER_GLOW = ["A reindeer with a glowing red nose drops out of the sky and lights up the whole channel. That's the famous one!"];
+const DEER_OUT = ["The reindeer heard sleigh bells and flew off.", "The reindeer ate somebody's wreath and left.", "The reindeer went back to the North Pole to complain about this place."];
+const DEER_SHOT = ["shot the reindeer, which keels over dramatically, winks and trots off to file a complaint", "bagged the reindeer"];
+const DEER_MISS = ["missed! The reindeer jingles at them, slowly, on purpose.", "missed and took out a string of lights. The reindeer is still here."];
+const DEER_FRIEND = ["made friends with the reindeer", "won the reindeer over with a carrot"];
+const DEER_SNUB = ["offers a carrot, but the reindeer wants a union contract first.", "reaches out, and the reindeer sneezes on them. Not yet."];
+const isYule = (ms) => { const d = new Date(ms); return d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() === 1); };
+// the hatchet: harder to land than a shot and worth more; a miss sticks in the dock or comes back
+const HATCHET_CREDITS = 10;
+
 export class Ducks {
-  constructor(store, { rand = Math.random, now = () => Date.now(), minMinutes = 20, maxMinutes = 90, stayMinutes = 8, activeMinutes = 30, hitChance = 0.75, friendChance = 0.7, reloadMs = 7000 } = {}) {
-    Object.assign(this, { store, rand, now, minMinutes, maxMinutes, stayMinutes, activeMinutes, hitChance, friendChance, reloadMs });
+  constructor(store, { rand = Math.random, now = () => Date.now(), minMinutes = 20, maxMinutes = 90, stayMinutes = 8, activeMinutes = 30, hitChance = 0.75, friendChance = 0.7, reloadMs = 7000, reindeer = false, hatchetChance = 0.45 } = {}) {
+    Object.assign(this, { store, rand, now, minMinutes, maxMinutes, stayMinutes, activeMinutes, hitChance, friendChance, reloadMs, reindeer, hatchetChance });
     this.reload = new Map(); // nick -> time they may try again
     this.activity = new Map(); // chan -> last time someone spoke
   }
@@ -196,6 +219,24 @@ export class Ducks {
   #schedule(c) {
     const mins = this.minMinutes + this.rand() * Math.max(0, this.maxMinutes - this.minMinutes);
     c.nextAt = this.now() + mins * 60_000;
+  }
+  // a new arrival: a duck, or in December maybe a reindeer. Returns its announcement.
+  #arrive(c) {
+    c.duck = { at: null, spotted: this.now() };
+    if (this.reindeer && isYule(this.now()) && this.rand() < DEER_CHANCE) {
+      const r = this.rand();
+      Object.assign(c.duck, { kind: "reindeer", ...(r < GLOW_CHANCE ? { glow: true } : r < GLOW_CHANCE + ELFED_CHANCE ? { elfed: true } : {}) });
+      const line = pickOne(c.duck.glow ? DEER_GLOW : c.duck.elfed ? DEER_ELFED : DEER_IN, this.rand);
+      return { chan: c.chan, kind: "arrive", visitor: this.visitor(c.chan), text: `🦌 ${line} ${ARRIVE_TAIL}` };
+    }
+    return { chan: c.chan, kind: "arrive", text: `🦆 ${pickOne(DUCK_IN, this.rand)} ${ARRIVE_TAIL}`, art: pickOne(ART_IN, this.rand) };
+  }
+  // what's here, in words: { name: "duck" | "reindeer", what: "a reindeer with a glowing red nose" }, or null
+  visitor(chan) {
+    const d = this.store.state.ducks.chans[low(chan)]?.duck;
+    if (!d) return null;
+    if (d.kind !== "reindeer") return { name: "duck", what: "a duck" };
+    return { name: "reindeer", what: d.glow ? "a reindeer with a glowing red nose (the famous one, worth extra)" : d.elfed ? "an elfed-up reindeer (far too much eggnog: it wobbles)" : "a reindeer" };
   }
   heard(chan) { this.activity.set(low(chan), this.now()); }
   // Opt in or out of the duck art (sent privately as a notice). want: "on", "off" or "" for status.
@@ -239,7 +280,9 @@ export class Ducks {
         continue;
       }
       if (c.duck && c.duck.at != null && now - c.duck.at > this.stayMinutes * 60_000) {
+        const deer = c.duck.kind === "reindeer" ? this.visitor(c.chan) : null;
         c.duck = null; this.#schedule(c);
+        if (deer) { out.push({ chan: c.chan, kind: "leave", visitor: deer, text: pickOne(DEER_OUT, this.rand) }); continue; }
         out.push({ chan: c.chan, kind: "leave", text: pickOne(DUCK_OUT, this.rand), art: pickOne(ART_OUT, this.rand) });
         continue;
       }
@@ -247,8 +290,7 @@ export class Ducks {
       // only while people are around: otherwise try again a little later
       if (now - (this.activity.get(low(c.chan)) ?? 0) > this.activeMinutes * 60_000) { c.nextAt = now + 5 * 60_000; continue; }
       if (busy?.(c.chan)) { c.nextAt = now + 3 * 60_000; continue; }
-      c.duck = { at: null, spotted: now };
-      out.push({ chan: c.chan, kind: "arrive", text: `🦆 ${pickOne(DUCK_IN, this.rand)} ${ARRIVE_TAIL}`, art: pickOne(ART_IN, this.rand) });
+      out.push(this.#arrive(c));
     }
     if (out.length) this.store.save();
     return out;
@@ -257,10 +299,9 @@ export class Ducks {
   release(chan) {
     const c = this.#c(chan);
     if (c.duck) return { ok: false, message: "There's already a duck here." };
-    c.duck = { at: null, spotted: this.now() };
+    const a = this.#arrive(c);
     this.store.save();
-    const text = `🦆 ${pickOne(DUCK_IN, this.rand)} ${ARRIVE_TAIL}`;
-    return { ok: true, kind: "arrive", chan: c.chan, text, message: text, art: pickOne(ART_IN, this.rand) };
+    return { ok: true, ...a, message: a.text };
   }
   // A spotted duck waiting for its announcement?
   here(chan) { return Boolean(this.store.state.ducks.chans[low(chan)]?.duck); }
@@ -274,14 +315,16 @@ export class Ducks {
     this.store.save();
     return true;
   }
-  #act(chan, nick, kind) {
+  #act(chan, nick, kind, left = Infinity) {
     const c = this.store.state.ducks.chans[low(chan)];
     const now = this.now();
-    if (!c?.duck || c.duck.at == null) return { ok: false, quiet: true, message: kind === "bang" ? `There's no duck, ${nick}. You fired at an empty sky.` : `There's no duck to befriend right now, ${nick}.` };
+    if (!c?.duck || c.duck.at == null) return { ok: false, quiet: true, message: kind === "hatchet" ? `There's nothing to throw a hatchet at, ${nick}. Put it down.` : kind === "bang" ? `There's no duck, ${nick}. You fired at an empty sky.` : `There's no duck to befriend right now, ${nick}.` };
     const wait = (this.reload.get(low(nick)) ?? 0) - now;
-    if (wait > 0) return { ok: false, quiet: true, message: `${nick}, ${kind === "bang" ? "you're still reloading" : "the duck needs a moment"}. Try again in ${Math.ceil(wait / 1000)} second${Math.ceil(wait / 1000) === 1 ? "" : "s"}.` };
+    if (wait > 0) return { ok: false, quiet: true, message: `${nick}, ${kind === "bang" ? "you're still reloading" : kind === "hatchet" ? "you're still fetching the hatchet" : `the ${c.duck.kind ?? "duck"} needs a moment`}. Try again in ${Math.ceil(wait / 1000)} second${Math.ceil(wait / 1000) === 1 ? "" : "s"}.` };
     const p = this.#p(nick);
     const secs = Math.max(0.1, (now - c.duck.at) / 1000);
+    if (kind === "hatchet") return this.#hatchet(c, p, nick, secs, left);
+    if (c.duck.kind === "reindeer") return this.#deer(c, p, nick, kind, secs, left);
     const good = this.rand() < (kind === "bang" ? this.hitChance : this.friendChance);
     if (!good) {
       p.misses++;
@@ -304,14 +347,63 @@ export class Ducks {
       hint: kind === "bang" ? `${nick} shot the duck. Describe it your own way (cartoonish, nothing gory).` : `${nick} made friends with the duck. Describe how, your own way.`,
       art: kind === "bang" ? ART_SHOT : ART_FRIEND };
   }
-  bang(chan, nick) { return this.#act(chan, nick, "bang"); }
-  befriend(chan, nick) { return this.#act(chan, nick, "befriend"); }
+  // a reindeer shot or befriended, counted apart from the ducks; coin: slots credits it's worth
+  #deer(c, p, nick, kind, secs, left) {
+    const d = c.duck, bang = kind === "bang";
+    const good = this.rand() < (bang ? this.hitChance : this.friendChance) + (d.elfed ? (bang ? -0.25 : 0.15) : 0);
+    if (!good) {
+      p.misses++;
+      this.reload.set(low(nick), this.now() + this.reloadMs);
+      this.store.save();
+      return { ok: true, message: `${nick} ${pickOne(bang ? DEER_MISS : DEER_SNUB, this.rand)}`,
+        facts: bang ? `${nick} missed, and the reindeer is still here.` : `The reindeer isn't sure about ${nick} yet, and it's still here.`,
+        hint: `${bang ? `${nick} shot at the reindeer and missed` : `${nick} tried to befriend the reindeer and got snubbed`}.${d.elfed ? " The reindeer is very drunk on eggnog." : ""} Tell it your own way.` };
+    }
+    c.duck = null;
+    this.#schedule(c);
+    if (bang) p.deerShot = (p.deerShot ?? 0) + 1; else p.deerFriends = (p.deerFriends ?? 0) + 1;
+    if (d.glow) p.glowing = (p.glowing ?? 0) + 1;
+    this.store.save();
+    const coin = Math.min(left, d.glow ? GLOW_CREDITS : DEER_CREDITS);
+    const facts = `${nick}: ${secs.toFixed(1)} seconds. That's ${plural(bang ? p.deerShot : p.deerFriends, bang ? "reindeer" : "reindeer friend", bang ? "reindeer" : "reindeer friends")}${bang ? " shot" : ""}${coin ? `, and ${coin} slots credits${d.glow ? " for the glowing nose" : ""}` : ""}.`;
+    return { ok: true, coin, message: `${nick} ${pickOne(bang ? DEER_SHOT : DEER_FRIEND, this.rand)}! ${facts}`, facts,
+      hint: bang ? `${nick} shot the reindeer${d.glow ? " with the glowing nose" : ""}. Pure cartoon: it dies like a ham actor, then gets up and storms off, nothing gory.` : `${nick} made friends with the reindeer${d.glow ? " with the glowing nose" : ""}. Describe how, your own way.` };
+  }
+  #hatchet(c, p, nick, secs, left) {
+    const name = c.duck.kind ?? "duck", deer = name === "reindeer";
+    if (this.rand() < this.hatchetChance - (c.duck.elfed ? 0.15 : 0)) {
+      const glow = c.duck.glow;
+      c.duck = null;
+      this.#schedule(c);
+      if (deer) p.deerShot = (p.deerShot ?? 0) + 1; else p.shot++;
+      if (glow) p.glowing = (p.glowing ?? 0) + 1;
+      p.hatchets = (p.hatchets ?? 0) + 1;
+      this.store.save();
+      const coin = Math.min(left, HATCHET_CREDITS + (glow ? GLOW_CREDITS : 0));
+      const facts = `${nick} gets the ${name} with a hatchet in ${secs.toFixed(1)} seconds. That's ${plural(p.hatchets, "hatchet hit")}${coin ? `, and ${coin} slots credits` : ""}.`;
+      return { ok: true, coin, facts, message: facts, hint: `${nick} threw a hatchet at the ${name} and it landed. Pure cartoon, nothing gory: pinned by the tail, or a very sudden haircut.` };
+    }
+    p.misses++;
+    p.hatchetMisses = (p.hatchetMisses ?? 0) + 1;
+    const back = this.rand() < 0.35;
+    if (back) p.boomerangs = (p.boomerangs ?? 0) + 1;
+    this.reload.set(low(nick), this.now() + (back ? 20_000 : 12_000));
+    this.store.save();
+    const facts = back ? `${nick}'s hatchet misses the ${name}, comes back like a boomerang and gives ${nick} a new parting. The ${name} is still here.`
+      : `${nick}'s hatchet misses the ${name} and sticks in the wall. The ${name} is still here.`;
+    return { ok: true, facts, message: facts, hint: `${nick} threw a hatchet at the ${name} and missed${back ? ", and it came back at them" : ""}. Make it ridiculous.` };
+  }
+  // left: how many slots credits they can still earn today (the caller pays r.coin)
+  hatchet(chan, nick, left) { return this.#act(chan, nick, "hatchet", left); }
+  bang(chan, nick, left) { return this.#act(chan, nick, "bang", left); }
+  befriend(chan, nick, left) { return this.#act(chan, nick, "befriend", left); }
   stats(nick) {
     const ps = this.store.state.ducks.players;
     if (nick) {
       const p = ps[low(cleanNick(nick))];
       if (!p) return { ok: true, message: `${cleanNick(nick)} hasn't met a duck yet.` };
-      return { ok: true, message: `${p.nick}: ${plural(p.shot, "duck")} shot, ${plural(p.friends, "duck friend")}, ${plural(p.misses, "miss", "misses")}${p.best != null ? `, fastest ${p.best} seconds` : ""}.` };
+      return { ok: true, message: `${p.nick}: ${plural(p.shot, "duck")} shot, ${plural(p.friends, "duck friend")}, ${plural(p.misses, "miss", "misses")}${p.best != null ? `, fastest ${p.best} seconds` : ""}` +
+        `${p.deerShot ? `, ${plural(p.deerShot, "reindeer", "reindeer")} shot` : ""}${p.deerFriends ? `, ${plural(p.deerFriends, "reindeer friend")}` : ""}${p.hatchets ? `, ${plural(p.hatchets, "hatchet hit")}` : ""}.` };
     }
     const all = Object.values(ps).filter((p) => p.shot + p.friends > 0);
     if (!all.length) return { ok: true, message: "Nobody has caught a duck yet." };
