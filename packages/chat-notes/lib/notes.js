@@ -54,6 +54,8 @@ export class Notes {
     const f = clean(fact, this.maxChars);
     const who = nickClean(from) || "someone";
     if (!a) return { ok: false, message: "Need a nick for who the fact is about." };
+    // cut off halfway, it would say something else: ask for it shorter instead
+    if (clean(fact, 10_000).length > this.maxChars) return { ok: false, message: `Not saved: that's over ${this.maxChars} characters. Say it shorter, or as two facts, and save it again.` };
     if (f.length < 3) return { ok: false, message: "That fact is empty." };
     const notes = this.read();
     const dup = notes.find(

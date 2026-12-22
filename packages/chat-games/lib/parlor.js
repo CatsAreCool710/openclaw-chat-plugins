@@ -411,6 +411,7 @@ export class TwentyQ {
     const g0 = this.game(chan);
     if (g0) return { ok: false, message: this.#status(g0) };
     const want = CAT_ALIASES[low(category).trim()] ?? (THINGS[low(category).trim()] ? low(category).trim() : "");
+    if (low(category).trim() && !want) return { ok: false, message: `I don't have that category. There's ${Object.keys(THINGS).join(", ")}, or leave it out and I'll pick.` };
     const cat = want || pickOne(Object.keys(THINGS), this.rand);
     const names = pickOne(THINGS[cat], this.rand).split("|");
     this.games.set(low(chan), { secret: names[0], names, cat, asked: 0, by, at: this.now(), final: false });

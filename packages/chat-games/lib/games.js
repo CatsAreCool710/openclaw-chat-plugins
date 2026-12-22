@@ -11,7 +11,8 @@ const low = (s) => { const k = String(s ?? "").toLowerCase(); return k === "__pr
 
 // ---------------- randomness ----------------
 export function roll(spec, rand = randomInt) {
-  const s = String(spec ?? "").trim().toLowerCase();
+  let s = String(spec ?? "").trim().toLowerCase().replace(/[.!?]+$/, "");
+  if (/^\d+$/.test(s) && Number(s) >= 2) s = `1-${s}`; // "20": a number from 1 to 20
   if (!s || /^(coin|flip|coin ?flip|heads or tails)$/.test(s)) return { ok: true, text: `Coin flip: ${rand(0, 2) ? "heads" : "tails"}.` };
   const range = s.match(/^(?:number\s+)?(-?\d+)\s*(?:-|to|\.\.)\s*(-?\d+)$/);
   if (range) {
@@ -21,7 +22,7 @@ export function roll(spec, rand = randomInt) {
     return { ok: true, text: `Random number from ${a} to ${b}: ${a + rand(0, b - a + 1)}.` };
   }
   const terms = s.replace(/\s+/g, "").match(/^([+-]?(\d*)d(\d+)|[+-]?\d+)([+-](\d*)d(\d+)|[+-]\d+)*$/) ? s.replace(/\s+/g, "") : null;
-  if (!terms) return { ok: false, text: 'Try dice like "2d6+3", "d20", a range like "1-100", or "coin".' };
+  if (!terms || !/d/.test(terms)) return { ok: false, text: 'Try dice like "2d6+3", "d20", a range like "1-100", or "coin".' };
   let total = 0, dice = 0;
   const shown = [], sets = [];
   for (const m of terms.matchAll(/([+-]?)(?:(\d*)d(\d+)|(\d+))/g)) {

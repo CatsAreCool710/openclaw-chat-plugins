@@ -224,7 +224,7 @@ export class Whisper {
   }
 
   // opts: song (true/false: overrides what the page says), from/to ("1:20"): just that part
-  async transcribe(raw, { isAdmin = false, nick = "", song: songHint = null, from = null, to = null } = {}) {
+  async transcribe(raw, { isAdmin = false, nick = "", unlisted = false, song: songHint = null, from = null, to = null } = {}) {
     const link = await checkLink(raw, { check: this.check });
     if (link.error) return { ok: false, message: link.error };
     if (this.busy) return { ok: false, message: "Already transcribing something; try again in a minute or two." };
@@ -263,7 +263,7 @@ export class Whisper {
       if (this.transcriptDir && this.transcriptUrl) {
         try {
           const id = saveTranscript(this.transcriptDir, { url: link.url, title: info?.title ?? "", track: info?.track ?? "", artist: info?.artist ?? "",
-            song, by, from: a, to: b, notes, text }, { days: this.transcriptDays });
+            song, by, from: a, to: b, notes, text, ...(unlisted ? { unlisted: true } : {}) }, { days: this.transcriptDays });
           page = `${this.transcriptUrl.replace(/\/+$/, "")}/${id}`;
         } catch { /* not saved: the transcript still comes back */ }
       }

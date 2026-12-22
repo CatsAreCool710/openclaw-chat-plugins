@@ -68,10 +68,11 @@ Under `plugins.entries.chat-games.config`:
 - `dataDir`: where scores and games are kept (default `~/.openclaw/plugin-data/chat-games`).
 - `defaultChannel`: used when a tool call doesn't come from a channel.
 - `ownerMasks`: extra owners (`nick!user@host`) who can close anyone's poll.
-- `features` / `channels`: turn `trivia`, `polls`, `wordGames`, `madlibs`, `snowball`, `ducks`, `fishing`, `bomb`, `roulette`, `twentyQuestions` or `stories` off everywhere or per channel, e.g. `{ "#quiet": { "wordGames": false } }`.
+- `features` / `channels`: turn `trivia`, `polls`, `wordGames`, `madlibs`, `snowball`, `ducks`, `fishing`, `bomb`, `roulette`, `twentyQuestions`, `stories`, `slots`, `blackjack`, `duels`, `bingo`, `numbers`, `rps` or `wordChain` off everywhere or per channel, e.g. `{ "#quiet": { "wordGames": false } }`.
 - `ducks`: `{ minMinutes, maxMinutes, stayMinutes, activeMinutes }` (defaults 20, 90, 8, 30).
 - `bomb`: `{ minSeconds, maxSeconds, cooldownSeconds }` (defaults 20, 120, 60). `roulette`: `{ cooldownSeconds, jamChance, misfireChance, slipChance }` (defaults 5, 0.07, 0.15, 0.05). `twentyQuestions`: `{ maxQuestions }` (default 20).
 - `addons`: games of your own (see Add-ons below).
+- `ownWords` (default true): plain results (catches, throws, slots, jar news) are told entirely in the bot's own words. Every name, number and command is checked before posting, and a telling that gets one wrong is replaced by the game text. Anything with a clock, a puzzle or rules in it always keeps the exact text.
 - `commandVoice` (default true): the bot announces typed-command results and its own game news in its voice. `false` answers straight from the games, and posts duck and poll news as plain text.
 
 ## Add-ons

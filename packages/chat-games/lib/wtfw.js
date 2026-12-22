@@ -16,6 +16,8 @@ const US = { al: "alabama", ak: "alaska", az: "arizona", ar: "arkansas", ca: "ca
   sd: "south dakota", tn: "tennessee", tx: "texas", ut: "utah", vt: "vermont", va: "virginia", wa: "washington", wv: "west virginia", wi: "wisconsin", wy: "wyoming", dc: "district of columbia" };
 const COUNTRY = { us: "us", usa: "us", "united states": "us", america: "us", uk: "gb", gb: "gb", england: "gb", scotland: "gb", wales: "gb", britain: "gb", "great britain": "gb",
   canada: "ca", australia: "au", "new zealand": "nz", ireland: "ie", germany: "de", france: "fr", netherlands: "nl", sweden: "se", norway: "no", finland: "fi", denmark: "dk", india: "in" };
+const AU = { nsw: "new south wales", vic: "victoria", qld: "queensland", wa: "western australia", sa: "south australia",
+  tas: "tasmania", act: "australian capital territory", nt: "northern territory" };
 const PROVINCES = { ab: "alberta", bc: "british columbia", mb: "manitoba", nb: "new brunswick", nl: "newfoundland and labrador", ns: "nova scotia", on: "ontario", pe: "prince edward island", qc: "quebec", sk: "saskatchewan", yt: "yukon", nt: "northwest territories", nu: "nunavut" };
 // weather codes (WMO), as words
 const SKY = (c) => (c === 0 ? "clear" : c === 1 ? "mostly clear" : c === 2 ? "partly cloudy" : c === 3 ? "overcast" : c === 45 || c === 48 ? "fog"
@@ -142,11 +144,11 @@ export class Wtfw {
     // "London UK", "Springfield in Missouri": a known state or country on the end works without a comma
     if (!q.includes(",")) {
       const w = q.split(" ");
-      for (const n of [2, 1]) {
+      for (const n of [3, 2, 1]) {
         if (w.length <= n) continue;
         const tail = low(w.slice(-n).join(" ")).replace(/\./g, "");
         const head = w.slice(0, -n).join(" ").replace(/\s+(?:in|the|in the)$/i, "");
-        if (head && (US[tail] || Object.values(US).includes(tail) || PROVINCES[tail] || Object.values(PROVINCES).includes(tail) || COUNTRY[tail])) { q = `${head}, ${tail}`; break; }
+        if (head && (US[tail] || Object.values(US).includes(tail) || AU[tail] || Object.values(AU).includes(tail) || PROVINCES[tail] || Object.values(PROVINCES).includes(tail) || COUNTRY[tail])) { q = `${head}, ${tail}`; break; }
       }
     }
     const [city, ...rest] = q.split(",").map((x) => x.trim()).filter(Boolean);
@@ -156,9 +158,11 @@ export class Wtfw {
     // ("Berlin, DE", "Tbilisi, Georgia"): many of the short codes are more than one of them
     const st = US[qual] ?? (Object.values(US).includes(qual) ? qual : null);
     const prov = PROVINCES[qual] ?? (Object.values(PROVINCES).includes(qual) ? qual : null);
+    const au = AU[qual] ?? (Object.values(AU).includes(qual) ? qual : null);
     const tries = !qual ? [["", () => true]] : [
       ...(st ? [["us", (x) => low(x.admin1) === st]] : []),
       ...(prov ? [["ca", (x) => low(x.admin1).normalize("NFD").replace(/[\u0300-\u036f]/g, "") === prov]] : []),
+      ...(au ? [["au", (x) => low(x.admin1) === au]] : []),
       ...(COUNTRY[qual] ? [[COUNTRY[qual], (x) => low(x.country_code) === COUNTRY[qual]]] : []),
       ...(qual.length === 2 && !COUNTRY[qual] ? [[qual, (x) => low(x.country_code) === qual]] : []),
       ...(qual.length > 2 && !COUNTRY[qual] ? [["", (x) => [x.admin1, x.admin2, x.country].some((v) => low(v).startsWith(qual))]] : []),

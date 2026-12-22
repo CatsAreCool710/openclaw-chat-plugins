@@ -194,7 +194,7 @@ export default definePluginEntry({
             list: { type: "boolean" }, cancel: { type: "string" } }),
           async execute(_id, p) {
             if (p?.cancel) return say(later.cancel({ id: p.cancel, nick, isOwner: owner }).message);
-            if (p?.list) return say(later.list({ nick, all: owner }).message);
+            if (p?.list) return say(later.list({ nick, all: owner, sessionKey: tctx?.sessionKey }).message);
             const r = later.add({ sessionKey: tctx?.sessionKey, nick, isOwner: owner, minutes: p?.in_minutes, what: p?.what });
             if (r.ok) log.info?.(`${ID}: check ${r.item.id} for ${nick} in ${r.item.minutes} min: ${r.item.what}`);
             return say(r.message);

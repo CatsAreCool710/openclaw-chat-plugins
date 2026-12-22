@@ -32,6 +32,7 @@ Allow the tools in the channels where people should use them (`channels.irc.grou
 
 Under `plugins.entries.chat-utils.config`:
 
+- `xkcdVision`: a vision model that describes xkcd comics in words; without it the picture itself goes to the bot.
 - `timeZone` (default UTC): for countdowns.
 - `checkLater`: `{ enabled, perPerson, maxMinutes }`; `ownerMasks`: full `nick!user@host` masks with no limits.
 - `hostStatus` (default true), `hostMode` (`auto`, `linux`, `windows-host`), `hostLabel` ("Host"), `excludeDrives` (e.g. `["D:"]` or `["/data"]`).

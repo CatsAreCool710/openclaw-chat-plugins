@@ -234,7 +234,7 @@ export class SwearJar {
       ? `🫙 The swear jar is empty: somebody cleaned it out.${this.#spentLine()}` : "🫙 The swear jar is empty. Everyone's been very polite." };
     const b = buys(this.state.total);
     const w = Object.entries(this.state.words).sort((a, c) => c[1] - a[1])[0];
-    return { ok: true, message: `🫙 The swear jar has ${money(this.state.total)} in it${b ? `, enough for ${b}` : ""}.${this.#spentLine()} ${this.top()}${w ? ` The channel's favourite: ${w[0]} (${w[1]} times).` : ""}` };
+    return { ok: true, message: `🫙 The swear jar has ${money(this.state.total)} in it${b ? `, enough for ${b}` : ""}.${this.#spentLine()} ${this.top()}${w ? ` The channel's favourite: ${w[0]} (${w[1] === 1 ? "once" : `${w[1]} times`}).` : ""}` };
   }
   #item() { return [...BUYS].reverse().find(([c]) => this.state.total >= c); }
   #tooLittle() { return { ok: false, quiet: true, message: `The jar has ${money(this.state.total)}: not enough to buy anything yet. It takes ${money(BUYS[0][0])}.` }; }
@@ -317,6 +317,9 @@ export class SwearJar {
     this.votes.delete(k);
     return this.spend(v.by, { backers: v.names.slice(1), item: v.item }); // what people voted for, not whatever it'd buy now
   }
+
+  // minutes left on the padlock, or 0
+  lockedFor() { return Math.max(0, Math.ceil(((this.state.lockUntil ?? 0) - this.now()) / 60_000)); }
 
   // ---- stealing from the jar ----
   // ducks: people around (not the thief) who have duck friends, any of whom might be keeping watch

@@ -54,11 +54,13 @@ export const TRICKS = [
 const POT_START = 100, POT_CUT = 0.1, COOLDOWN_MS = 8000;
 // "", "20", "max": the bet wanted (not yet capped at what the player has); null when it isn't one
 export function parseBet(raw) {
-  const t = String(raw ?? "").trim();
+  const t = String(raw ?? "").trim().replace(/[.!?]+$/, "");
   if (/^(?:max|all|all\s*in)$/i.test(t)) return MAX_BET;
   if (t === "") return DEFAULT_BET;
-  if (!/^\d+$/.test(t.replace(/[,\s]|credits?$/gi, ""))) return null;
-  const n = Number(t.replace(/[,\s]|credits?$/gi, ""));
+  // ("5 5" isn't 55)
+  const digits = t.replace(/\s*credits?$/i, "").replace(/(\d),(?=\d{3}(?:\D|$))/g, "$1");
+  if (!/^\d+$/.test(digits)) return null;
+  const n = Number(digits);
   return Number.isInteger(n) && n >= MIN_BET ? Math.min(n, MAX_BET) : null;
 }
 

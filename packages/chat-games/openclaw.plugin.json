@@ -102,6 +102,10 @@
         "additionalProperties": { "type": "object", "properties": { "names": { "type": "array", "items": { "type": "string" } }, "how": { "type": "string" } } }
       },
       "bingoHours": { "type": "number", "description": "Hours a bingo card lasts before it ends unwon (default: no limit, it stays until it's won or stopped)." },
+      "ownWords": {
+        "type": "boolean",
+        "description": "Plain results (catches, throws, slots, jar news) are told entirely in the bot's own words, with every name, number and command checked before it's posted; a telling that gets one wrong is replaced by the game text (default true). false: the game text goes in word for word."
+      },
       "commandVoice": {
         "type": "boolean",
         "description": "Typed game commands are announced by the bot in its own voice (default true; the game text is kept exact). false: answered straight from the game, instantly."

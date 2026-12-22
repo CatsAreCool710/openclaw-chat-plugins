@@ -103,7 +103,10 @@ export class Rps {
   // a throw sent privately; done is the channel result once both are in
   throw({ nick, text }) {
     const g = this.waitingOn(nick);
-    if (!g) return null;
+    if (!g) {
+      const mine = [...this.live.values()].find((x) => [low(x.a), low(x.b)].includes(low(nick)));
+      return mine ? { ok: false, quiet: true, message: `Your throw's already in. Waiting for ${low(nick) === low(mine.a) ? mine.b : mine.a}.` } : null;
+    }
     const move = moveOf(text);
     if (!move) return { ok: false, quiet: true, message: "Rock, paper or scissors?" };
     g.picks[low(nick)] = move;

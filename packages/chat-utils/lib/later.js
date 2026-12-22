@@ -39,8 +39,9 @@ export class LaterChecks {
     return { ok: true, item, message: `Okay: I'll check back in ${m} minute${m === 1 ? "" : "s"} on "${task}" (check ${item.id}).` };
   }
 
-  list({ nick, all = false } = {}) {
-    const items = this.state.items.filter((x) => all || low(x.nick) === low(nick)).sort((a, b) => a.at - b.at);
+  // sessionKey: only the checks asked for in that conversation, so a private one is never read out in a channel
+  list({ nick, all = false, sessionKey = "" } = {}) {
+    const items = this.state.items.filter((x) => (all || low(x.nick) === low(nick)) && (!sessionKey || x.sessionKey === sessionKey)).sort((a, b) => a.at - b.at);
     if (!items.length) return { ok: true, message: all ? "No checks are waiting." : `${nick} has no checks waiting.` };
     const left = (x) => Math.max(1, Math.round((x.at - this.now()) / 60_000));
     return { ok: true, message: items.map((x) => `${x.id}: "${x.what}" for ${x.nick} in ${left(x)} minute${left(x) === 1 ? "" : "s"}`).join("; ") };

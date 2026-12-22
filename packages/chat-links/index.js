@@ -76,7 +76,7 @@ export default definePluginEntry({
       description: "Get a YouTube video's description and spoken transcript (captions), to know what's said in a video someone shared. Takes 10-30 seconds.",
       parameters: { type: "object", additionalProperties: false, properties: { url: { type: "string", description: "YouTube link or 11-character video id" } }, required: ["url"] },
       async execute(_id, p) {
-        const who = { isAdmin: tctx?.senderIsOwner === true, nick: nickOf(tctx?.requesterSenderId) };
+        const who = { isAdmin: tctx?.senderIsOwner === true, nick: nickOf(tctx?.requesterSenderId), unlisted: !chanOf(tctx?.sessionKey) };
         const r = await yt.transcript(String(p?.url ?? ""), who);
         if (r.ok && r.noCaptions && whisper) {
           // no captions: listen to it instead
@@ -109,7 +109,7 @@ export default definePluginEntry({
           if (c?.ok && !c.noCaptions && !mostlyMusic(c.message))
             return { content: [{ type: "text", text: `From the video's YouTube captions (if they're wrong, ask again with listen true):\n${c.message}` }], details: { ok: true, captions: true } };
         }
-        const r = await whisper.transcribe(url, { isAdmin: tctx?.senderIsOwner === true, nick: nickOf(tctx?.requesterSenderId),
+        const r = await whisper.transcribe(url, { isAdmin: tctx?.senderIsOwner === true, nick: nickOf(tctx?.requesterSenderId), unlisted: !chanOf(tctx?.sessionKey), // (asked for privately: only people with the link see it)
           song: typeof p?.song === "boolean" ? p.song : null, from: p?.from ?? null, to: p?.to ?? null });
         return { content: [{ type: "text", text: r.message }], details: { ok: r.ok } };
       },

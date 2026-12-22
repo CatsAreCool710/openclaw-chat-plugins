@@ -431,7 +431,7 @@ export class Fishing {
       const small = CATCHES.filter((c) => !c.junk && !c.big && !c.legend && c.max > 0), got = [];
       for (let i = 2 + Math.floor(this.rand() * 3); i > 0 && small.length; i--) {
         const c = pickOne(small, this.rand), lbs = r1(c.min + (c.max - c.min) * this.rand() * 0.4);
-        p.creel.push({ name: c.name, lbs, at: now });
+        p.creel.push({ name: c.name, lbs, blast: true, at: now });
         this.#trim(p);
         got.push(`${an(c.name)} ${c.name} (${lbs})`);
       }
@@ -542,12 +542,16 @@ export class Fishing {
         const s_ = this.#p(nick);
         s_.gullMisses = (s_.gullMisses ?? 0) + 1;
         this.store.save();
-        return { ok: true, missed: true, message: `${pickOne(GULL_MISSES, this.rand)(nick)} It's still going for the ${t.c.name}: ${t.boss ? "get it!" : "shoo it!"}` };
+        const message = `${pickOne(GULL_MISSES, this.rand)(nick)} It's still going for the ${t.c.name}: ${t.boss ? "get it!" : "shoo it!"}`;
+        Object.assign(t, this.#cue(message));
+        return { ok: true, missed: true, message };
       }
       if (t.boss && !t.hit) {
         t.hit = true;
         t.hitBy = low(nick);
-        return { ok: true, message: `BOOM! ${nick} hits the ${BOSS_GULL}. It loses a few feathers and gets angrier. One more hit!` };
+        const message = `BOOM! ${nick} hits the ${BOSS_GULL}. It loses a few feathers and gets angrier. One more hit!`;
+        Object.assign(t, this.#cue(message));
+        return { ok: true, message };
       }
       this.thieves.delete(low(chan));
       this.#won(nick, "shotgun", t.boss);
@@ -753,7 +757,7 @@ export class Fishing {
   // ---- bait, the creel, releasing, giving, the collection ----
   bait(nick, what) {
     const p = this.#p(nick);
-    const k = BAIT_NAMES[low(String(what ?? "").trim())];
+    const k = BAIT_NAMES[low(String(what ?? "").trim().replace(/[.!?]+$/, ""))];
     if (!String(what ?? "").trim()) {
       const now = p.bait ? `${nick} has ${BAITS[p.bait.kind]?.say ?? p.bait.kind} on, good for ${plural(p.bait.left, "more cast")}. ` : "";
       return { ok: true, quiet: !now, message: `${now}Bait: ${baitList().join(", ")}. Say ${this.cmd}bait and one.` };
@@ -792,7 +796,9 @@ export class Fishing {
     if (botNick && low(t) === low(botNick)) return { ok: false, quiet: true, message: "Thanks, but I'd only let it go." };
     if (present && !present(t)) return { ok: false, quiet: true, message: `${t} hasn't said anything here lately.` };
     const p = this.#p(from);
-    const w = low(String(what).replace(/^(?:a|an|the|my)\s+/i, "").trim());
+    let w = low(String(what).replace(/^(?:a|an|the|my)\s+/i, "").replace(/[.!?]+$/, "").trim());
+    if (/^(?:it|that|this|that one|this one|newest)$/.test(w)) w = "last";
+    if (!w && p.creel?.length > 1) return { ok: false, quiet: true, message: `Give ${t} what? Say ${this.cmd}give ${t} and a fish, or "last" for the newest.` }; // (never their best one by surprise)
     // "last": the catch they just landed, exactly that one (not a bigger one of the same kind)
     if (w === "last") {
       const r = this.recent.get(low(from));
@@ -834,7 +840,8 @@ export class Fishing {
   find(nick, what, pick = "newest") {
     const p = this.#s.players[low(cleanNick(nick))];
     if (!p?.creel?.length) return null;
-    const w = low(String(what ?? "").replace(/^(?:a|an|the|my|that|this|some)\s+/i, "").replace(/^plate of\s+/i, "").trim());
+    let w = low(String(what ?? "").replace(/^(?:a|an|the|my|that|this|some)\s+/i, "").replace(/^plate of\s+/i, "").replace(/[.!?]+$/, "").trim());
+    if (/^(?:it|that|this|that one|this one)$/.test(w)) w = "newest";
     if (!w) return null;
     const junkWord = /^(?:junk|trash|garbage|rubbish)$/.test(w), fishWord = /^(?:fish|catch)$/.test(w);
     const by = w === "biggest" ? "biggest" : w === "smallest" ? "smallest" : pick;
@@ -851,7 +858,7 @@ export class Fishing {
   }
   #out(p, f) {
     p.creel.splice(p.creel.indexOf(f), 1);
-    if (!f.junk && !f.dish && !f.from && f.name !== "seagull") p.total = Math.max(0, r1(p.total - f.lbs)); // (a gift was never in their total)
+    if (!f.junk && !f.dish && !f.from && !f.blast && f.name !== "seagull") p.total = Math.max(0, r1(p.total - f.lbs)); // (a gift was never in their total)
     const r = this.recent.get(low(p.nick));
     if (r && r.name === f.name && r.lbs === f.lbs && r.at === f.at) this.recent.delete(low(p.nick));
   }
