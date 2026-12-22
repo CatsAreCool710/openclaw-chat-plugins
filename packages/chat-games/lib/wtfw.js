@@ -82,6 +82,10 @@ export const STYLES = {
   sportscaster: { names: ["play by play", "announcer"], how: "as a screaming play-by-play announcer calling the weather's big moment" },
   grandma: { names: ["grandma", "granny", "nana"], how: "as a worried grandma on the phone: have you eaten, wear a hat, call your mother" },
 };
+// The one-big-comparison signature (config wtfwSignature.comparison): the word is picked here from the
+// real weather, so the model only has to finish the sentence.
+const COMPARE = { thunder: ["LOUDER", "WILDER"], snow: ["COLDER", "WHITER"], arctic: ["COLDER"], wet: ["WETTER"], fog: ["THICKER", "MURKIER"], gale: ["WINDIER"],
+  freezing: ["COLDER"], cold: ["COLDER"], hell: ["HOTTER"], hot: ["HOTTER"], nice: ["NICER", "CLEARER"], meh: ["DULLER", "GRAYER"] };
 // openers and jokes she leaned on too hard
 const WORN = "frozen balls, frozen tits or nipples, the sky dumping, blowing or finishing its load, the sky cumming, Mother Nature's load, shrinkage";
 
@@ -239,13 +243,27 @@ export class Wtfw {
     return m ? { place: a.slice(0, m.index).trim(), asked: true } : { place: a, asked: false };
   }
   // the prompt lines about variety: the take, and what not to repeat
-  variety(want) {
+  variety(want, { mood, explicit = false } = {}) {
+    if (want === "signature" && this.signature?.comparison) return this.#comparison(mood, explicit);
     const st = this.styles[want];
     if (st) return { angle: want, text: `This time, tell it ${st.how}.${this.recent().length ? ` Don't reuse the openers or jokes of your last few reports: ${this.recent().map((x) => `"${x}"`).join("; ")}.` : ""}` };
     const a = this.angle(want);
+    if (a.key === "signature" && this.signature?.comparison) return this.#comparison(mood, explicit, true);
     const past = this.recent();
     return { angle: a.key, text: `This time, the take is ${a.text}. Don't lean on the worn-out ones (${WORN}).` +
       (past.length ? ` Your last few reports said: ${past.map((x) => `"${x}"`).join("; ")}. Don't reuse their openers, jokes or images.` : "") };
+  }
+  // one short, blunt comparison and nothing else: exact, because "a big comparison" alone comes back
+  // as a rambling simile. `only` tells the caller to leave out the general advice, which fights it.
+  #comparison(mood, explicit, noted = false) {
+    if (!noted) this.angle("signature");
+    const word = pick(COMPARE[mood] ?? ["COLDER"], this.rand), past = this.recent(), sg = this.signature;
+    return { angle: "signature", only: true, text: `The headline is one sentence in exactly this shape: "IT'S ${word} THAN ...", finished in 3 to 9 words, then stop: no "and", "because" or second half. ` +
+      `${sg.how ? `${sg.how}. ` : ""}${explicit ? "Make it filthy or rude, a real barroom one-liner that makes people groan" : "Make it cheeky, but keep it clean enough for a mild swear at most"}: ` +
+      `one plain, real thing everyone knows is ${word.toLowerCase()} or can picture at once, not a surreal scene. Adults only: never anything about kids or teenagers. ` +
+      (sg.examples?.length ? `The shape (never reuse these): ${sg.examples.map((x) => `"${x}"`).join(", ")}. ` : "") +
+      `Your own line at the end is under 12 words, in the same blunt voice. Don't name ${sg.nick} or mention a style or edition.` +
+      (past.length ? ` Not these again: ${past.map((x) => `"${x}"`).join("; ")}.` : "") };
   }
   // the plain version (no bot voice): headline, facts, quip
   static plain(r) { return `${r.emoji} ${r.headline} ${r.facts} ${r.quip}`; }

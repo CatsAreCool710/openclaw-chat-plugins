@@ -87,6 +87,7 @@
         "properties": {
           "nick": { "type": "string" },
           "how": { "type": "string", "description": "The style, said to the bot, e.g. one big comparison as the headline" },
+          "comparison": { "type": "boolean", "description": "The headline is always one short \"IT'S COLDER THAN ...\" comparison, the word picked from the real weather" },
           "examples": { "type": "array", "items": { "type": "string" }, "description": "Their own lines, for the shape only" }
         }
       },

@@ -136,6 +136,10 @@ console.log("a different take each time");
 }
 {
   console.log("named styles");
+  const C = new Wtfw({ file: null, rand: () => 0, signature: { nick: "sam", comparison: true, examples: ["It's hotter than a stove."] } });
+  const cs = C.variety("signature", { mood: "wet", explicit: true });
+  ok(cs.only && /"IT'S WETTER THAN \.\.\."/.test(cs.text) && /filthy/.test(cs.text) && /hotter than a stove/.test(cs.text), "the comparison signature: the word comes from the weather");
+  ok(/IT'S COLDER THAN/.test(C.variety("signature", { mood: "snow" }).text) && !/filthy/.test(C.variety("signature", { mood: "snow" }).text), "snow is colder, and wtfw stays clean");
   const S = new Wtfw({ file: null, signature: { nick: "sam", how: "x" }, styles: { dialect: { names: ["sams way"], how: "like sam talks" } } });
   const st = (a) => S.styleAsked(a);
   ok(st("fargo drunk").style === "drunk" && st("fargo drunk").place === "fargo", "a style after the place");

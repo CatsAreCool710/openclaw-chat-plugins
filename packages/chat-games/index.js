@@ -960,10 +960,10 @@ export default definePluginEntry({
           rememberRelay(chan, r.facts);
           ensureSent(chan, r.facts, 25_000, { plain: Wtfw.plain(r) });
           wtfwWatch.set(low(chan), { facts: r.facts, at: Date.now() });
-          const v = wtfw.variety(sm.style ?? (sm.asked ? "signature" : null));
+          const v = wtfw.variety(sm.style ?? (sm.asked ? "signature" : null), { mood: r.mood, explicit: rude });
           return `[wtfw] ${nick} typed ${prefix}${name}${rawArg ? ` ${rawArg}` : ""}: the weather, the ${rude ? "fully explicit" : "cheeky"} way${forNick ? `, for ${forNick} (where they live; aim it at them, not at ${nick})` : ""}. It's already looked up; don't call any tools or skills. ` +
             `Tell it like a ${rude ? "foul-mouthed" : "cheeky"} all-caps weather app: always open with a loud ALL-CAPS headline of your own, then this word for word: "${r.facts}" ` +
-            `then one short line of your own. ${v.text} ${how} ${r.emoji} fits. All in one message under 350 characters.${addons?.first?.("wtfwNote", chan) ? ` ${addons.first("wtfwNote", chan)}` : ""}`;
+            `then one short line of your own. ${v.text} ${v.only ? "Swears go at the weather, not at people, and no slurs." : how} ${r.emoji} fits. All in one message under 350 characters.${addons?.first?.("wtfwNote", chan) ? ` ${addons.first("wtfwNote", chan)}` : ""}`;
         }
         // ---- slots (credits only, just for fun) ----
         case "slots": case "slot": {
