@@ -669,6 +669,9 @@ export default definePluginEntry({
           }
           if (!on("snowball")) return null;
           const [who_, ...thing] = rawArg.replace(/^(?:at\s+)?@?/i, "").split(/\s+/);
+          // "throw pizza at sam" with no pizza: about the pizza, not about someone called pizza
+          { const m = /^(?:a\s+|an\s+|the\s+|my\s+)?(.+?)\s+(?:at\s+)?@?(\S+)$/i.exec(rawArg.trim());
+            if (name === "throw" && m && !/snow\s*ball/i.test(m[1]) && present(chan, m[2]) && !present(chan, m[1])) return { reply: `You haven't got ${/^(?:it|that|this)$/i.test(m[1]) ? "anything" : `any ${m[1].slice(0, 40)}`} to throw, ${nick}.` }; }
           if (/^(?:it\s+)?back$/i.test(rawArg.trim())) { const r = outdoor.snow.throwBack({ from: nick, botNick }); return r.quiet ? { reply: r.message } : say(r); }
           const t = thing.join(" ").replace(/^(?:a|an|the|some)\s+/i, (x) => x.toLowerCase());
           const isSnow = !t || /^(?:a\s+|another\s+)?(yellow\s+)?snow\s*balls?$/i.test(t);

@@ -866,7 +866,7 @@ export class Fishing {
   eat(nick, what) {
     const p = this.#p(nick);
     const f = this.find(nick, what || "last");
-    if (!f) return { ok: false, quiet: true, message: what ? `There's no ${bare(what)} in your creel, ${nick}.` : `Your creel is empty, ${nick}.` };
+    if (!f) return { ok: false, quiet: true, message: what && !/^(?:it|that|this|them|one|last|newest)$/i.test(String(what).trim()) ? `There's no ${bare(what)} in your creel, ${nick}.` : `Your creel is empty, ${nick}.` };
     this.#out(p, f);
     const c = this.#catchOf(f.dish ? f.of : f.name);
     let message;
@@ -880,7 +880,7 @@ export class Fishing {
     const p = this.#p(nick);
     const f = this.find(nick, what || "fish");
     // (with nothing named: the newest fish, not a dish or junk)
-    if (!f) return { ok: false, quiet: true, message: what ? `There's no ${bare(what)} in your creel, ${nick}.` : `You haven't got a fish to cook, ${nick}.` };
+    if (!f) return { ok: false, quiet: true, message: what && !/^(?:it|that|this|them|one|last|newest)$/i.test(String(what).trim()) ? `There's no ${bare(what)} in your creel, ${nick}.` : `You haven't got a fish to cook, ${nick}.` };
     if (f.dish) return { ok: false, quiet: true, message: `The ${f.name} is already cooked, ${nick}. Eat it!` };
     if (f.junk) return { ok: true, message: `${nick} tries to cook the ${f.name}. It doesn't get any more edible, just hotter.` };
     this.#out(p, f);
