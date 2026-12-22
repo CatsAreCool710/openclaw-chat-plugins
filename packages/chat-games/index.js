@@ -302,7 +302,7 @@ export default definePluginEntry({
       "8ball": `${p_}8ball and a yes or no question asks the magic 8-ball, like ${p_}8ball will it snow tomorrow? ${p_}fortune cracks open a fortune cookie.`,
       rps: `Rock paper scissors. ${p_}rps rock (or paper, or scissors) plays me on the spot. ${p_}rps nick challenges someone: you both send me your throw in a private message (${p_}rps rock), so neither of you sees the other's, and I tell the channel who won. It keeps for 3 days. ${p_}rps stop (or ${p_}stop) calls it off; ${p_}rpsstats, or ${p_}rpsstats nick.`,
       jar: `Every cuss said in the channel goes in the swear jar, priced by how strong it is: 5 cents for a heck (or an elf swear, in December), 50 cents for an f-word, a dollar for the worst. ${p_}jar for the total and what it could buy, ${p_}jar me or ${p_}jar nick for one person, ${p_}jar top for the board, ${p_}jar words for the channel's favourites, ${p_}jar word shit for one word, ${p_}jar prices for the price list. ` +
-        `${p_}jar spend buys the biggest thing the jar can afford (from $5): owners just do it, anyone else starts a vote, and two more ${p_}jar yes within two minutes. ${p_}jar receipts lists what's been bought and stolen. ` +
+        `${p_}jar spend buys the biggest thing the jar can afford (from $5): once a day each, owners any time. ${p_}jar receipts lists what's been bought and stolen. ` +
         `${p_}jar steal tries to swipe some (once an hour): get caught and you pay double back, and watch out for duck friends keeping watch. A clean getaway also pays a slots credit for every 5 cents (up to 50 a day). ` +
         `A whole day and 20 lines without cussing makes you a saint, and your next cuss is free. People who opted out of logging aren't counted.`,
       levels: `Everything you do in every game earns XP (achievements are worth ${25}, story scenes count too), and levels come with titles. ${p_}level, or ${p_}level nick; ${p_}levels for the top players.`,
@@ -1126,12 +1126,11 @@ export default definePluginEntry({
           if (/^word\s+\S/.test(arg)) return say(jar.word(rawArg.replace(/^word\s+/i, "")));
           if (/^(?:me|mine|myself)$/.test(arg)) return say(jar.of(nick));
           if (/^(?:receipts?|history|ledger)$/.test(arg)) return say(jar.receipts());
-          // owners spend it alone; anyone else puts it to a vote, and two more say `jar yes
+          // owners spend whenever they like; anyone else once a day
           if (/^(?:spend|buy|empty|cash\s*out)$/.test(arg)) {
-            const r = owner ? jar.spend(nick) : jar.propose(chan, nick, { prefix });
+            const r = owner ? jar.spend(nick) : jar.spendDaily(nick);
             return r.quiet ? { reply: r.message } : say(r);
           }
-          if (/^(?:yes|yea|yeah|aye)$/.test(arg)) { const r = jar.yes(chan, nick); return r.quiet ? { reply: r.message } : say(r); }
           if (/^(?:steal|steel|steal it|rob|swipe|pinch|heist)$/.test(arg)) {
             if (optedOut(nick)) return { reply: `${nick}: you've opted out of logging, so the jar won't keep a record of you, crimes included.` };
             // anyone around with duck friends might have one keeping watch

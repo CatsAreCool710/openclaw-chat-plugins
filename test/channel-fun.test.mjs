@@ -135,19 +135,6 @@ ok(/isn't in the swear jar's book/.test(J.word("banana").message), "not a swear 
 ok(/5 cents for heck, frick, darn, frak(?:, elf)?; .*50 cents for cocksucker, twat, fuck; \$1 for cunt, motherfucker/.test(J.prices().message), J.prices().message);
 ok(/1\. bob \$1\.25, 2\. amy \$1\.10/.test(J.board().message), J.board().message);
 ok(countCusses("hello, shell, Hell's Kitchen, hellish") === 1, "hell is a whole word only");
-// a vote buys what people voted for, even if the jar changed while they voted
-{
-  const V = new SwearJar({ file: "" });
-  V.state.total = 1600; // a bucket of fried chicken
-  ok(/on a bucket of fried chicken/.test(V.propose("#v", "amy").message), "the vote names the item");
-  V.state.total = 1200; // something took money out meanwhile: only a pizza now
-  V.yes("#v", "bob");
-  let x = V.yes("#v", "cy");
-  ok(!x.ok && /not enough for a bucket of fried chicken any more/.test(x.message) && V.state.total === 1200, "too little left: nothing else is bought instead");
-  V.state.total = 2600;
-  V.propose("#v", "amy"); V.state.total = 3100; V.yes("#v", "bob"); x = V.yes("#v", "cy");
-  ok(x.ok && /for a duck-shaped pool float/.test(x.message) && V.state.total === 600, "more came in: still what was voted for");
-}
 J.save();
 const J2 = new SwearJar({ file: path.join(dir, "old-jar.json") });
 fs.writeFileSync(path.join(dir, "old-jar.json"), JSON.stringify({ total: 100, players: { cy: { nick: "cy", cusses: 4, cents: 100, words: { heck: 1, fuck: 3 } } } }));
@@ -156,23 +143,17 @@ ok(J3.state.words.fuck === 3 && J3.state.players.cy.roots.fuck === 3 && J3.state
 J.save();
 { const was = J.state.total; ok(J.forget("amy") === "swear jar" && J.state.total === was && !J.state.players.amy && !J.state.words.shit, "forget takes their name and words out; the money stays in the jar"); }
 
-console.log("swear jar: votes, heists, saints, receipts");
+console.log("swear jar: spending, heists, saints, receipts");
 {
   let jt = Date.UTC(2026, 11, 8, 12), rolls = [];
   const K = new SwearJar({ file: path.join(dir, "jar-fun.json"), now: () => jt, rand: () => rolls.shift() ?? 0.5 });
   for (let n = 0; n < 12; n++) K.heard("amy", "fuck"); // $6
-  let r = K.propose("#c", "bob");
-  ok(/^🗳 bob wants to spend \$5 from the swear jar on a fancy coffee/.test(r.message), r.message);
-  ok(K.yes("#c", "bob").quiet && K.propose("#c", "bob").quiet, "the one who asked can't vote twice");
-  ok(/One more/.test(K.yes("#c", "cal").message), "one yes");
-  r = K.yes("#c", "dee");
-  ok(/^💸 The jar votes yes! bob tips out \$5 .*backed by cal and dee/.test(r.message) && K.state.total === 100 && K.state.players.bob.spends === 1, r.message);
-  ok(K.yes("#c", "eve").quiet, "no vote going after");
-  K.propose("#c", "bob"); // only $1: not enough
-  ok(K.votes.size === 0, "no vote when the jar can't buy anything");
+  let r = K.spendDaily("bob");
+  ok(/^💸 bob tips out \$5 from the swear jar for a fancy coffee/.test(r.message) && K.state.total === 100 && K.state.players.bob.spends === 1, r.message);
+  ok(K.spendDaily("cal").quiet && !K.state.players.cal?.lastSpend, "too little in it, and that doesn't use up cal's turn");
   for (let n = 0; n < 8; n++) K.heard("amy", "fuck"); // $5
-  K.propose("#c", "cal"); jt += 3 * 60_000;
-  ok(K.yes("#c", "dee").quiet, "a vote runs out after two minutes");
+  jt += 3 * 60_000; r = K.spendDaily("bob");
+  ok(r.quiet && /Again in 24 hours/.test(r.message) && K.state.total === 500, "once a day: " + r.message);
 
   // heists: take is 10-30% (rand 0.5: 20% of $5 = $1), then the guards, then the odds
   rolls = [0.5, 0.1]; // take, getaway (no guards, no ducks to roll)
@@ -197,7 +178,7 @@ console.log("swear jar: votes, heists, saints, receipts");
   ok(r.guard === "cat" && /^🐈 The jar's cat wakes up and swats ivy!/.test(r.message) && K.state.players.ivy.jarSwatted === 1 && woke.join() === "ivy", r.message);
   ok(/has gone in and .* has come out \(a fancy coffee for bob, plus \$1 stolen\)/.test(K.jar().message), K.jar().message);
   r = K.receipts();
-  ok(/^🧾 Swear jar receipts, newest first: \$1 swiped by eve, .*; \$5 on a fancy coffee \(bob, backed by cal and dee\)/.test(r.message) && /fines/.test(r.message), r.message);
+  ok(/^🧾 Swear jar receipts, newest first: \$1 swiped by eve, .*; \$5 on a fancy coffee \(bob\)/.test(r.message) && /fines/.test(r.message), r.message);
   ok(/eve hasn't cussed once\. Also: got away with \$1 in 1 heist/.test(K.of("eve").message), K.of("eve").message);
 
   // a saint: a day and 20 clean lines; the next cuss is free up to 50 cents

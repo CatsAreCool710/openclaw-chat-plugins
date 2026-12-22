@@ -80,9 +80,7 @@ const BUYS = [
   [7500, "a bouncy castle for an afternoon"], [10000, "a weekend cabin, if everyone chips in for snacks"], [20000, "a used kayak"],
   [50000, "a hot tub. Nobody's sure where it would go"],
 ];
-// spending by vote, stealing, and clean streaks
-const VOTES_NEEDED = 3;            // whoever asks, and two more
-const VOTE_MS = 2 * 60_000;
+// spending, stealing, and clean streaks
 const STEAL_EVERY = 60 * 60_000;   // one try an hour each
 const STEAL_MIN = 50;              // not worth the risk under 50 cents
 const STEAL_MAX = 150;
@@ -115,7 +113,6 @@ export function countCusses(text) { return cussesIn(text).length; }
 export class SwearJar {
   constructor({ file, now = () => Date.now(), every = 500, rand = Math.random } = {}) {
     Object.assign(this, { file, now, every, rand });
-    this.votes = new Map(); // chan -> { by, item, yes: Set, until }
     try { this.state = JSON.parse(fs.readFileSync(file, "utf8")); } catch { this.state = {}; }
     this.state.players ??= {}; // nick -> { nick, cusses, cents, words: { word: n }, roots: { root: n }, mild, british, biggest, firstAt, lastAt }
     this.state.total ??= 0;    // cents
@@ -264,14 +261,12 @@ export class SwearJar {
   #item() { return [...BUYS].reverse().find(([c]) => this.state.total >= c); }
   #tooLittle() { return { ok: false, quiet: true, message: `The jar has ${money(this.state.total)}: not enough to buy anything yet. It takes ${money(BUYS[0][0])}.` }; }
   // the jar (from $5) buys the biggest thing it can; it's kept, so `jar and `jar receipts can say so.
-  // Owners spend it alone; anyone else's spend goes to a vote (propose), and backers are who said yes.
-  // item: what a vote agreed on (it's still bought only if the jar can afford it)
-  spend(by, { backers = [], item: agreed } = {}) {
-    if (agreed && this.state.total < agreed[0]) return { ok: false, message: `🗳 The vote passed, but the jar's down to ${money(this.state.total)} now: not enough for ${agreed[1]} any more.` };
-    const item = agreed ?? this.#item();
+  // Owners spend whenever they like; anyone else once a day (spendDaily).
+  spend(by) {
+    const item = this.#item();
     if (!item) return this.#tooLittle();
     this.state.total -= item[0];
-    (this.state.spent ??= []).push({ what: item[1], cents: item[0], by, at: this.now(), ...(backers.length ? { backers } : {}) });
+    (this.state.spent ??= []).push({ what: item[1], cents: item[0], by, at: this.now() });
     if (this.state.spent.length > 50) this.state.spent.shift();
     this.state.spentCents += item[0]; this.state.spentCount++;
     const p = this.#p(by);
@@ -279,7 +274,7 @@ export class SwearJar {
     this.dirty = true;
     this.save();
     const n = this.state.spentCount;
-    return { ok: true, message: `💸 ${backers.length ? "The jar votes yes! " : ""}${by} tips out ${money(item[0])} from the swear jar for ${item[1]}${backers.length ? `, backed by ${andList(backers)}` : ""}! ` +
+    return { ok: true, message: `💸 ${by} tips out ${money(item[0])} from the swear jar for ${item[1]}! ` +
       `${money(this.state.total)} left in it. That's ${n === 1 ? "the jar's first purchase" : `${n} things the jar has paid for`}.` };
   }
   // an add-on's shop: a set price for a set thing, straight from the jar (null: can't afford it)
@@ -318,29 +313,13 @@ export class SwearJar {
     this.save();
     return { total: this.state.total };
   }
-  // anyone can put spending the jar to a vote: two more say yes within two minutes and it's spent
-  propose(chan, by, { prefix = "`" } = {}) {
-    const k = low(chan), v = this.votes.get(k);
-    if (v && this.now() < v.until) {
-      if (v.yes.has(low(by))) return { ok: false, quiet: true, message: `${by}, the vote's still open: ${plural(VOTES_NEEDED - v.yes.size, "more yes", "more yeses")} to go.` };
-      return this.yes(chan, by);
-    }
-    const item = this.#item();
-    if (!item) return this.#tooLittle();
-    this.votes.set(k, { by, item, yes: new Set([low(by)]), names: [by], until: this.now() + VOTE_MS });
-    return { ok: true, message: `🗳 ${by} wants to spend ${money(item[0])} from the swear jar on ${item[1]}. ` +
-      `Two more people say ${prefix}jar yes in the next two minutes and it's done.` };
-  }
-  yes(chan, nick) {
-    const k = low(chan), v = this.votes.get(k);
-    if (!v || this.now() >= v.until) { this.votes.delete(k); return { ok: false, quiet: true, message: `${nick}, there's no swear jar vote going.` }; }
-    if (v.yes.has(low(nick))) return { ok: false, quiet: true, message: `${nick}, you've already said yes.` };
-    v.yes.add(low(nick));
-    v.names.push(nick);
-    const left = VOTES_NEEDED - v.yes.size;
-    if (left > 0) return { ok: true, message: `🗳 ${nick} says yes to ${v.item[1]}. ${left === 1 ? "One more" : `${left} more`} and it's spent.` };
-    this.votes.delete(k);
-    return this.spend(v.by, { backers: v.names.slice(1), item: v.item }); // what people voted for, not whatever it'd buy now
+  // anyone who isn't an owner, once a day
+  spendDaily(by) {
+    const p = this.#p(by), wait = (p.lastSpend ?? 0) + 86_400_000 - this.now();
+    if (wait > 0) return { ok: false, quiet: true, message: `${by}, you've had your turn at the jar. Again in ${wait > 3_600_000 ? plural(Math.ceil(wait / 3_600_000), "hour") : plural(Math.ceil(wait / 60_000), "minute")}.` };
+    const r = this.spend(by);
+    if (r.ok) { p.lastSpend = this.now(); this.dirty = true; this.save(); }
+    return r;
   }
 
   // minutes left on the padlock, or 0
