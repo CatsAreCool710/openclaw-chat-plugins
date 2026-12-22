@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { units } from "../packages/chat-games/lib/wtfw.js";
 import { Wtfw, MOODS, RUDE, ANGLES } from "../packages/chat-games/lib/wtfw.js";
 
 let fails = 0;
@@ -41,7 +42,7 @@ console.log("a place, and the facts");
 let r = await W.report({ nick: "Amy", query: "Springfield, MO" });
 ok(r.ok && r.place === "Springfield, Missouri", `the state picks the right one: ${r.place}`);
 ok(/countryCode=US/.test(calls[0]), "US places are searched in the US");
-ok(r.facts === "Springfield, Missouri: -25°F (feels like -38°F), overcast, wind 7 mph from the north. Today high -20, low -31°F, 10% chance of rain or snow. Tomorrow snow, high -10, low -28°F, 60% chance of rain or snow.", r.facts);
+ok(r.facts === "Springfield, Missouri: -25°F (-32°C), feels like -38°F (-39°C), overcast, wind 7 mph (11 km/h) from the north. Today high -20°F (-29°C), low -31°F (-35°C), 10% chance of rain or snow. Tomorrow snow, high -10°F (-23°C), low -28°F (-33°C), 60% chance of rain or snow.", r.facts);
 ok(r.mood === "arctic" && r.headline === "IT'S COLD AS HELL." && r.emoji === "🥶", `${r.mood}: ${r.headline}`);
 ok(/fahrenheit/.test(calls[1]) && /mph/.test(calls[1]), "US: °F and mph");
 ok(Wtfw.plain(r).startsWith("🥶 IT'S COLD AS HELL. Springfield, Missouri: -25°F") && Wtfw.plain(r).endsWith("Your nose hairs just froze together."), "the plain version");
@@ -83,8 +84,9 @@ console.log("elsewhere: metric, and the moods");
 now = { temperature_2m: 31, apparent_temperature: 36, weather_code: 0, wind_speed_10m: 12, wind_direction_10m: 200 };
 t += 11 * 60_000;
 r = await W.report({ nick: "dee", query: "Paris, France" });
-ok(r.place === "Paris, France" && /31°C \(feels like 36°C\), clear, wind 12 km\/h from the south/.test(r.facts) && !/fahrenheit/.test(calls.at(-1)), r.facts);
+ok(r.place === "Paris, France" && /31°C \(88°F\), feels like 36°C \(97°F\), clear, wind 12 km\/h \(7 mph\) from the south/.test(r.facts) && !/fahrenheit/.test(calls.at(-1)), r.facts);
 ok(r.mood === "hell", `36°C feels like hell: ${r.mood}`);
+ok(units("GB").speed(16.1) === "10 mph (16 km/h)" && units("GB").temp(-0.4) === "0°C (31°F)" && units("AU").speed(10) === "10 km/h (6 mph)" && units(undefined).temp(20) === "20°C (68°F)", "the UK: miles but Celsius; no country: metric first");
 const mood = async (c) => { now = { temperature_2m: 50, apparent_temperature: 50, weather_code: 3, wind_speed_10m: 5, wind_direction_10m: 0, ...c }; t += 11 * 60_000; return (await W.report({ nick: "amy" })).mood; };
 ok(await mood({ weather_code: 95 }) === "thunder" && await mood({ weather_code: 73 }) === "snow" && await mood({ weather_code: 63 }) === "wet" && await mood({ weather_code: 45 }) === "fog", "thunder, snow, rain, fog");
 ok(await mood({ wind_speed_10m: 40 }) === "gale" && await mood({ apparent_temperature: 5 }) === "freezing" && await mood({ apparent_temperature: 35 }) === "cold", "wind, freezing, cold");

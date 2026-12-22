@@ -92,6 +92,17 @@ const COMPARE = { thunder: ["LOUDER", "WILDER"], snow: ["COLDER", "WHITER"], arc
 // openers and jokes she leaned on too hard
 const WORN = "frozen balls, frozen tits or nipples, the sky dumping, blowing or finishing its load, the sky cumming, Mother Nature's load, shrinkage";
 
+// both kinds of units, the place's own first: "25°F (-4°C)". The UK measures wind in miles, too.
+const FAHRENHEIT = new Set(["US", "PR", "GU", "VI", "AS", "MP"]);
+export function units(cc) {
+  const f = FAHRENHEIT.has(String(cc ?? "").toUpperCase()), miles = f || String(cc ?? "").toUpperCase() === "GB", r = (n) => Math.round(n) + 0;
+  return {
+    fahrenheit: f, miles,
+    temp: (c) => { const a = `${r(c * 9 / 5 + 32)}°F`, b = `${r(c)}°C`; return f ? `${a} (${b})` : `${b} (${a})`; },
+    speed: (kmh) => { const a = `${r(kmh / 1.609344)} mph`, b = `${r(kmh)} km/h`; return miles ? `${a} (${b})` : `${b} (${a})`; },
+  };
+}
+
 function moodOf({ code, feelsF, mph }) {
   if (code >= 95) return "thunder";
   if ([71, 73, 75, 77, 85, 86].includes(code)) return "snow";
@@ -206,17 +217,19 @@ export class Wtfw {
       }
       const d = await this.forecast(place);
       const c = d.current ?? {}, day = d.daily ?? {};
-      const us = place.cc === "US", deg = us ? "°F" : "°C", spd = us ? "mph" : "km/h";
+      // (fetched in the place's own units, so that number is the service's own; the other is worked out)
+      const us = place.cc === "US", u = units(place.cc);
+      const temp = (n) => u.temp(us ? (Number(n) - 32) * 5 / 9 : Number(n));
       const r = (n) => Math.round(Number(n));
       const toF = (n) => (us ? Number(n) : Number(n) * 9 / 5 + 32);
       const mood = moodOf({ code: Number(c.weather_code), feelsF: toF(c.apparent_temperature), mph: us ? Number(c.wind_speed_10m) : Number(c.wind_speed_10m) / 1.609 });
       const m = MOODS[mood];
-      const pp = (i) => (Number(day.precipitation_probability_max?.[i]) >= 10 ? `, ${r(day.precipitation_probability_max[i])}% chance of rain or snow` : "");
-      const wind = r(c.wind_speed_10m) ? `wind ${r(c.wind_speed_10m)} ${spd} from the ${fromDir(c.wind_direction_10m)}` : "no wind";
-      const feels = Math.abs(r(c.apparent_temperature) - r(c.temperature_2m)) >= 3 ? ` (feels like ${r(c.apparent_temperature)}${deg})` : "";
-      const facts = `${place.name}: ${r(c.temperature_2m)}${deg}${feels}, ${SKY(Number(c.weather_code))}, ${wind}. ` +
-        `Today high ${r(day.temperature_2m_max?.[0])}, low ${r(day.temperature_2m_min?.[0])}${deg}${pp(0)}. ` +
-        `Tomorrow ${SKY(Number(day.weather_code?.[1]))}, high ${r(day.temperature_2m_max?.[1])}, low ${r(day.temperature_2m_min?.[1])}${deg}${pp(1)}.`;
+      const pp = (i) => (Number(day.precipitation_probability_max?.[i]) >= 10 ? `, ${r(day.precipitation_probability_max[i])}% chance of ${toF(day.temperature_2m_min?.[i]) >= 41 ? "rain" : "rain or snow"}` : "");
+      const wind = r(c.wind_speed_10m) ? `wind ${u.speed(Number(c.wind_speed_10m) * (us ? 1.609344 : 1))} from the ${fromDir(c.wind_direction_10m)}` : "no wind";
+      const feels = Math.abs(r(c.apparent_temperature) - r(c.temperature_2m)) >= 3 ? `, feels like ${temp(c.apparent_temperature)}` : "";
+      const facts = `${place.name}: ${temp(c.temperature_2m)}${feels}, ${SKY(Number(c.weather_code))}, ${wind}. ` +
+        `Today high ${temp(day.temperature_2m_max?.[0])}, low ${temp(day.temperature_2m_min?.[0])}${pp(0)}. ` +
+        `Tomorrow ${SKY(Number(day.weather_code?.[1]))}, high ${temp(day.temperature_2m_max?.[1])}, low ${temp(day.temperature_2m_min?.[1])}${pp(1)}.`;
       const lines = explicit ? RUDE[mood] : m;
       const quips = lines.quips.map((q) => (typeof q === "string" ? q : typeof q?.text === "string" && (!q.feature || featureOn(q.feature)) ? q.text : null)).filter(Boolean);
       return { ok: true, explicit, place: place.name, mood, emoji: m.emoji, headline: pick(lines.heads, this.rand), quip: quips.length ? pick(quips, this.rand) : "", facts };
