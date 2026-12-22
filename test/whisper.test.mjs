@@ -22,7 +22,7 @@ let calls = [], posted = null, tmpSeen = null, demucsRan = false, info = null, s
 const execImpl = (bin, args, _o, cb) => {
   // ffmpeg (the clip or the smaller upload) and Demucs: fake outputs
   if (bin === "ffmpeg" && args.includes("volumedetect")) { const f = args[args.indexOf("-i") + 1]; const db = f.endsWith("no_vocals.mp3") ? (spoken ? -60 : -18) : -20; return cb(null, "", `[Parsed_volumedetect_0] mean_volume: ${db} dB`); }
-  if (bin === "ffmpeg") { fs.writeFileSync(args.at(-1), "fake small"); return cb(null, "", ""); }
+  if (bin === "ffmpeg") { if (args.at(-1) !== "-") fs.writeFileSync(args.at(-1), "fake small"); return cb(null, "", ""); }
   if (args.includes("demucs")) { const o = path.join(args[args.indexOf("-o") + 1], "htdemucs", "audio"); fs.mkdirSync(o, { recursive: true }); fs.writeFileSync(path.join(o, "vocals.mp3"), "voc"); fs.writeFileSync(path.join(o, "no_vocals.mp3"), "band");
     if (!args.at(-1).includes("sample")) demucsRan = true; else sampled = true; niced = bin === "nice"; return cb(null, "", ""); }
   calls.push({ bin, args });
