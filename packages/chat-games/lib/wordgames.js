@@ -272,6 +272,18 @@ export class WordGames {
     this.#save();
     return { ok: true, message: `Game over. The word was ${g.word.toUpperCase()}.` };
   }
+  // forget someone: their guesses in a running or just-finished Wordle lose the name
+  scrub(nick) {
+    const k = low(nick);
+    let any = false;
+    for (const g of [...Object.values(this.state.games ?? {}), ...Object.values(this.state.last ?? {})]) {
+      for (const x of g.guesses ?? []) if (low(x?.nick) === k) { x.nick = "someone"; any = true; }
+      if (g.by && low(g.by) === k) { g.by = "someone"; any = true; }
+      if (g.how?.startsWith("solved by ") && low(g.how.slice(10)) === k) { g.how = "solved by someone"; any = true; }
+    }
+    if (any) this.#save();
+    return any;
+  }
   scores() {
     const top = Object.values(this.state.wins).sort((a, b) => b.wins - a.wins).slice(0, 10);
     return { ok: true, message: top.length ? `Word game wins: ${top.map((w) => `${w.nick} ${w.wins}`).join(", ")}.` : "Nobody has won a word game yet." };

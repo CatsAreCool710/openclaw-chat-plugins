@@ -35,8 +35,8 @@ export class StoryRules {
   of(c) {
     c.rules ??= { mode: "story", luckMax: 3, luck: 3, chaos: 5, sure: false };
     c.counters ??= {};
-    if (this.now() - (c.rules.sessionAt ?? 0) > this.sessionGapMs && this.now() - (c.updated ?? 0) > this.sessionGapMs) c.rules.luck = c.rules.luckMax;
-    c.rules.sessionAt = this.now();
+    // (once per gap in the story itself: just chatting, which reads the rules too, doesn't put it off)
+    if (this.now() - (c.updated ?? 0) > this.sessionGapMs && c.rules.refilledFor !== (c.updated ?? 0)) { c.rules.luck = c.rules.luckMax; c.rules.refilledFor = c.updated ?? 0; }
     return c.rules;
   }
   mode(c) { return (c.rules?.mode) ?? "story"; }

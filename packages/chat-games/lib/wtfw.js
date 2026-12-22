@@ -1,7 +1,7 @@
 // `wtfw: the weather, the cheeky way. The facts come from Open-Meteo (free, no key), fetched here so
 // the numbers are real; the bot tells it like a cheeky all-caps weather app (a damn or a hell now and then, not a swear fest).
 // `wtfw place (or `wtfw set place) remembers your place, so `wtfw alone does it again. Places come the
-// way people type them: "Fairbanks, AK", "Portsmouth UK", "46580 in usa" (a US ZIP code, via zippopotam.us).
+// way people type them: "Springfield, IL", "London UK", "46580 in usa" (a US ZIP code, via zippopotam.us).
 import fs from "node:fs";
 import path from "node:path";
 
@@ -16,6 +16,7 @@ const US = { al: "alabama", ak: "alaska", az: "arizona", ar: "arkansas", ca: "ca
   sd: "south dakota", tn: "tennessee", tx: "texas", ut: "utah", vt: "vermont", va: "virginia", wa: "washington", wv: "west virginia", wi: "wisconsin", wy: "wyoming", dc: "district of columbia" };
 const COUNTRY = { us: "us", usa: "us", "united states": "us", america: "us", uk: "gb", gb: "gb", england: "gb", scotland: "gb", wales: "gb", britain: "gb", "great britain": "gb",
   canada: "ca", australia: "au", "new zealand": "nz", ireland: "ie", germany: "de", france: "fr", netherlands: "nl", sweden: "se", norway: "no", finland: "fi", denmark: "dk", india: "in" };
+const PROVINCES = { ab: "alberta", bc: "british columbia", mb: "manitoba", nb: "new brunswick", nl: "newfoundland and labrador", ns: "nova scotia", on: "ontario", pe: "prince edward island", qc: "quebec", sk: "saskatchewan", yt: "yukon", nt: "northwest territories", nu: "nunavut" };
 // weather codes (WMO), as words
 const SKY = (c) => (c === 0 ? "clear" : c === 1 ? "mostly clear" : c === 2 ? "partly cloudy" : c === 3 ? "overcast" : c === 45 || c === 48 ? "fog"
   : c >= 51 && c <= 57 ? "drizzle" : c === 66 || c === 67 ? "freezing rain" : c >= 61 && c <= 65 ? "rain" : c >= 71 && c <= 77 ? "snow"
@@ -128,7 +129,7 @@ export class Wtfw {
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     return r.json();
   }
-  // "Fairbanks, AK", "Portsmouth UK", "Paris, France", "46580 in usa": the best match, or null
+  // "Springfield, IL", "London UK", "Paris, France", "46580 in usa": the best match, or null
   async geocode(query) {
     let q = String(query).replace(/\s+/g, " ").trim();
     // a US ZIP code
@@ -138,7 +139,7 @@ export class Wtfw {
       const p = z?.places?.[0];
       return p ? { name: `${p["place name"]}, ${p.state}`, lat: Number(p.latitude), lon: Number(p.longitude), cc: "US" } : null;
     }
-    // "Portsmouth UK", "Springfield in Missouri": a known state or country on the end works without a comma
+    // "London UK", "Springfield in Missouri": a known state or country on the end works without a comma
     if (!q.includes(",")) {
       const w = q.split(" ");
       for (const n of [2, 1]) {
@@ -151,12 +152,23 @@ export class Wtfw {
     const [city, ...rest] = q.split(",").map((x) => x.trim()).filter(Boolean);
     if (!city) return null;
     const qual = low(rest.join(" ").replace(/\./g, "")).replace(/^(?:in\s+)?(?:the\s+)?/, "");
-    const state = US[qual] ?? (Object.values(US).includes(qual) ? qual : null);
-    const country = COUNTRY[qual] ?? (state ? "us" : qual.length === 2 ? qual : null);
-    const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=10&language=en&format=json${country?.length === 2 ? `&countryCode=${country.toUpperCase()}` : ""}`;
-    const res = (await this.#json(url)).results ?? [];
-    const fits = (x) => !qual || (state ? low(x.admin1) === state : country?.length === 2 ? low(x.country_code) === country : [x.admin1, x.admin2, x.country].some((v) => low(v).startsWith(qual)));
-    const x = res.find(fits) ?? (qual ? null : res[0]);
+    // a US state first ("Portland, OR"), then a Canadian province, then a country by code or name
+    // ("Berlin, DE", "Tbilisi, Georgia"): many of the short codes are more than one of them
+    const st = US[qual] ?? (Object.values(US).includes(qual) ? qual : null);
+    const prov = PROVINCES[qual] ?? (Object.values(PROVINCES).includes(qual) ? qual : null);
+    const tries = !qual ? [["", () => true]] : [
+      ...(st ? [["us", (x) => low(x.admin1) === st]] : []),
+      ...(prov ? [["ca", (x) => low(x.admin1).normalize("NFD").replace(/[\u0300-\u036f]/g, "") === prov]] : []),
+      ...(COUNTRY[qual] ? [[COUNTRY[qual], (x) => low(x.country_code) === COUNTRY[qual]]] : []),
+      ...(qual.length === 2 && !COUNTRY[qual] ? [[qual, (x) => low(x.country_code) === qual]] : []),
+      ...(qual.length > 2 && !COUNTRY[qual] ? [["", (x) => [x.admin1, x.admin2, x.country].some((v) => low(v).startsWith(qual))]] : []),
+    ];
+    let x = null;
+    for (const [cc, fits] of tries) {
+      const res = (await this.#json(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=10&language=en&format=json${cc ? `&countryCode=${cc.toUpperCase()}` : ""}`)).results ?? [];
+      x = res.find(fits) ?? null;
+      if (x) break;
+    }
     if (!x) return null;
     const where = x.country_code === "US" ? x.admin1 : x.country;
     return { name: where && (where !== x.name || x.country_code === "US") ? `${x.name}, ${where}` : x.name, lat: x.latitude, lon: x.longitude, cc: x.country_code, ...(x.timezone ? { tz: x.timezone } : {}) };

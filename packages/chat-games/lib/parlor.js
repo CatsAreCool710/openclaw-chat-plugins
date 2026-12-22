@@ -149,7 +149,7 @@ export class Bombs {
     if (!b) return { ok: false, quiet: true, message: "There's no bomb here right now." };
     if (b.at == null) return { ok: false, quiet: true, message: "Hold on, the bomb isn't ticking yet." };
     if (low(nick) !== low(b.target)) return { ok: false, quiet: true, message: `Hands off, ${nick}. It's ${b.target}'s bomb.` };
-    const c = low(String(color ?? "").trim().replace(/^the\s+/i, "").replace(/\s+(wire|one)$/i, "").replace(/[.!?]+$/, ""));
+    const c = low(String(color ?? "").trim().replace(/^the\s+/i, "").replace(/[.!?]+$/, "").replace(/\s+(wire|one)$/i, ""));
     const rest = this.left(chan);
     if (!c) return { ok: false, quiet: true, message: `Which wire? ${andList(rest)}.` };
     if (b.cut.includes(c)) return { ok: false, quiet: true, message: `The ${c} wire is already cut. Still there: ${andList(rest)}.` };

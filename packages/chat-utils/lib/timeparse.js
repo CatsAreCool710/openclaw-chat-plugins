@@ -32,10 +32,14 @@ function wallParts(t, timeZone) {
 
 // Returns UTC ms or null. Understands "20m", "1h30m", "in 2 hours", "90 minutes", "6pm",
 // "at 18:30", "tomorrow at 9am", "tomorrow 9:15am", and ISO timestamps.
-export function parseWhen(when, now, timeZone = "UTC") {
+// exact: a clock time is just that ("9:00" is the morning, for converting between zones)
+export function parseWhen(when, now, timeZone = "UTC", { exact = false } = {}) {
   const s = low(when).trim().replace(/^in\s+/, "").replace(/\s+from now$/, "");
   if (!s) return null;
   if (/^\d{4}-\d{2}-\d{2}t\d{2}:\d{2}/.test(s)) {
+    // no zone written on it: it's in the asker's
+    const m = /^(\d{4})-(\d{2})-(\d{2})t(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/.exec(s);
+    if (m) return zonedToUtc(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], timeZone);
     const t = Date.parse(when);
     return Number.isFinite(t) ? t : null;
   }
@@ -61,7 +65,7 @@ export function parseWhen(when, now, timeZone = "UTC") {
     if (!ap && day === "tonight" && h < 12) h += 12;
     const w = wallParts(now, timeZone);
     let t = zonedToUtc(w.y, w.mo, w.d + (day === "tomorrow" ? 1 : 0), h, mi, timeZone);
-    if (!ap && !day && t <= now && h < 12 && zonedToUtc(w.y, w.mo, w.d, h + 12, mi, timeZone) > now)
+    if (!exact && !/^(?:at\s+)?0/.test(s) && !ap && !day && t <= now && h < 12 && zonedToUtc(w.y, w.mo, w.d, h + 12, mi, timeZone) > now)
       t = zonedToUtc(w.y, w.mo, w.d, h + 12, mi, timeZone); // "at 6" in the afternoon means 6pm
     else if (t <= now && day !== "tomorrow") t = zonedToUtc(w.y, w.mo, w.d + 1, h, mi, timeZone);
     return t;
@@ -77,7 +81,7 @@ const ZONE_ALIASES = {
   central: "America/Chicago", cst: "America/Chicago", cdt: "America/Chicago", ct: "America/Chicago",
   eastern: "America/New_York", est: "America/New_York", edt: "America/New_York", et: "America/New_York",
   atlantic: "America/Halifax", newfoundland: "America/St_Johns",
-  uk: "Europe/London", britain: "Europe/London", london: "Europe/London", gmt: "Europe/London", bst: "Europe/London",
+  uk: "Europe/London", britain: "Europe/London", london: "Europe/London", gmt: "UTC", bst: "Europe/London",
   ireland: "Europe/Dublin", cet: "Europe/Berlin", cest: "Europe/Berlin", germany: "Europe/Berlin", france: "Europe/Paris",
   netherlands: "Europe/Amsterdam", spain: "Europe/Madrid", italy: "Europe/Rome", sweden: "Europe/Stockholm",
   finland: "Europe/Helsinki", eet: "Europe/Helsinki", india: "Asia/Kolkata", ist: "Asia/Kolkata",

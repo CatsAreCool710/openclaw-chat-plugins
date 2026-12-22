@@ -8,12 +8,12 @@ const FUNCS = {
   sin: (x) => Math.sin((x * Math.PI) / 180), cos: (x) => Math.cos((x * Math.PI) / 180), tan: (x) => Math.tan((x * Math.PI) / 180),
 };
 const CONSTS = { pi: Math.PI, e: Math.E };
-const PREC = { "+": 1, "-": 1, "*": 2, "/": 2, "%": 2, "^": 3, "u-": 4 };
+const PREC = { "+": 1, "-": 1, "*": 2, "/": 2, "%": 2, "^": 3, "u-": 2.5 };
 
 function fmt(n) {
   if (!Number.isFinite(n)) return String(n);
   if (Number.isInteger(n) && Math.abs(n) < 1e15) return n.toLocaleString("en-US");
-  const r = Number(n.toPrecision(10));
+  const r = Number(n.toPrecision(15));
   return Math.abs(r) >= 1e15 || (Math.abs(r) < 1e-6 && r !== 0) ? r.toExponential(6) : r.toLocaleString("en-US", { maximumFractionDigits: 8 });
 }
 
@@ -23,12 +23,13 @@ export function calculate(expr) {
   s = s.replace(/×|x(?=\s*[\d(])/g, "*").replace(/÷/g, "/").replace(/\*\*/g, "^").replace(/,(?=\d{3}\b)/g, "");
   // "15% of 80" -> (15/100)*80
   s = s.replace(/(\d+(?:\.\d+)?)\s*%\s*of\s*/g, "($1/100)*");
-  const tokens = s.match(/\d+(?:\.\d+)?(?:e[+-]?\d+)?|[a-z]+|[-+*/%^()]/g);
+  const tokens = s.match(/(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?|[a-z]+|[-+*/%^()]/g);
   if (!tokens || tokens.join("") !== s.replace(/\s+/g, "")) return { ok: false, text: "I can only do numbers, + - * / % ^, brackets and sqrt, abs, round, floor, ceil, ln, log, sin, cos, tan, pi, e." };
   const out = [], ops = [];
   let prev = null;
   for (const t of tokens) {
-    if (/^\d/.test(t)) out.push(Number(t));
+    if (prev in FUNCS && t !== "(") return { ok: false, text: `Put brackets after ${prev}, like ${prev}(16).` };
+    if (/^[\d.]/.test(t)) out.push(Number(t));
     else if (t in CONSTS) out.push(CONSTS[t]);
     else if (t in FUNCS) ops.push(t);
     else if (t === "(") ops.push(t);
@@ -40,7 +41,7 @@ export function calculate(expr) {
     } else if (t in PREC) {
       const op = t === "-" && (prev === null || (prev in PREC) || prev === "(") ? "u-" : t;
       if (op === "+" && (prev === null || prev in PREC || prev === "(")) { prev = t; continue; }
-      while (ops.length && ops.at(-1) in PREC && (PREC[ops.at(-1)] > PREC[op] || (PREC[ops.at(-1)] === PREC[op] && op !== "^" && op !== "u-")))
+      while (op !== "u-" && ops.length && ops.at(-1) in PREC && (PREC[ops.at(-1)] > PREC[op] || (PREC[ops.at(-1)] === PREC[op] && op !== "^" && op !== "u-")))
         out.push(ops.pop());
       ops.push(op);
     } else return { ok: false, text: `I don't know "${t}".` };
@@ -150,13 +151,13 @@ export function timeIn(zone, now = Date.now()) {
 export function convertTime(when, fromZone, toZone, now = Date.now()) {
   const a = resolveZone(fromZone), b = resolveZone(toZone);
   if (!a || !b) return { ok: false, text: `I don't know the time zone "${!a ? fromZone : toZone}".` };
-  const t = parseWhen(when, now, a);
+  const t = parseWhen(when, now, a, { exact: true });
   if (!t) return { ok: false, text: `I didn't get the time "${when}".` };
   const f = (tz) => new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short", hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(new Date(t));
   return { ok: true, text: `${f(a)} is ${f(b)}.` };
 }
 
-const NAMED = { christmas: [12, 25], xmas: [12, 25], "christmas eve": [12, 24], "new year": [1, 1], "new years": [1, 1], "new year's": [1, 1],
+const NAMED = { christmas: [12, 25], xmas: [12, 25], "christmas eve": [12, 24], "new year": [1, 1], "new year's eve": [12, 31], "new years eve": [12, 31], "new year eve": [12, 31], "new years": [1, 1], "new year's": [1, 1],
   halloween: [10, 31], valentines: [2, 14], "valentine's": [2, 14], "valentines day": [2, 14], "st patricks": [3, 17], "independence day": [7, 4] };
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
@@ -176,9 +177,11 @@ export function countdown(target, zone = "UTC", now = Date.now()) {
   if (!mo || mo < 1 || !d || d > 31) return { ok: false, text: `I didn't get the date "${target}". Try "December 25", "2027-03-01" or "Christmas".` };
   const local = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(now)).split("-").map(Number);
   const todayUtc = Date.UTC(local[0], local[1] - 1, local[2]);
+  // (February 30 isn't a date; February 29 is, in a leap year)
+  if (new Date(Date.UTC(y ?? 2028, mo - 1, d)).getUTCDate() !== d) return { ok: false, text: `There's no ${target}.` };
   let year = y ?? local[0];
   let t = Date.UTC(year, mo - 1, d);
-  if (!y && t < todayUtc) t = Date.UTC(++year, mo - 1, d);
+  while (!y && (t < todayUtc || new Date(t).getUTCDate() !== d)) t = Date.UTC(++year, mo - 1, d);
   const days = Math.round((t - todayUtc) / 86_400_000);
   const label = new Date(t).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "long", month: "long", day: "numeric", year: "numeric" });
   if (days < 0) return { ok: true, days, text: `${label} was ${-days} day${days === -1 ? "" : "s"} ago.` };

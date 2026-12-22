@@ -115,7 +115,7 @@ export class NumberGame {
   stats(nick) {
     const p = this.state.players[low(String(nick ?? "").trim())];
     if (!p) return { ok: true, message: `${String(nick ?? "").trim()} hasn't played the number game yet.` };
-    return { ok: true, message: `${p.nick}: ${p.wins} number game${p.wins === 1 ? "" : "s"} won, ${plural(p.guesses, "guess")}${p.best != null ? `, best ${p.best} guesses for 1 to 100` : ""}.` };
+    return { ok: true, message: `${p.nick}: ${p.wins} number game${p.wins === 1 ? "" : "s"} won, ${plural(p.guesses, "guess")}${p.best != null ? `, best ${plural(p.best, "guess")} for 1 to 100` : ""}.` };
   }
   forget(nick) {
     const k = low(nick);

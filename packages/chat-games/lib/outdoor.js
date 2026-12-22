@@ -58,7 +58,7 @@ const MISS = [
 ];
 
 export class Snowballs {
-  constructor(store, { rand = Math.random, now = () => Date.now(), hitChance = 0.65, critChance = 0.08, cooldownMs = 8000, backMs = 30_000, backCooldownMs = 3000 } = {}) {
+  constructor(store, { rand = Math.random, now = () => Date.now(), hitChance = 0.65, critChance = 0.08, cooldownMs = 8000, backMs = 60_000, backCooldownMs = 3000 } = {}) {
     Object.assign(this, { store, rand, now, hitChance, critChance, cooldownMs, backMs, backCooldownMs });
     this.last = new Map();
     this.hitBy = new Map(); // nick -> { from, at }: who hit them last, so they can throw it back
@@ -254,7 +254,8 @@ export class Ducks {
   toggle(chan, want, by) {
     const c = this.#c(chan);
     if (!want) {
-      const status = c.on ? `Ducks are on in ${chan}${c.duck ? ", and there's a duck here right now" : ""}.` : `Ducks are off in ${chan}.`;
+      const here = c.duck ? `, and there's a ${this.visitor(chan)?.name ?? "duck"} here right now` : "";
+      const status = c.on ? `Ducks are on in ${chan}${here}.` : `Ducks are off in ${chan}.`;
       return { ok: true, message: `${status} \`ducks on or \`ducks off to switch.` };
     }
     if (want === "on") {
@@ -430,6 +431,8 @@ export function makeOutdoor({ file, rand, now, ducks = {}, snow = {}, fish = {} 
       if (s.ducks.artFans?.[k]) { delete s.ducks.artFans[k]; parts.push("duck art setting"); }
       if (s.fish.players[k]) { delete s.fish.players[k]; parts.push("fishing stats"); }
       for (const [name, r] of Object.entries(s.fish.records)) if (low(r.nick) === k) delete s.fish.records[name];
+      for (const [name, r] of Object.entries(s.fish.throws ?? {})) if (low(r.nick) === k) { delete s.fish.throws[name]; parts.includes("throwing records") || parts.push("throwing records"); }
+      for (const n of Object.keys(s.fish.gullWar?.by ?? {})) if (low(n) === k) { delete s.fish.gullWar.by[n]; parts.includes("seagull war") || parts.push("seagull war"); }
       // their name on a released fish's tag, and on fish they gave away, becomes "someone"
       for (const t of s.fish.tagged ?? []) if (low(t.by) === k) { t.by = "someone"; parts.includes("fish tags") || parts.push("fish tags"); }
       for (const p of Object.values(s.fish.players)) for (const f of p.creel ?? []) if (f.from && low(f.from) === k) { f.from = "someone"; parts.includes("gifts") || parts.push("gifts"); }

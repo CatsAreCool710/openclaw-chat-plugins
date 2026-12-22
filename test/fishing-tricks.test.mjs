@@ -23,6 +23,9 @@ const sockeye = 0.01; // the first in the weighted list
 const sliceOf = (name, extra = []) => { const list = [...CATCHES, ...extra]; const total = list.reduce((a, c) => a + c.w, 0); let before = 0;
   for (const c of list) { if (c.name === name) return (before + c.w / 2) / total; before += c.w; } throw new Error(name); };
 const king = sliceOf("king salmon");
+// a cast's announcement goes out right away (the wait for a bite starts then)
+const cast0 = F.cast.bind(F); F.cast = (...a) => { const r = cast0(...a); if (r.waiting) F.arm(C, r.message); return r; };
+const reel0 = F.reel.bind(F); F.reel = (...a) => { const r = reel0(...a); if (/^Fish on/.test(r?.message ?? "")) F.arm(C, r.message); return r; };
 const later = (ms) => { t += ms; return F.tick(); };
 
 console.log("the bite");

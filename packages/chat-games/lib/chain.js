@@ -77,12 +77,12 @@ export class WordChain {
     if (!g) return null;
     const m = WORD.exec(String(text ?? ""));
     if (!m) return null;
-    const w = low(m[1]);
+    const w = String(m[1]).toLowerCase(); // (a word, not a key: low() marks a few names)
     if (w[0] !== g.letter) return { ok: false, quiet: true, message: `It has to start with ${g.letter.toUpperCase()}.` };
     if (g.lastNick && low(g.lastNick) === low(nick)) return { ok: false, quiet: true, message: `Let someone else go, ${nick}. Next letter: ${g.letter.toUpperCase()}.` };
     if (g.used.has(w)) return { ok: false, quiet: true, message: `${w} was already used. Still ${g.letter.toUpperCase()}.` };
     if (w.replace(/[^a-z]/g, "").length < 3) return { ok: false, quiet: true, message: "Three letters at least." };
-    let real = this.state.known[w];
+    let real = Object.hasOwn(this.state.known, w) ? this.state.known[w] : undefined;
     if (real === undefined) {
       real = await this.lookup(w);
       if (real !== null && !this.lookup.local) this.state.known[w] = real;

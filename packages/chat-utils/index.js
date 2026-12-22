@@ -1,5 +1,6 @@
 // chat-utils: exact maths, unit conversion, world time and time-zone conversion, countdowns,
 // moon phase, and the host machine's CPU, RAM and disk use. Works on any channel.
+import { liveApi, runTurn } from "./lib/live.js";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import { calculate, convertUnits, timeIn, convertTime, countdown, moonPhase } from "./lib/calc.js";
 import { SystemStatus } from "./lib/sysinfo.js";
@@ -20,7 +21,8 @@ export default definePluginEntry({
   id: ID,
   name: "Chat Utilities",
   description: "Calculator, unit and time-zone conversion, countdowns, moon phase and host status.",
-  register(api) {
+  register(realApi) {
+    const api = liveApi(realApi, ID);
     const log = api.logger ?? console;
     const cfg = api.pluginConfig ?? {};
     const tz = cfg.timeZone || "UTC";
@@ -224,7 +226,7 @@ export default definePluginEntry({
             } catch (e) { log.warn?.(`${ID}: helper couldn't post check ${x.id}, delivering directly: ${e?.message ?? e}`); }
           }
           try {
-            const r = await api.runtime.subagent.run({ sessionKey: x.sessionKey, message: checkPrompt(x), deliver: true, idempotencyKey: `${ID}-check-${x.id}-${x.at}` });
+            const r = await runTurn(ID, { sessionKey: x.sessionKey, message: checkPrompt(x), deliver: true, idempotencyKey: `${ID}-check-${x.id}-${x.at}` });
             log.info?.(`${ID}: check ${x.id} for ${x.nick} started (run ${r?.runId ?? "?"})`);
           } catch (e) { log.warn?.(`${ID}: check ${x.id} for ${x.nick} couldn't start: ${e?.message ?? e}`); }
         }

@@ -14,9 +14,9 @@ const places = {
     { name: "Springfield", admin1: "Missouri", country: "United States", country_code: "US", latitude: 37.2, longitude: -93.3 },
   ],
   paris: [{ name: "Paris", admin1: "Île-de-France", country: "France", country_code: "FR", latitude: 48.85, longitude: 2.35 }],
-  portsmouth: [
-    { name: "Portsmouth", admin1: "Virginia", country: "United States", country_code: "US", latitude: 36.8, longitude: -76.3 },
-    { name: "Portsmouth", admin1: "England", country: "United Kingdom", country_code: "GB", latitude: 50.8, longitude: -1.09 },
+  richmond: [
+    { name: "Richmond", admin1: "Virginia", country: "United States", country_code: "US", latitude: 36.8, longitude: -76.3 },
+    { name: "Richmond", admin1: "England", country: "United Kingdom", country_code: "GB", latitude: 50.8, longitude: -1.09 },
   ],
   "new york": [{ name: "New York", admin1: "New York", country: "United States", country_code: "US", latitude: 40.7, longitude: -74 }],
 };
@@ -72,10 +72,10 @@ console.log("places the way people type them");
 const where = async (q) => { t += 11 * 60_000; return (await W.report({ nick: "pat", query: q })).place; };
 ok(await where("46580 in usa") === "Warsaw, Indiana" && await where("46580") === "Warsaw, Indiana" && await where("46580 USA") === "Warsaw, Indiana", "a US ZIP code");
 ok(await where("99999") === undefined, "a ZIP code that isn't one");
-ok(await where("Portsmouth UK") === "Portsmouth, United Kingdom" && await where("Portsmouth, VA") === "Portsmouth, Virginia", "no comma needed");
-ok(await where("New York NY") === "New York, New York" && await where("Portsmouth in England") === "Portsmouth, United Kingdom", "two words, and 'in'");
-r = await W.report({ nick: "quin", query: "set Portsmouth UK" });
-ok(r.ok && W.state.places.quin.name === "Portsmouth, United Kingdom", "wtfw set place");
+ok(await where("Richmond UK") === "Richmond, United Kingdom" && await where("Richmond, VA") === "Richmond, Virginia", "no comma needed");
+ok(await where("New York NY") === "New York, New York" && await where("Richmond in England") === "Richmond, United Kingdom", "two words, and 'in'");
+r = await W.report({ nick: "quin", query: "set Richmond UK" });
+ok(r.ok && W.state.places.quin.name === "Richmond, United Kingdom", "wtfw set place");
 await W.report({ nick: "dee", query: "Paris", remember: false });
 ok(!W.state.places.dee, "opted out: not kept");
 
@@ -122,9 +122,9 @@ console.log("a different take each time");
   ok(sigs >= 3 && sigs <= 12, `the signature style comes up now and then (${sigs} of 40)`);
   const a = V.angle("signature");
   ok(a.key === "signature" && /^sam style: one big comparison/.test(a.text) && /fish's sock/.test(a.text), "signature style when asked, with its examples");
-  ok(JSON.stringify(V.styleAsked("fargo sam style")) === '{"place":"fargo","asked":true}' && V.styleAsked("sam").asked && V.styleAsked("Anchorage like sam").place === "Anchorage", "asked for by name");
-  ok(!V.styleAsked("Samsonville").asked && !V.styleAsked("Fargo ND").asked, "place names left alone");
-  ok(!new Wtfw({ file: path.join(dir, "n.json"), fetchImpl, rand: () => 0 }).styleAsked("fargo sam").asked, "no signature configured: nothing special");
+  ok(JSON.stringify(V.styleAsked("springfield sam style")) === '{"place":"springfield","asked":true}' && V.styleAsked("sam").asked && V.styleAsked("Anchorage like sam").place === "Anchorage", "asked for by name");
+  ok(!V.styleAsked("Samsonville").asked && !V.styleAsked("Springfield IL").asked, "place names left alone");
+  ok(!new Wtfw({ file: path.join(dir, "n.json"), fetchImpl, rand: () => 0 }).styleAsked("springfield sam").asked, "no signature configured: nothing special");
   ok(Array.from({ length: 30 }, () => new Wtfw({ file: path.join(dir, "n2.json"), fetchImpl, rand: Math.random }).angle().key).every((k) => k !== "signature"), "and never picked");
   const facts = "Nome, Alaska: 7°F, clear, no wind.";
   V.noteSaid(`FROZEN FUCKING SOLID. ${facts} Lick a pole and see.`, facts);
@@ -142,15 +142,15 @@ console.log("a different take each time");
   ok(/IT'S COLDER THAN/.test(C.variety("signature", { mood: "snow" }).text) && !/filthy/.test(C.variety("signature", { mood: "snow" }).text), "snow is colder, and wtfw stays clean");
   const S = new Wtfw({ file: null, signature: { nick: "sam", how: "x" }, styles: { dialect: { names: ["sams way"], how: "like sam talks" } } });
   const st = (a) => S.styleAsked(a);
-  ok(st("fargo drunk").style === "drunk" && st("fargo drunk").place === "fargo", "a style after the place");
+  ok(st("springfield drunk").style === "drunk" && st("springfield drunk").place === "springfield", "a style after the place");
   ok(st("like a pirate").style === "pirate" && st("like a pirate").place === "", "a style alone");
-  ok(st("dorset uk as igor").place === "dorset uk" && st("Fargo ND drunk style").place === "Fargo ND", "as X, X style");
+  ok(st("paris france as igor").place === "paris france" && st("Springfield IL drunk style").place === "Springfield IL", "as X, X style");
   ok(!st("cat island").style && !st("anchorage").style, "places that only look like one stay places");
-  ok(st("fargo sam style").asked && !st("fargo sam style").style, "the signature still works");
-  ok(st("fargo sams way").style === "dialect", "styles from config");
+  ok(st("springfield sam style").asked && !st("springfield sam style").style, "the signature still works");
+  ok(st("springfield sams way").style === "dialect", "styles from config");
   ok(/drunk weather reporter/.test(S.variety("drunk").text) && S.variety("drunk").angle === "drunk", "a style's prompt");
-  S.state.places.sam = { name: "Fargo", nick: "sam" };
-  ok(S.placeOf("@Sam")?.name === "Fargo" && S.placeOf("nobody") === null, "someone else's saved place");
+  S.state.places.sam = { name: "Springfield", nick: "sam" };
+  ok(S.placeOf("@Sam")?.name === "Springfield" && S.placeOf("nobody") === null, "someone else's saved place");
 }
 console.log(fails ? `${fails} FAILED` : "all wtfw tests passed");
 process.exit(fails ? 1 : 0);

@@ -46,7 +46,7 @@ export const FAMILIES = [
   { root: "motherfucker", cents: 100, words: ["motherfucker", "motherfuckers", "motherfucking", "motherfuckin"] },
 ];
 // Elf swears ("elfing awesome", "elf you"): a festive nickel each, from December 1 to New Year's Day.
-FAMILIES.push({ root: "elf", cents: 5, kind: "festive", words: ["elfing", "elfin", "elfed", "elf you", "elf off", "elf this", "elf it", "elf that", "what the elf", "holy elf", "motherelfer", "motherelfing"] });
+FAMILIES.push({ root: "elf", cents: 5, kind: "festive", words: ["elfing", "elfed", "elf you", "elf off", "what the elf", "holy elf", "motherelfer", "motherelfing"] });
 const isYule = (ms) => { const d = new Date(ms); return d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() === 1); };
 const FAMILY_OF = new Map(FAMILIES.flatMap((f) => f.words.map((w) => [w, f])));
 const RE = new RegExp(`(?<![\\w'])(?:${[...FAMILY_OF.keys()].sort((a, b) => b.length - a.length).join("|")})(?![\\w'])`, "gi");
@@ -99,6 +99,11 @@ export class SwearJar {
     this.state.players ??= {}; // nick -> { nick, cusses, cents, words: { word: n }, roots: { root: n }, mild, british, biggest, firstAt, lastAt }
     this.state.total ??= 0;    // cents
     this.state.stolen ??= [];  // [{ cents, by, at }]: clean getaways
+    // all-time totals (the lists keep only the last 50)
+    this.state.spentCents ??= sum(this.state.spent ?? []);
+    this.state.spentCount ??= (this.state.spent ?? []).length;
+    this.state.stolenCents ??= sum(this.state.stolen);
+    this.state.returnedCents ??= sum(this.state.returned ?? []);
     this.dirty = false;
     // jars from before families and the channel's own counts: worked out from each person's words
     if (!this.state.words) {
@@ -204,7 +209,7 @@ export class SwearJar {
   #spentLine() {
     const sp = this.state.spent ?? [], st = this.state.stolen ?? [];
     if (!sp.length && !st.length) return "";
-    const out = sum(sp), gone = sum(st);
+    const out = this.state.spentCents, gone = Math.max(0, this.state.stolenCents - this.state.returnedCents); // (what came back isn't gone)
     const named = sp.slice(-3).map((x) => `${x.what}${x.by ? ` for ${x.by}` : ""}`);
     const list = [named.length ? `${sp.length > 3 ? "most recently " : ""}${andList(named)}` : "", gone ? `${money(gone)} stolen` : ""].filter(Boolean).join(", plus ");
     return ` ${money(this.state.total + out + gone)} has gone in and ${money(out + gone)} has come out (${list}).`;
@@ -229,11 +234,12 @@ export class SwearJar {
     this.state.total -= item[0];
     (this.state.spent ??= []).push({ what: item[1], cents: item[0], by, at: this.now(), ...(backers.length ? { backers } : {}) });
     if (this.state.spent.length > 50) this.state.spent.shift();
+    this.state.spentCents += item[0]; this.state.spentCount++;
     const p = this.#p(by);
     p.spends = (p.spends ?? 0) + 1;
     this.dirty = true;
     this.save();
-    const n = this.state.spent.length;
+    const n = this.state.spentCount;
     return { ok: true, message: `💸 ${backers.length ? "The jar votes yes! " : ""}${by} tips out ${money(item[0])} from the swear jar for ${item[1]}${backers.length ? `, backed by ${andList(backers)}` : ""}! ` +
       `${money(this.state.total)} left in it. That's ${n === 1 ? "the jar's first purchase" : `${n} things the jar has paid for`}.` };
   }
@@ -244,9 +250,22 @@ export class SwearJar {
     this.state.total -= cents;
     (this.state.spent ??= []).push({ what, cents, by, at: this.now(), shop: true });
     if (this.state.spent.length > 50) this.state.spent.shift();
+    this.state.spentCents += cents; this.state.spentCount++;
     this.dirty = true;
     this.save();
     return { left: this.state.total };
+  }
+  // the whole jar, carried off (it may turn up again: put)
+  takeAll(by) {
+    const cents = this.state.total;
+    if (!(cents > 0)) return 0;
+    this.state.total = 0;
+    this.state.stolen.push({ cents, by, at: this.now(), whole: true });
+    if (this.state.stolen.length > 50) this.state.stolen.shift();
+    this.state.stolenCents += cents;
+    this.dirty = true;
+    this.save();
+    return cents;
   }
   // money coming back in that isn't a fine or a swear (a stolen jar turning up again, say)
   put(by, cents, what) {
@@ -255,6 +274,7 @@ export class SwearJar {
     this.state.total += cents;
     (this.state.returned ??= []).push({ what, cents, by, at: this.now() });
     if (this.state.returned.length > 50) this.state.returned.shift();
+    this.state.returnedCents += cents;
     this.dirty = true;
     this.save();
     return { total: this.state.total };
@@ -312,6 +332,7 @@ export class SwearJar {
     this.state.total -= take;
     this.state.stolen.push({ cents: take, by: nick, at: now });
     if (this.state.stolen.length > 50) this.state.stolen.shift();
+    this.state.stolenCents += take;
     this.state.caughtRun = 0;
     p.steals = (p.steals ?? 0) + 1;
     p.stolenCents = (p.stolenCents ?? 0) + take;
@@ -344,7 +365,7 @@ export class SwearJar {
     if (!all.length) return { ok: true, message: "🧾 No receipts yet: nothing's come out of the swear jar." };
     const fines = Object.values(this.state.players).reduce((a, p) => a + (p.fined ?? 0), 0);
     return { ok: true, message: `🧾 Swear jar receipts, newest first: ${all.slice(0, n).map((x) => `${x.text}, ${ago(this.now() - x.at)}`).join("; ")}. ` +
-      `In all, ${money(sum(this.state.spent ?? []))} spent and ${money(sum(this.state.stolen ?? []))} stolen${fines ? `, with ${money(fines)} paid back in fines` : ""}.` };
+      `In all, ${money(this.state.spentCents)} spent and ${money(this.state.stolenCents)} stolen${fines ? `, with ${money(fines)} paid back in fines` : ""}.` };
   }
   // heists, fines, purchases and clean streaks, for `jar me
   #extras(p) {
@@ -392,13 +413,14 @@ export class SwearJar {
     return { ok: true, message: `Swear jar prices: ${[...by].map(([c, rs]) => `${price(c)} for ${rs.join(", ")}`).join("; ")}. Five a line at most.` };
   }
   forget(nick) {
-    const p = this.state.players[low(nick)];
-    if (!p) return "";
-    this.state.total = Math.max(0, this.state.total - p.cents - (p.fined ?? 0));
-    for (const x of [...(this.state.spent ?? []), ...(this.state.stolen ?? [])]) {
-      if (low(x.by) === low(nick)) x.by = "someone";
-      if (x.backers) x.backers = x.backers.map((b) => (low(b) === low(nick) ? "someone" : b));
+    // the money stays in the jar (some of it is spent already, and what's left isn't anyone's in particular)
+    let named = false;
+    for (const x of [...(this.state.spent ?? []), ...(this.state.stolen ?? []), ...(this.state.returned ?? [])]) {
+      if (low(x.by) === low(nick)) { x.by = "someone"; named = true; }
+      if (x.backers?.some((b) => low(b) === low(nick))) { x.backers = x.backers.map((b) => (low(b) === low(nick) ? "someone" : b)); named = true; }
     }
+    const p = this.state.players[low(nick)];
+    if (!p) { if (!named) return ""; this.dirty = true; this.save(); return "swear jar"; }
     for (const [w, n] of Object.entries(p.words ?? {})) { this.state.words[w] = Math.max(0, (this.state.words[w] ?? 0) - n); if (!this.state.words[w]) delete this.state.words[w]; }
     delete this.state.players[low(nick)];
     this.dirty = true;

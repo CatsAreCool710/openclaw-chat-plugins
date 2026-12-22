@@ -8,6 +8,10 @@ import path from "node:path";
 const low = (s) => { const k = String(s ?? "").toLowerCase(); return k === "__proto__" || k === "constructor" ? `${k}\u2063` : k; };
 const oneLine = (s, max) => String(s ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 
+// choices that are numbers themselves get letters, so "3" can only mean the choice that says 3
+const lettered = (p) => p.options.some((o) => /^\d+$/.test(o));
+const label = (p, i) => (lettered(p) ? "ABCDEFGH"[i] : String(i + 1));
+
 export class Polls {
   constructor({ file, now = () => Date.now() } = {}) {
     this.file = file;
@@ -43,14 +47,17 @@ export class Polls {
     const mins = Math.min(Math.max(Number(minutes) || 10, 1), 24 * 60);
     this.polls[low(chan)] = { chan, by, question: q, options: opts, votes: {}, openedAt: this.now(), closesAt: this.now() + mins * 60_000 };
     this.#save();
-    return { ok: true, message: `Poll by ${by}: ${q} ${opts.map((o, i) => `${i + 1}) ${o}`).join("  ")}. Vote with the number. Closes in ${mins} minute${mins === 1 ? "" : "s"}.` };
+    return { ok: true, message: `Poll by ${by}: ${q} ${opts.map((o, i) => `${label({ options: opts }, i)}) ${o}`).join("  ")}. Vote with the ${lettered({ options: opts }) ? "letter" : "number"}. Closes in ${mins} minute${mins === 1 ? "" : "s"}.` };
   }
   // Which option a line votes for, or -1.
   choiceFor(chan, text) {
     const p = this.open(chan);
     if (!p) return -1;
     const t = String(text ?? "").trim().replace(/^(?:vote|i vote|my vote|option)\s*:?\s*/i, "").replace(/[.!]+$/, "");
-    if (/^\d+$/.test(t)) {
+    if (lettered(p)) {
+      const i = /^[a-h]$/i.test(t) ? "abcdefgh".indexOf(t.toLowerCase()) : -1;
+      if (i >= 0 && i < p.options.length) return i;
+    } else if (/^\d+$/.test(t)) {
       const n = Number(t);
       return n >= 1 && n <= p.options.length ? n - 1 : -1;
     }
@@ -63,11 +70,11 @@ export class Polls {
     const p = this.open(chan);
     if (!p) return { ok: false, message: "There's no poll running." };
     const idx = this.choiceFor(chan, String(choice));
-    if (idx < 0) return { ok: false, message: `Vote with a number from 1 to ${p.options.length}.` };
+    if (idx < 0) return { ok: false, message: `Vote with a ${lettered(p) ? "letter" : "number"} from ${label(p, 0)} to ${label(p, p.options.length - 1)}.` };
     const prev = p.votes[low(nick)];
     p.votes[low(nick)] = idx;
     this.#save();
-    return { ok: true, message: prev === undefined ? `${nick} votes ${idx + 1}) ${p.options[idx]}.` : prev === idx ? `${nick} already voted for that.` : `${nick} changed their vote to ${idx + 1}) ${p.options[idx]}.` };
+    return { ok: true, message: prev === undefined ? `${nick} votes ${label(p, idx)}) ${p.options[idx]}.` : prev === idx ? `${nick} already voted for that.` : `${nick} changed their vote to ${label(p, idx)}) ${p.options[idx]}.` };
   }
   results(chan, { final = false } = {}) {
     const p = this.polls[low(chan)];

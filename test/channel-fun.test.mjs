@@ -31,8 +31,8 @@ roll(0.8); // would miss normally, but a throw-back hits on 0.8 (0.85)
 x = S.throwBack({ from: "bob" });
 ok(/bob throws it right back at amy/.test(x.message) && x.hit, x.message);
 ok(!S.canThrowBack("bob"), "only once");
-t += 35_000;
-ok(S.throwBack({ from: "amy" }).quiet, "too late after 30 seconds");
+t += 65_000;
+ok(S.throwBack({ from: "amy" }).quiet, "too late after a minute");
 t += 9_000; roll(0.5);
 x = S.throw({ from: "amy", target: "bob", yellow: true });
 ok(/CRITICAL HIT! It's yellow/.test(x.message), x.message);
@@ -147,7 +147,7 @@ fs.writeFileSync(path.join(dir, "old-jar.json"), JSON.stringify({ total: 100, pl
 const J3 = new SwearJar({ file: path.join(dir, "old-jar.json") });
 ok(J3.state.words.fuck === 3 && J3.state.players.cy.roots.fuck === 3 && J3.state.players.cy.mild === 1, "an older jar's counts carry over");
 J.save();
-ok(J.forget("amy") === "swear jar" && J.state.total === 125 && !J.state.words.shit, "forget takes their money and words out");
+{ const was = J.state.total; ok(J.forget("amy") === "swear jar" && J.state.total === was && !J.state.players.amy && !J.state.words.shit, "forget takes their name and words out; the money stays in the jar"); }
 
 console.log("swear jar: votes, heists, saints, receipts");
 {
@@ -216,6 +216,7 @@ ok(!T.submit({ nick: "bob", text: "What colour is a mallard's head? | a | b | c 
 x = await T.ask({ category: "players", chan: C });
 ok(/A question from amy: What colour/.test(x.message), x.message);
 ok(T.check({ nick: "amy", guess: "green", chan: C }).own, "the author can't answer");
+T.check({ nick: "bob", guess: "white", chan: C });
 T.reveal(C);
 ok(T.state.authors.amy.stumped === 1 && T.state.authors.amy.asked === 1, "stumped credit");
 await T.ask({ category: "players", chan: C });

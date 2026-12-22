@@ -185,6 +185,10 @@ export class Trivia {
       else if (!q) break;
     }
     if (!q) return { ok: false, message: "The question machine is jammed (Open Trivia DB didn't answer). Try again in a bit." };
+    // other lines were heard while the question was fetched, so point back at this channel, and don't
+    // write over a question somebody else opened meanwhile
+    this.#at(chan);
+    if (this.open) return { ok: false, message: `There's already an open question. ${this.#questionText(this.open)}` };
     const answer = decodeHtml(q.correct_answer);
     const choices = [answer, ...q.incorrect_answers.map(decodeHtml)];
     for (let i = choices.length - 1; i > 0; i--) {
@@ -217,7 +221,7 @@ export class Trivia {
     if (idx < 0) {
       const ng = norm(g);
       idx = o.choices.findIndex((c) => norm(c) === ng);
-      if (idx < 0 && ng.length >= 4) {
+      if (idx < 0 && ng.length >= 4 && !/\d/.test(ng)) { // (a near-miss number is a wrong number)
         const maxd = ng.length < 7 ? 1 : 2;
         const close = o.choices.map((c, i) => [i, lev(norm(c), ng)]).filter(([, d]) => d <= maxd).sort((a, b) => a[1] - b[1]);
         if (close.length === 1 || (close.length > 1 && close[0][1] < close[1][1])) idx = close[0][0];
@@ -298,7 +302,7 @@ export class Trivia {
     return n.length >= 2 && o.choices.some((c) => norm(c) === n);
   }
 
-  openIn(chan) { this.#at(chan); return Boolean(this.open); }
+  openIn(chan) { this.#at(chan); return Boolean(this.open && this.now() - this.open.askedAt <= this.openMs); }
   // 50/50: two wrong choices ruled out, once a question
   hint(chan) {
     this.#at(chan);
@@ -385,7 +389,9 @@ export class Trivia {
   }
   // nobody got a player's question: its author gets the credit
   #stumped(o) {
-    if (!o?.bankId) return;
+    if (!o?.bankId || !o.author) return;
+    // nobody tried, so nobody was stumped (a writer can't collect by asking and revealing their own)
+    if (!Object.keys(o.guesses ?? {}).some((n) => n !== low(o.author))) return;
     const q = this.state.bank.find((x) => x.id === o.bankId);
     if (q) q.stumped = (q.stumped ?? 0) + 1;
     this.#author(o.author).stumped++;
@@ -416,8 +422,11 @@ export class Trivia {
     const k = low(nick);
     const before = this.state.bank.length;
     this.state.bank = this.state.bank.filter((x) => low(x.author) !== k);
-    const had = before !== this.state.bank.length || Boolean(this.state.authors[k]);
+    let had = before !== this.state.bank.length || Boolean(this.state.authors[k]);
     delete this.state.authors[k];
+    // a question of theirs that's open right now stays, unsigned
+    for (const o of Object.values(this.state.opens ?? {})) if (o?.author && low(o.author) === k) { delete o.author; had = true; }
+    if (this.state.streak && low(this.state.streak.nick) === k) { this.state.streak = null; had = true; }
     if (had) this.#save();
     return had ? "trivia questions" : "";
   }

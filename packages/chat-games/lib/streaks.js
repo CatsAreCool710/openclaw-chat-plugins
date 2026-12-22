@@ -9,14 +9,16 @@ import path from "node:path";
 const low = (s) => { const k = String(s ?? "").toLowerCase(); return k === "__proto__" || k === "constructor" ? `${k}\u2063` : k; };
 export const MILESTONES = [7, 30, 100, 365];
 
-export function dayKey(t, timeZone = "America/Anchorage") {
+// the server's own zone, unless one is set
+export const HERE = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+export function dayKey(t, timeZone = HERE) {
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(t)).map((x) => [x.type, x.value]));
   return `${p.year}-${p.month}-${p.day}`;
 }
 const daysBetween = (a, b) => Math.round((Date.UTC(...b.split("-").map((x, i) => Number(x) - (i === 1 ? 1 : 0))) - Date.UTC(...a.split("-").map((x, i) => Number(x) - (i === 1 ? 1 : 0)))) / 86_400_000);
 
 export class Streaks {
-  constructor({ file, now = () => Date.now(), timeZone = "America/Anchorage" } = {}) {
+  constructor({ file, now = () => Date.now(), timeZone = HERE } = {}) {
     Object.assign(this, { file, now, timeZone });
     try { this.state = JSON.parse(fs.readFileSync(file, "utf8")); } catch { this.state = {}; }
     this.state.players ??= {}; // nick -> { nick, last, current, best, days }

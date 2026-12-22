@@ -10,7 +10,15 @@ const URL_RE = /\bhttps?:\/\/[^\s<>"']+/gi;
 const SKIP_HOSTS = /(^|\.)(youtube\.com|youtu\.be)$/i; // handled by the YouTube helper
 
 export function urlsIn(text) {
-  return [...new Set(String(text ?? "").match(URL_RE) ?? [])].map((u) => u.replace(/[).,!?;:'"\]]+$/, "")).slice(0, 2);
+  return [...new Set(String(text ?? "").match(URL_RE) ?? [])].map((u) => {
+    // punctuation after a link isn't part of it; a closing bracket is, when it has its opening one
+    let x = u;
+    for (;;) {
+      const c = x.at(-1);
+      if (/[.,!?;:'"]/.test(c) || (c === ")" && x.split(")").length > x.split("(").length) || (c === "]" && x.split("]").length > x.split("[").length)) x = x.slice(0, -1);
+      else return x;
+    }
+  }).slice(0, 2);
 }
 
 function v4ToInt(ip) { return ip.split(".").reduce((a, b) => (a << 8) + Number(b), 0) >>> 0; }
@@ -20,6 +28,18 @@ const V4_BLOCK = [
   ["203.0.113.0", 24], ["224.0.0.0", 4], ["240.0.0.0", 4],
 ].map(([a, bits]) => [v4ToInt(a), bits === 0 ? 0 : (~0 << (32 - bits)) >>> 0]);
 
+// the eight numbers of an IPv6 address, or null
+function groups(ip) {
+  let s = ip.replace(/%.*$/, "");
+  const v4 = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(s);
+  if (v4) s = s.slice(0, v4.index) + `${((+v4[1] << 8) | +v4[2]).toString(16)}:${((+v4[3] << 8) | +v4[4]).toString(16)}`;
+  const [a, b] = s.split("::");
+  const left = a ? a.split(":") : [], right = b ? b.split(":") : [];
+  const all = b === undefined ? left : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
+  const n = all.map((x) => parseInt(x, 16));
+  return n.length === 8 && n.every((x) => x >= 0 && x <= 0xffff) ? n : null;
+}
+
 export function isPublicIp(ip) {
   if (net.isIPv4(ip)) {
     const n = v4ToInt(ip);
@@ -27,8 +47,11 @@ export function isPublicIp(ip) {
   }
   if (net.isIPv6(ip)) {
     const s = ip.toLowerCase();
-    const mapped = s.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-    if (mapped) return isPublicIp(mapped[1]);
+    // an IPv4 address dressed as IPv6, however it's written (::ffff:127.0.0.1, ::ffff:7f00:1, 0:0:0:0:0:ffff:...)
+    const w = groups(s);
+    if (!w) return false;
+    if (w.slice(0, 5).every((x) => x === 0) && (w[5] === 0xffff || w[5] === 0)) return w[5] === 0xffff && isPublicIp([w[6] >> 8, w[6] & 255, w[7] >> 8, w[7] & 255].join("."));
+    if (w[0] === 0x2002) return isPublicIp([w[1] >> 8, w[1] & 255, w[2] >> 8, w[2] & 255].join(".")); // 6to4
     if (s === "::" || s === "::1") return false;
     if (/^(fc|fd|fe8|fe9|fea|feb|ff)/.test(s)) return false; // unique local, link-local, multicast
     if (s.startsWith("64:ff9b:") || s.startsWith("2001:db8") || s.startsWith("100::")) return false;
@@ -45,17 +68,26 @@ export async function checkedAddress(host) {
   return addrs[0];
 }
 
+const codePoint = (n) => (n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : " "); // (a made-up number would throw)
 function decodeEntities(s) {
   const map = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", mdash: "-", ndash: "-", hellip: "...", rsquo: "'", lsquo: "'", ldquo: '"', rdquo: '"' };
-  return String(s).replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+  return String(s).replace(/&#(\d+);/g, (_, n) => codePoint(Number(n))).replace(/&#x([0-9a-f]+);/gi, (_, n) => codePoint(parseInt(n, 16)))
     .replace(/&([a-z]+);/gi, (m, n) => map[n.toLowerCase()] ?? m);
 }
 const clean = (s, max) => decodeEntities(s).replace(/<[^>]*>/g, "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 
 export function extractMeta(html) {
-  const meta = (name) => html.match(new RegExp(`<meta[^>]+(?:property|name)=["']${name}["'][^>]*content=["']([^"']*)["']`, "i"))?.[1]
-    ?? html.match(new RegExp(`<meta[^>]+content=["']([^"']*)["'][^>]*(?:property|name)=["']${name}["']`, "i"))?.[1];
-  const title = meta("og:title") ?? html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1];
+  // one tag at a time, each of a limited length, then its attributes (a page built to be slow to match can't be)
+  const metas = new Map();
+  for (const [, tag] of html.matchAll(/<meta\b((?:"[^"]{0,2000}"|'[^']{0,2000}'|[^<>"']){0,60})>/gi)) {
+    const at = {};
+    for (const m of tag.matchAll(/([a-z:-]{1,30})\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) at[m[1].toLowerCase()] ??= m[2] ?? m[3];
+    const n = (at.property ?? at.name ?? "").toLowerCase();
+    if (n && at.content != null && !metas.has(n)) metas.set(n, at.content);
+  }
+  const meta = (name) => metas.get(name);
+  const t0 = html.search(/<title[\s>]/i), t1 = t0 < 0 ? -1 : html.indexOf(">", t0), t2 = t1 < 0 ? -1 : html.slice(t1, t1 + 5000).search(/<\/title/i);
+  const title = meta("og:title") ?? (t2 > 0 ? html.slice(t1 + 1, t1 + t2) : undefined);
   const desc = meta("og:description") ?? meta("description");
   const site = meta("og:site_name");
   return { title: title ? clean(title, 160) : "", description: desc ? clean(desc, 220) : "", site: site ? clean(site, 60) : "" };
@@ -65,16 +97,16 @@ function fetchOnce(u, { timeoutMs, maxBytes, lookup }) {
   return new Promise((resolve, reject) => {
     const mod = u.protocol === "https:" ? https : http;
     const req = mod.request(u, {
-      method: "GET", timeout: timeoutMs, lookup,
+      method: "GET", timeout: timeoutMs, lookup, signal: AbortSignal.timeout(timeoutMs * 2), // (idle, and altogether)
       headers: { "User-Agent": "Mozilla/5.0 (compatible; link-title-bot)", Accept: "text/html,application/xhtml+xml", "Accept-Language": "en" },
     }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-        res.resume();
-        return resolve({ redirect: new URL(res.headers.location, u).toString() });
+        res.destroy();
+        try { return resolve({ redirect: new URL(res.headers.location, u).toString() }); } catch { return reject(new Error("bad redirect")); }
       }
       const type = String(res.headers["content-type"] ?? "");
-      if (res.statusCode >= 400) { res.resume(); return reject(new Error(`HTTP ${res.statusCode}`)); }
-      if (!/html|xml/i.test(type)) { res.resume(); return resolve({ type, html: "" }); }
+      if (res.statusCode >= 400) { res.destroy(); return reject(new Error(`HTTP ${res.statusCode}`)); }
+      if (!/html|xml/i.test(type)) { res.destroy(); return resolve({ type, html: "" }); }
       let size = 0;
       const chunks = [];
       res.on("data", (c) => {

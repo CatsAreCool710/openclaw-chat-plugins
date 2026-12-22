@@ -49,6 +49,8 @@ export function cleanPhrase(raw) {
   return { ok: true, text: t };
 }
 
+const GONE = "someone"; // who found a square, after they asked to be forgotten
+
 export class Bingo {
   constructor({ file, rand = randomInt, now = () => Date.now(), findGapMs = 3 * 60_000, roundMs = 0, cmd = "`" } = {}) {
     Object.assign(this, { file, rand, now, findGapMs, roundMs, cmd });
@@ -114,13 +116,14 @@ export class Bingo {
     const ranked = Object.values(counts).sort((a, b) => b.n - a.n);
     const star = ranked[0];
     const tied = ranked.filter((x) => x.n === star.n);
-    for (const x of tied) this.#p(x.nick).stars++;
-    const helpers = [...new Set(line.cells.map((c) => r.cells[c].by))];
-    for (const h of helpers) this.#p(h).wins++;
+    for (const x of tied) if (x.nick !== GONE) this.#p(x.nick).stars++;
+    // each person once, however they had their nick cased; a forgotten person's squares ("someone") earn nobody anything
+    const helpers = [...new Map(line.cells.map((c) => [low(r.cells[c].by), r.cells[c].by])).values()];
+    for (const h of helpers) if (h !== GONE) this.#p(h).wins++;
     this.save();
     const phrases = line.cells.map((c) => r.cells[c].phrase);
     const list = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
-    return { helpers, stars: tied.map((x) => x.nick), text: `BINGO! The channel completed ${line.name}: ${list(phrases)}, said by ${list(helpers)}. ` +
+    return { helpers: helpers.filter((h) => h !== GONE), stars: tied.map((x) => x.nick).filter((h) => h !== GONE), text: `BINGO! The channel completed ${line.name}: ${list(phrases)}, said by ${list(helpers)}. ` +
       `${tied.length > 1 ? `Stars of the round: ${list(tied.map((x) => x.nick))}` : `Star of the round: ${star.nick}`}, with ${star.n} square${star.n === 1 ? "" : "s"} found.` };
   }
 

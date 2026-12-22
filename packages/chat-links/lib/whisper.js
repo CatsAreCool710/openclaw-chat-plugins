@@ -12,6 +12,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { checkedAddress } from "./linkinfo.js";
+import { guardProxy } from "./guardproxy.js";
 
 export const DEFAULTS = {
   baseUrl: "http://127.0.0.1:8002",
@@ -97,20 +98,23 @@ export class Whisper {
   }
 
   // Download just the audio into dir; resolves with the file path.
-  #download(url, dir) {
+  async #download(url, dir) {
+    const guard = await (this.proxyImpl ?? guardProxy)({ maxBytes: 400 * 1024 * 1024, check: this.check });
     const args = [
+      "--proxy", guard.url,
       "--no-playlist", "--no-progress", "--quiet", "--no-warnings", "--no-config",
       "-f", "bestaudio/best", "--max-filesize", "400M", "--write-info-json",
       "--match-filter", `!is_live & duration <=? ${this.maxMinutes * 60}`,
       "-o", path.join(dir, "audio.%(ext)s"), "--", url,
     ];
-    return new Promise((resolve, reject) => {
+    return await new Promise((resolve, reject) => {
       this.exec(this.ytdlpBin, args, { timeout: 300_000, maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
         const file = fs.readdirSync(dir).filter((f) => f.startsWith("audio.") && !f.endsWith(".part") && !f.endsWith(".json"))[0];
         if (file) return resolve(path.join(dir, file));
         // only yt-dlp's own output: err.message repeats the command line, filter text included
         const why = `${stdout ?? ""}\n${stderr ?? ""}`;
         const fail = (m) => reject(new Error(m));
+        if (guard.state?.tooBig) return fail("the file is too big");
         if (err?.killed) return fail("the download timed out");
         if (/confirm your age|age[- ]restricted|inappropriate for some users/i.test(why)) return fail("it's age-restricted, and YouTube only shows those to a signed-in account");
         if (/not a bot|Sign in to confirm/i.test(why)) return fail("the site wants a signed-in account or thinks I'm a bot");
@@ -122,7 +126,15 @@ export class Whisper {
         if (!err || /does not pass filter/i.test(why)) return fail(`it's live or longer than ${this.maxMinutes} minutes`);
         fail("the download failed");
       });
-    });
+    }).finally(() => guard.close());
+  }
+  // how long the audio really is, in seconds (for a plain file, where the page doesn't say), or null
+  async #duration(file) {
+    try {
+      const out = await this.#run(this.ffmpegBin, ["-hide_banner", "-nostats", "-i", file, "-c", "copy", "-f", "null", "-"], 60_000, { both: true });
+      const m = /Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/.exec(out);
+      return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : null;
+    } catch { return null; }
   }
 
   async #transcribeFile(file) {
@@ -223,18 +235,21 @@ export class Whisper {
       const audio = await this.#download(link.url, dir);
       let info = null;
       try { const j = fs.readdirSync(dir).find((f) => f.endsWith(".info.json")); if (j) info = JSON.parse(fs.readFileSync(path.join(dir, j), "utf8")); } catch { /* no page details */ }
+      if (!info?.duration) { const d = await this.#duration(audio); if (d) info = { ...(info ?? {}), duration: d }; }
+      if ((info?.duration ?? 0) > this.maxMinutes * 60) return { ok: false, message: `That's longer than ${this.maxMinutes} minutes.` };
       const a = toSeconds(from), b = toSeconds(to);
+      const songSized = (info?.duration ?? Infinity) <= this.songMaxMinutes * 60;
       const clip = a != null || b != null;
       const length = clip ? (b ?? info?.duration ?? Infinity) - (a ?? 0) : (info?.duration ?? Infinity);
       let song = songHint ?? looksLikeSong(info);
       const notes = [];
       // the page says music: check there's really music under the voice (not a sketch or a talk)
-      if (song && songHint == null && this.demucsPython && (info?.duration ?? 0) <= this.songMaxMinutes * 60) {
+      if (song && songHint == null && this.demucsPython && songSized) {
         try { if (!(await this.#hasMusic(audio, dir, info?.duration))) { song = false; notes.push("filed as music, but it's a voice with no music under it, so it's treated as speech"); } } catch { /* can't tell: go with the page */ }
       }
       // a song's vocals, pulled out of the mix first (the whole track: Demucs needs the music around a clip)
       let src = audio;
-      if (song && this.demucsPython && (info?.duration ?? 0) <= this.songMaxMinutes * 60) {
+      if (song && this.demucsPython && songSized) {
         try { src = await this.#vocals(audio, dir); notes.push("vocals separated from the music"); } catch (e) { notes.push(`couldn't separate the vocals (${e.message.split("\n")[0].slice(0, 80)}), so it's the full mix`); }
       }
       const piece = await this.#prepare(src, dir, { from: a, to: b });

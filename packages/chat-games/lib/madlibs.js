@@ -59,6 +59,7 @@ export class MadLibs {
     if (this.game(chan)) return { ok: false, message: `A Mad Lib is already going. ${this.#progress(this.game(chan))}` };
     let t;
     if (template) {
+      template = String(template).slice(0, 2000);
       const blanks = parseTemplate(template);
       if (blanks.length < 3) return { ok: false, message: "A template needs at least 3 blanks, each written like {noun} or {body part}." };
       if (blanks.length > 25) return { ok: false, message: "That's too many blanks; keep it to 25 or fewer." };

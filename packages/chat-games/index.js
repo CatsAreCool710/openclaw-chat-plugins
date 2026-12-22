@@ -16,7 +16,7 @@ import { Rps, moveOf, nearMove } from "./lib/rps.js";
 import { NumberGame } from "./lib/numbers.js";
 import { Bingo } from "./lib/bingo.js";
 import { WordChain, wordListLookup } from "./lib/chain.js";
-import { Streaks, dayKey } from "./lib/streaks.js";
+import { Streaks, dayKey, HERE } from "./lib/streaks.js";
 import { Counters, diceFeats, hourIn } from "./lib/extras.js";
 import { CustomTitles, TITLE_LEVEL } from "./lib/levels.js";
 import { SwearJar, GUARDS } from "./lib/swearjar.js";
@@ -33,6 +33,7 @@ import { writeStats, buildStats, playerLine } from "./lib/stats.js";
 import { Achievements, announceLine } from "./lib/achievements.js";
 import { nickOf, chanFor, privateWith, isOwner, featureOn, dataDirFor, letThrough, helperSend, helperStay, onForget, onOutgoing } from "./lib/util.js";
 import { restoreGameText } from "./lib/restore.js";
+import { liveApi, runTurn, pristine } from "./lib/live.js";
 import { Campaigns } from "./lib/campaigns.js";
 import { Wtfw, MOODS as WEATHER_MOODS, RUDE as WEATHER_RUDE } from "./lib/wtfw.js";
 import { dropEchoes, dropHonestly, splitAtGameTexts } from "./lib/echo.js";
@@ -47,7 +48,11 @@ export default definePluginEntry({
   id: ID,
   name: "Chat Games",
   description: "Dice and random picks, trivia with scores, word games and polls, per channel.",
-  register(api) {
+  register(realApi) {
+    const api = liveApi(realApi, ID);
+    // a newer copy of the plugin takes over: timers this one set do nothing from then on (its games are old news)
+    const GEN = Symbol.for(`openclaw.${ID}.generation`), gen = (globalThis[GEN] = (globalThis[GEN] ?? 0) + 1);
+    const setTimeout = (fn, ms, ...a) => globalThis.setTimeout(() => { if (globalThis[GEN] === gen) fn(...a); }, ms);
     const log = api.logger ?? console;
     const cfg = api.pluginConfig ?? {};
     const dir = dataDirFor(cfg, ID);
@@ -74,13 +79,13 @@ export default definePluginEntry({
     const wordList = wordListLookup(cfg.wordList || path.join(dir, "words.txt"));
     if (wordList?.has) words.isWord = wordList.has; // Wordle turns away guesses that aren't words
     const chain = new WordChain({ file: path.join(dir, "chain.json"), words: WORDS, cmd: String(cfg.commandPrefix ?? "`"), ...(wordList ? { lookup: wordList } : {}) });
-    const streaks = new Streaks({ file: path.join(dir, "streaks.json"), timeZone: cfg.timeZone ?? "America/Anchorage" });
+    const streaks = new Streaks({ file: path.join(dir, "streaks.json"), timeZone: cfg.timeZone || HERE });
     const extras = new Counters({ file: path.join(dir, "extras.json") });
     const titles = new CustomTitles({ file: path.join(dir, "titles.json"), clean: cleanKickLine });
     const jar = new SwearJar({ file: path.join(dir, "swearjar.json") });
     const wtfw = new Wtfw({ file: path.join(dir, "wtfw.json"), signature: cfg.wtfwSignature, styles: cfg.wtfwStyles });
     const wtfwWatch = new Map(); // chan -> { facts, at }: a report on its way, to remember what was said
-    const slots = new Slots({ file: path.join(dir, "slots.json"), cmd: String(cfg.commandPrefix ?? "`") });
+    const slots = new Slots({ file: path.join(dir, "slots.json"), cmd: String(cfg.commandPrefix ?? "`"), day: (t) => dayKey(t, cfg.timeZone || undefined) });
     const blackjack = new Blackjack({ wallet: slots, cmd: String(cfg.commandPrefix ?? "`") }); // the same credits, the same file
     const levels = new Levels(achievements.state); // kept with the achievements
     const owners = cfg.ownerMasks ?? [];
@@ -91,6 +96,7 @@ export default definePluginEntry({
       const parts = [];
       if (trivia.state.players[n]) { delete trivia.state.players[n]; trivia.save(); parts.push("trivia scores"); }
       if (words.state.wins[n]) { delete words.state.wins[n]; words.save(); parts.push("word game wins"); }
+      if (words.scrub(n)) parts.push("word game guesses");
       if (words.state.tiles?.[n]) { delete words.state.tiles[n]; words.save(); parts.push("squares setting"); }
       const ml = madlibs.forgetNick(n); if (ml) parts.push(ml);
       const od = outdoor.forget(n); if (od) parts.push(od);
@@ -172,6 +178,7 @@ export default definePluginEntry({
     trivia.cmd = prefix;
     words.cmd = prefix;
     function startWord(chan, kind, by) {
+      if (chain.get?.(chan)) return { ok: false, message: "Finish the word chain that's going first." };
       const r = words.start({ chan, kind, by });
       // the helper comes in for tiles while a Wordle runs (not awaited: the answer goes out at once)
       if (r.ok && words.game(chan)?.kind === "wordle" && needHelper(chan) && helperReady())
@@ -479,7 +486,7 @@ export default definePluginEntry({
       };
       const say = (r) => {
         const msg = String(r.message ?? r);
-        if (cfg.commandVoice === false) return { reply: msg };
+        if (cfg.commandVoice === false || !inChan) return { reply: msg }; // (privately, the game answers itself)
         rememberRelay(chan, msg);
         ensureSent(chan, msg, 25_000); // no reply carried it: it goes out plainly (and a late reply is dropped)
         return `[game command] ${nick} typed ${prefix}${name}${arg ? ` ${arg}` : ""}, and it's already done; don't call a game tool for it. ${r.hint ? `${r.hint} ` : ""}` +
@@ -490,8 +497,9 @@ export default definePluginEntry({
       const tell = (r, lines = "all in one message under 350 characters") => {
         if (r.quiet) return { reply: r.message };
         if (!r.facts) return say(r);
-        if (cfg.commandVoice === false) return { reply: r.message ?? r.facts };
+        if (cfg.commandVoice === false || !inChan) return { reply: r.message ?? r.facts };
         rememberRelay(chan, r.facts);
+        ensureSent(chan, r.facts, 25_000, r.message ? { plain: r.message } : {}); // she said nothing: it goes out plainly
         return `[game command] ${nick} typed ${prefix}${name}, and it's already done; don't call a game tool for it. ${r.hint ?? ""} ` +
           `Tell it in your own voice, ${lines}, and include this word for word: "${r.facts}"${eggHint(chan)}`;
       };
@@ -499,6 +507,7 @@ export default definePluginEntry({
       if (held && held.wires.includes(name) && low(held.target) === low(nick) && on("bomb"))
         return bombResult(chan, parlor.bomb.cut({ chan, nick, color: name }), tell);
       if (duels.role(chan, nick) === "cutting" && duels.get(chan).wires.includes(name)) return duelResult(chan, duels.cut({ chan, nick, color: name }), say);
+      if (inChan) addons.all("seen", { chan, nick }); // playing by command counts as being here
       // an add-on's command (one may also take a built-in name, like bang, when it has something to
       // say; null hands it on). A duel's draw always comes first.
       if (!(duels.role(chan, nick) === "drawing" && ["bang", "shoot", "fire", "draw"].includes(name))) {
@@ -672,7 +681,7 @@ export default definePluginEntry({
             if (g) return say(g);
           }
           if (!on("ducks")) return null;
-          const r = name === "bang" || name === "shoot" ? outdoor.ducks.bang(chan, nick, duckPay()) : outdoor.ducks.befriend(chan, nick, duckPay());
+          const r = name === "bang" || name === "shoot" || name === "fire" ? outdoor.ducks.bang(chan, nick, duckPay()) : outdoor.ducks.befriend(chan, nick, duckPay());
           if (r.coin) slots.bonus(nick, "ducks", r.coin);
           if (r.art) queueArt(chan, r.art);
           return tell(r, "all in one message under 250 characters");
@@ -701,7 +710,7 @@ export default definePluginEntry({
           const timed = /^[#&]/.test(String(chan)) && Boolean(helperSend());
           const specials = { bomb: on("bomb") && !parlor.bomb.get(chan), bottle: on("trivia") && !trivia.openIn?.(chan), ...Object.assign({}, ...addons.all("fishSpecials", chan)),
             coins: on("slots") ? slots.bonusLeft(nick, "fish") : 0 }; // coins only while there's room in today's cap
-          const r = outdoor.fish.cast(nick, { chan, target: /^(?:at\s+)?@?[^\s]+$/i.test(rawArg) ? rawArg.replace(/^(?:at\s+)?@?/i, "") : "", timed, specials, botNick, present: (t) => present(chan, t) });
+          const r = outdoor.fish.cast(nick, { chan, target: /^(?:at\s+)?@?[^\s]+$/i.test(rawArg) ? rawArg.replace(/^(?:at\s+)?@?/i, "") : "", timed, specials, botNick, present: (t) => present(chan, t) && !optedOut(t) });
           if (r.quiet) return { reply: r.message };
           if (r.coin) slots.bonus(nick, "fish", r.coin);
           if (r.special === "bomb") {
@@ -716,6 +725,7 @@ export default definePluginEntry({
           }
           if (r.special === "bottle") {
             const q = await trivia.ask({ chan });
+            if (q.ok === false) return say({ ok: true, message: `${r.message} There's a note inside, but it's too soggy to read.` });
             return say({ ok: true, message: `${r.message} There's a note inside, a trivia question: ${q.message ?? q}` });
           }
           // an add-on's special catch (lib/fishing.js SPECIALS)
@@ -742,7 +752,7 @@ export default definePluginEntry({
         case "gift": {
           if (!on("fishing")) return null;
           const [to, ...what] = rawArg.split(/\s+/);
-          return say(outdoor.fish.give(nick, to, what.join(" "), { present: (t) => present(chan, t), botNick }));
+          return say(outdoor.fish.give(nick, to, what.join(" "), { present: (t) => present(chan, t) && !optedOut(t), botNick }));
         }
         case "fishtale": case "tale": return on("fishing") ? say(outdoor.fish.tale(rawArg || nick)) : null;
         case "fishstats": return on("fishing") ? say(outdoor.fish.stats(rawArg || nick)) : null;
@@ -780,7 +790,7 @@ export default definePluginEntry({
           }
           if ((hm = /^kick(?:\s+(on|off))?$/.exec(arg))) return say(parlor.bomb.kickMe(nick, hm[1]));
           if (!inChan) return { reply: "Bombs go off in the channel, not in private messages." };
-          const r = parlor.bomb.plant({ chan, from: nick, target: rawArg, botNick, present: (t) => present(chan, t) });
+          const r = parlor.bomb.plant({ chan, from: nick, target: rawArg, botNick, present: (t) => present(chan, t) && !optedOut(t) });
           if (!r.ok) return { reply: r.message };
           const plain = `${r.back ? `${nick} tries to hand me a bomb, so I hand it right back.` : r.toBot ? `${nick} hands me a bomb.` : r.self ? `${nick} picks up a bomb.` : `${nick} hands ${r.target} a bomb.`} ${r.facts}`;
           watchBomb(chan, plain);
@@ -813,7 +823,7 @@ export default definePluginEntry({
         case "give": {
           if (!on("fishing")) return null;
           const [to, ...what] = rawArg.split(/\s+/);
-          const r = outdoor.fish.give(nick, to, what.join(" "), { present: (t) => present(chan, t), botNick });
+          const r = outdoor.fish.give(nick, to, what.join(" "), { present: (t) => present(chan, t) && !optedOut(t), botNick });
           const react = r.ok && !r.junk && Object.entries(cfg.fishGiftReactions ?? {}).find(([k]) => low(k) === low(String(to).replace(/^@/, "")))?.[1];
           if (react?.length) r.message += ` ${String(react[Math.floor(Math.random() * react.length)])}`;
           return say(r);
@@ -861,8 +871,10 @@ export default definePluginEntry({
           if (["stats", "scores", "board"].includes(arg)) return say(duels.stats(nick));
           const bomb = /^bomb\s+/i.test(rawArg) && on("bomb");
           const t = rawArg.replace(/^bomb\s+/i, "").replace(/^@/, "").split(/\s+/)[0];
-          const r = duels.challenge({ chan, from: nick, target: t, kind: bomb ? "bomb" : "quick", botNick, present: (x) => present(chan, x) });
-          return r.ok ? say(r) : { reply: r.message };
+          const r = duels.challenge({ chan, from: nick, target: t, kind: bomb ? "bomb" : "quick", botNick, present: (x) => present(chan, x) && !optedOut(x) });
+          if (!r.ok) return { reply: r.message };
+          if (cfg.commandVoice !== false) holdClocks(chan, r.message, "duel"); // (the bot accepts at once: no Steady before this is out)
+          return say(r);
         }
         case "accept": case "decline": {
           if (duels.role(chan, nick) !== "invited") return name === "accept" ? { reply: "Nobody has challenged you to a duel." } : null;
@@ -901,7 +913,9 @@ export default definePluginEntry({
           if (words.game(chan) || madlibs.game(chan)) return { reply: "Finish the word game that's going first." };
           const secs = Number(/\b(\d{2,3})\b/.exec(arg)?.[1]) || undefined;
           const r = chain.start({ chan, by: nick, seconds: secs });
-          return r.ok ? say(r) : { reply: r.message };
+          if (!r.ok) return { reply: r.message };
+          if (cfg.commandVoice !== false) holdClocks(chan, r.message, "chain"); // its time starts once the word is out
+          return say(r);
         }
         case "chainstats": return on("wordChain") ? say(chain.stats(rawArg || nick)) : null;
         // ---- daily streaks, your own title, birthdays ----
@@ -1054,7 +1068,7 @@ export default definePluginEntry({
               return r.ok ? say({ ...r, message: `(Taking ${w} as ${mv}.) ${r.message}` }) : { reply: r.message };
             }
           }
-          const r = rps.challenge({ chan, from: nick, target: rawArg.split(/\s+/)[0], botNick, present: (x) => present(chan, x) });
+          const r = rps.challenge({ chan, from: nick, target: rawArg.split(/\s+/)[0], botNick, present: (x) => present(chan, x) && !optedOut(x) });
           return r.ok ? say(r) : { reply: r.message };
         }
         case "rpsstats": return on("rps") ? say(rps.stats(rawArg || nick)) : null;
@@ -1337,7 +1351,7 @@ export default definePluginEntry({
         const late = ended.kind !== "bomb"
           ? Boolean(addons.first("late", { chan, nick: line.nick, bare: bareAll, ended }))
           : (!ended.holder || low(ended.holder) === low(line.nick)) && // only whoever was holding it; anyone else saying "red" is just talking
-            new RegExp(`^(?:cuts?\s+)?(?:the\s+)?(?:${WIRES.join("|")})(?:\s+(?:wire|one))?\s*[.!]*$`, "i").test(bareAll);
+            new RegExp(`^(?:cuts?\\s+)?(?:the\\s+)?(?:${WIRES.join("|")})(?:\\s+(?:wire|one))?\\s*[.!]*$`, "i").test(bareAll);
         if (late) { log.info?.(`${ID}: a ${ended.kind} move from ${line.nick} came just after it went off; let go quietly`); return { silent: true }; }
       }
       // the bomb's holder can just say the colour ("red", "cut the blue one")
@@ -1377,7 +1391,7 @@ export default definePluginEntry({
           text = `${prefix}give ${fm.to} ${fm.what}`;
           plainGiven.set(low(line.nick), Date.now());
         }
-        else if (fx.thief && bare.length <= 40 && /^(?:sh(?:o+|e+w+|u+)s?|scat|scram|go\s+away|get\s+(?:lost|out)|back\s+off|hey)\b/i.test(bare)) text = `${prefix}shoo`;
+        else if (fx.thief && bare.length <= 40 && /^(?:sh(?:o+|e+w+|u+)s?|scat|scram|go\s+away|get\s+(?:lost|out(?:\s+of\s+here)?)|back\s+off|hey)(?:[\s,]+(?:you|now|off|away|shoo|that|the|stupid|damn|dumb|bad|bird|sea\s*gull|gull|it))*\W*$/i.test(bare)) text = `${prefix}shoo`;
         // "grab it", "grabs the gull", "nab": bare hands on the thief
         else if (fx.thief && /^(?:grabs?|nabs?|snatch(?:es)?|catch(?:es)?)(?:\s+(?:it|the\s+(?:sea)?gull|the\s+bird|that\s+bird))?\W*$/i.test(bare)) text = `${prefix}grab`;
         // a seagull around and no duck: a bare "bang" (or "shoots the gull") is the shotgun
@@ -1564,18 +1578,23 @@ export default definePluginEntry({
     // batch, or a turn that can't start or doesn't carry them in time, goes out plainly.
     // While a game is going on they wait (checked each minute, up to 5 minutes), so they don't land
     // in the middle of someone's bomb or bite.
-    const heldNews = { lines: [], since: 0 };
+    const heldNews = (achievements.state.heldNews ??= { lines: [], since: 0 }); // (saved, so a restart doesn't lose it)
     const startedAt = Date.now();
     function voiceAnnounce(chan, fresh) {
       if (!chan) return;
       if (fresh.length && !heldNews.lines.length) heldNews.since = Date.now();
       heldNews.lines.push(...fresh);
+      if (fresh.length) achievements.save();
       if (!heldNews.lines.length) return;
       // just after a restart the bot can't take a turn yet (it would go out through the plain
       // fallback): news waits for the next minute's check
       if (Date.now() - startedAt < 120_000) return;
       if (channelBusy(chan) && Date.now() - heldNews.since < 5 * 60_000) return;
-      const lines = heldNews.lines.splice(0);
+      // as much as fits in one message; the rest a minute later
+      let n = 1;
+      while (n < heldNews.lines.length && heldNews.lines.slice(0, n + 1).join(" ").length <= 300) n++;
+      const lines = heldNews.lines.splice(0, cfg.commandVoice === false ? heldNews.lines.length : n);
+      achievements.save();
       const facts = lines.join(" ");
       if (cfg.commandVoice === false || facts.length > 300) return announce(chan, lines);
       speak(chan, `[levels] Game news in ${chan}. Congratulate them in your own voice, in one message under 400 characters: ` +
@@ -1733,7 +1752,10 @@ export default definePluginEntry({
       const m = streaks.played(nick);
       // a game played between 2 and 5 in the morning, counted once per night
       // (once a day each, in the channel's own time zone, remembered across restarts)
-      const h = hourIn(Date.now(), streaks.timeZone), day = dayKey(Date.now(), streaks.timeZone);
+      // (the hour is the player's own, when their time zone is known; the day is the channel's, as for streaks)
+      let own = ""; try { own = globalThis[Symbol.for("openclaw.irc-enhancements.zones")]?.zoneOf?.(nick) || globalThis[Symbol.for("openclaw.chat-games.placeZone")]?.(nick) || ""; } catch { /* the channel's */ }
+      let h; try { h = hourIn(Date.now(), own || streaks.timeZone); } catch { h = hourIn(Date.now(), streaks.timeZone); }
+      const day = dayKey(Date.now(), streaks.timeZone);
       if (nick && h >= 2 && h < 5) extras.addOnce(nick, "lateNights", day);
       // and between 5 and 8, once a morning; and every day played in October, once a day
       if (nick && h >= 5 && h < 8) extras.addOnce(nick, "earlyBirds", day);
@@ -1795,9 +1817,11 @@ export default definePluginEntry({
       if (left.length) relayed.set(k, left); else relayed.delete(k);
       markSent(chan, t, null);
       releaseFor(chan, t);
+      // not sent after all: a late reply carrying it may still go out
+      const unsent = () => { for (const x of [t, ...done.map((d) => d.text)]) { const l = postedPlain.get(k) ?? [], i = l.findLastIndex((y) => y.text === x && !y.runId); if (i >= 0) l.splice(i, 1); } return false; };
       const send = helperSend();
-      if (!send) { log.info?.(`${ID}: nothing can post plainly in ${chan}`); return Promise.resolve(false); }
-      return Promise.resolve().then(() => send([{ to: chan, text: t }])).then(() => { kickAfterTold(chan, t); return true; }, (e) => { log.warn?.(`${ID}: plain post failed: ${e}`); return false; });
+      if (!send) { log.info?.(`${ID}: nothing can post plainly in ${chan}`); return Promise.resolve(unsent()); }
+      return Promise.resolve().then(() => send([{ to: chan, text: t }])).then(() => { kickAfterTold(chan, t); return true; }, (e) => { log.warn?.(`${ID}: plain post failed: ${e}`); return unsent(); });
     }
     const squash = (s) => String(s ?? "").replace(/[\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
     // does a message (squashed) carry this game text? A missing full stop at the end doesn't count
@@ -1825,6 +1849,7 @@ export default definePluginEntry({
       for (const x of duels.tick()) {
         // Steady and DRAW are the quick draw's clock: plain and at once (and not remembered, so a
         // reply that happens to say "draw!" isn't dropped)
+        if (x.live && x.bot) { botMoveTell(x.chan, "duel", { ok: true, ending: false, facts: x.text }, "you just cut a wire in the bomb duel against you"); continue; }
         if (x.live) { Promise.resolve(helperSend()?.([{ to: x.chan, text: x.text }])).catch((e) => log.warn?.(`${ID}: duel post failed: ${e}`)); continue; }
         const voiced = cfg.commandVoice !== false;
         if (x.boom) gameKick("bomb", x.chan, x.boom, { ask: voiced });
@@ -1874,7 +1899,7 @@ export default definePluginEntry({
         // without irc-enhancements' live-send patch a background turn's reply would go out on a
         // second connection under a fallback nick, so post the plain text instead
         if (globalThis[Symbol.for("openclaw.irc.liveSendPatched")] !== true) throw new Error("no live-send patch, so posting it plainly");
-        const r = await api.runtime.subagent.run({ sessionKey: sessionFor(chan), message: `${note}${STAY}`, deliver: true, idempotencyKey: id });
+        const r = await runTurn(ID, { sessionKey: sessionFor(chan), message: `${note}${STAY}`, deliver: true, idempotencyKey: id });
         log.info?.(`${ID}: asked the bot to speak in ${chan} (run ${r?.runId ?? id})`);
         return r?.runId ?? id;
       } catch (e) {
@@ -1933,7 +1958,7 @@ export default definePluginEntry({
     }
     // wild ducks (and add-ons' wild things) turn up only when there's company: two or more people talking in the
     // last 10 minutes, and no game command in the last minute
-    const tooQuietForWild = (c) => aroundFor(c).length < 2 || Date.now() - (lastGameCmd.get(low(c)) ?? 0) < 60_000;
+    const tooQuietForWild = (c) => Boolean(globalThis[Symbol.for("openclaw.irc-enhancements.quiet")]?.(c)) || aroundFor(c).length < 2 || Date.now() - (lastGameCmd.get(low(c)) ?? 0) < 60_000;
     const hasPlayed = (n) => Boolean(streaks.state?.players?.[low(n)]);
     const duckKey = Symbol.for(`openclaw.${ID}.ducks`);
     if (globalThis[duckKey]) clearInterval(globalThis[duckKey]);
@@ -1977,7 +2002,7 @@ export default definePluginEntry({
       const k = low(chan);
       const entry = (relayed.get(k) ?? []).findLast?.((x) => x.text === String(text)) ?? (relayed.get(k) ?? []).filter((x) => x.text === String(text)).at(-1);
       if (!entry) return;
-      setTimeout(() => {
+      globalThis.setTimeout(() => { // (even if a newer copy has taken over: the result still has to be told)
         const list = relayed.get(k) ?? [];
         if (!list.includes(entry)) return; // a reply carried it
         relayed.set(k, list.filter((x) => x !== entry));
@@ -2041,6 +2066,8 @@ export default definePluginEntry({
     function runOf(text) {
       const t = flat(text);
       if (!t) return undefined;
+      // a very short reply ("lol, true"): only an exact match says whose it is
+      if (t.length < 12) return outputs.findLast((o) => o.text === t)?.runId;
       const probes = [t.slice(0, 40), t.slice(Math.max(0, Math.floor(t.length / 2) - 20), Math.floor(t.length / 2) + 20)].filter((x) => x.length >= 12);
       for (let i = outputs.length - 1; i >= 0; i--) if (probes.some((p) => outputs[i].text.includes(p))) return outputs[i].runId;
       return undefined;
@@ -2243,7 +2270,7 @@ This is a private message with ${dm}.` } : undefined;
       const exact = runId ? all.filter((x) => x.runId === runId) : [];
       // typed-command text (no turn yet) never goes into a reply from a turn whose prompt didn't carry it
       const ownPrompt = runId ? prompts.get(runId)?.text : undefined;
-      const mine = exact.length ? exact : all.filter((x) => (!x.runId || !runId) && Date.now() - x.at < 30_000 && (ownPrompt == null || ownPrompt.includes(x.text)));
+      const mine = exact.length ? exact : all.filter((x) => (!x.runId || (!runId && squash(text).length >= 12)) && Date.now() - x.at < 30_000 && (ownPrompt == null || ownPrompt.includes(x.text)));
       const rest = all.filter((x) => !mine.includes(x));
       if (rest.length) relayed.set(k, rest); else relayed.delete(k);
       const list = mine;
@@ -2617,11 +2644,13 @@ This is a private message with ${dm}.` } : undefined;
 
     // ---- the add-on host (lib/addons.js): games of your own, kept outside this package ----
     // Loaded last, so everything they may use exists. What they're given is all they can touch.
+    const lib = { kickSwitches, statGames: STAT_GAMES, statExtras: STAT_EXTRAS, achievements: ACHIEVEMENTS, played: PLAYED, achievementValues: ACH_VALUES,
+        xp: XP, titles: TITLES, fishSpecials: FISH_SPECIALS, baits: BAITS, baitNames: BAIT_NAMES, baitKey, jarGuards: GUARDS, bingoPhrases: BINGO_PHRASES, eightBall: EIGHT_BALL, slotSymbols: SLOT_SYMBOLS,
+        bingoAlso: BINGO_ALSO, fishCatches: FISH_CATCHES, weatherMoods: WEATHER_MOODS, weatherMoodsExplicit: WEATHER_RUDE, loreTrivia: LORE_TRIVIA };
+    pristine(lib);
     addons = loadAddons(cfg.addons, {
       chatCfg: cfg, dir, prefix, log, low, cmd: prefix, OPEN_FIRST,
-      lib: { kickSwitches, statGames: STAT_GAMES, statExtras: STAT_EXTRAS, achievements: ACHIEVEMENTS, played: PLAYED, achievementValues: ACH_VALUES,
-        xp: XP, titles: TITLES, fishSpecials: FISH_SPECIALS, baits: BAITS, baitNames: BAIT_NAMES, baitKey, jarGuards: GUARDS, bingoPhrases: BINGO_PHRASES, eightBall: EIGHT_BALL, slotSymbols: SLOT_SYMBOLS,
-        bingoAlso: BINGO_ALSO, fishCatches: FISH_CATCHES, weatherMoods: WEATHER_MOODS, weatherMoodsExplicit: WEATHER_RUDE, loreTrivia: LORE_TRIVIA },
+      lib,
       chat: {
         commandVoice: () => cfg.commandVoice !== false,
         featureOn: (chan, f) => featureOn(cfg, chan, f),
@@ -2632,7 +2661,7 @@ This is a private message with ${dm}.` } : undefined;
         // the swear jar, for add-on shops: cents in it, and buying straight from it
         jarTotal: () => jar.state.total ?? 0, jarBuy: (by, cents, what) => jar.buy(by, cents, what),
         // and for taking the whole jar away and bringing (what's left of) it back
-        jarTake: (by, what) => { const c = jar.state.total ?? 0; return c > 0 && jar.buy(by, c, what) ? c : 0; },
+        jarTake: (by) => jar.takeAll(by),
         jarPut: (by, cents, what) => jar.put(by, cents, what),
         // where people saved themselves with wtfw ({ name, lat, lon, cc, tz? }), and finding a place
         placeOf: (nick) => wtfw.placeOf(nick), geocode: (q) => wtfw.geocode(q), setPlace: (nick, place) => wtfw.setPlace(nick, place),

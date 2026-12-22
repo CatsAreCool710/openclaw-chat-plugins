@@ -132,7 +132,7 @@ export class Duels {
     const d = this.get(chan);
     if (!d || d.kind !== "bomb" || d.stage !== "live") return null;
     if (low(nick) !== low(d.holder)) return { ok: false, quiet: true, message: `It's ${d.holder}'s turn, ${nick}.` };
-    const c = low(String(color ?? "").trim().replace(/^(?:cut\s+)?(?:the\s+)?/i, "").replace(/\s+(wire|one)$/i, "").replace(/[.!?]+$/, ""));
+    const c = low(String(color ?? "").trim().replace(/^(?:cut\s+)?(?:the\s+)?/i, "").replace(/[.!?]+$/, "").replace(/\s+(wire|one)$/i, ""));
     const left = d.wires.filter((w) => !d.cut.includes(w));
     if (!d.wires.includes(c) || d.cut.includes(c)) return { ok: false, quiet: true, message: `Wires left: ${andList(left)}.` };
     d.cut.push(c);

@@ -36,6 +36,8 @@ ok(note.includes("title lookup failed"), "failed lookup still mentions the link"
 ok((await yt.noteFor("bob", "nothing")) === "", "no link, no note");
 
 console.log("transcript via CLI");
+// (the stand-in program is a shell script, which only runs on Linux and the like)
+if (process.platform === "win32") { console.log("  skipped on Windows"); console.log(fails ? `${fails} FAILED` : "all link tests passed"); process.exit(fails ? 1 : 0); }
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "yt-"));
 const bin = path.join(dir, "summarize");
 fs.writeFileSync(bin, '#!/bin/sh\necho "ARGS:$1|$2|$3|$4"\necho "Transcript:"\necho "hello elephants"\n');
