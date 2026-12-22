@@ -48,8 +48,16 @@ ok(/It was 42, after 5 guesses/.test(stopped.message), stopped.message);
 console.log("idle, stats, and nothing saved but scores");
 G.start({ chan: "#c", by: "amy" });
 t += 11 * 60_000;
-const posts = G.tick();
-ok(posts.length === 1 && /It was 42/.test(posts[0].text), posts[0]?.text);
+ok(!G.tick().length && G.get("#c") && !G.awake("#c") && !G.looksLikeGuess("#c", "50"), "left alone it waits, and a bare number isn't a guess any more");
+ok(/Still going/.test(G.start({ chan: "#c", by: "bob" }).message) && G.looksLikeGuess("#c", "50"), "asked for again, it's awake");
+t += 8 * 86_400_000; ok(!G.tick().length && !G.get("#c"), "a week untouched and it's gone, without a word");
+{ // across a restart
+  const { keepLive } = await import("../packages/chat-games/lib/keep.js"), f = path.join(dir, "live.json");
+  const one = new NumberGame({ now: () => t, rand: () => 41, keep: keepLive(f) });
+  one.start({ chan: "#r", by: "amy" }); one.guess({ chan: "#r", nick: "amy", text: "10" }); one.tick();
+  const two = new NumberGame({ now: () => t, keep: keepLive(f) });
+  ok(two.get("#r")?.lo === 11 && two.get("#r").tried.has(10) && two.guess({ chan: "#r", nick: "bob", text: "42" }).won, "a restart loses nothing");
+}
 const saved = fs.readFileSync(path.join(dir, "n.json"), "utf8");
 ok(!/secret|"42"|: 42\b/.test(saved), "the number is never written to disk");
 ok(/bob: 1 number game won, 1 guess, best 3 guesses/.test(G.stats("bob").message), G.stats("bob").message);

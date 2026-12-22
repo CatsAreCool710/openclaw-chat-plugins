@@ -64,6 +64,13 @@ export function addFamilies(list) {
   }
   RE = wordsRe();
 }
+export function dropFamily(root) {
+  const i = FAMILIES.findIndex((x) => x.root === root);
+  if (i < 0) return;
+  for (const w of FAMILIES[i].words) FAMILY_OF.delete(w);
+  FAMILIES.splice(i, 1);
+  RE = wordsRe();
+}
 const MAX_PER_LINE = 5;
 
 // What the jar could buy by now, for the ding and `jar (the biggest thing it can afford).

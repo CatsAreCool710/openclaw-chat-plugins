@@ -43,11 +43,11 @@ export function nearMove(text) {
 const outcome = (x, y) => (x === y ? 0 : BEATS[x] === y ? 1 : -1);
 
 export class Rps {
-  constructor({ file, rand = Math.random, now = () => Date.now(), timeoutMs = 120_000, botCooldownMs = 8_000, cmd = "`" } = {}) {
-    Object.assign(this, { file, rand, now, timeoutMs, botCooldownMs, cmd });
+  constructor({ file, rand = Math.random, now = () => Date.now(), timeoutMs = 3 * 86_400_000, keep = null, botCooldownMs = 8_000, cmd = "`" } = {}) {
+    Object.assign(this, { file, rand, now, timeoutMs, keep, botCooldownMs, cmd });
     try { this.state = JSON.parse(fs.readFileSync(file, "utf8")); } catch { this.state = {}; }
     this.state.players ??= {};
-    this.live = new Map(); // chan -> { chan, a, b, picks: { nick: move }, deadline }
+    this.live = keep?.load() ?? new Map(); // "chan|a|b" -> { chan, a, b, picks: { nick: move }, deadline }
     this.lastBot = new Map();
   }
   save() {
@@ -63,7 +63,9 @@ export class Rps {
     if (r > 0) { p.wins++; p.streak++; p.best = Math.max(p.best, p.streak); } else if (r < 0) { p.losses++; p.streak = 0; } else p.ties++;
     return p;
   }
-  get(chan) { return this.live.get(low(chan)) ?? null; }
+  // a match waiting here (someone's own, given a nick)
+  get(chan, nick = null) { return [...this.live.values()].find((g) => low(g.chan) === low(chan) && (!nick || [low(g.a), low(g.b)].includes(low(nick)))) ?? null; }
+  #key(g) { return `${low(g.chan)}|${low(g.a)}|${low(g.b)}`; }
   // the match someone is in and hasn't thrown for yet (any channel)
   waitingOn(nick) {
     for (const g of this.live.values()) if ([low(g.a), low(g.b)].includes(low(nick)) && !g.picks[low(nick)]) return g;
@@ -92,12 +94,12 @@ export class Rps {
     if (low(t) === low(from) || /^(me|myself)$/i.test(t)) return { ok: false, quiet: true, message: "You'd tie every time." };
     if (botNick && low(t) === low(botNick)) return { ok: false, quiet: true, message: `To play me, just throw: ${this.cmd}rps rock, paper or scissors.` };
     if (present && !present(t)) return { ok: false, quiet: true, message: `${t} hasn't said anything here lately.` };
-    const old = this.get(chan);
-    if (old) return { ok: false, quiet: true, message: `There's already a rock paper scissors match going here, ${old.a} against ${old.b}.` };
-    for (const n of [from, t]) if (this.waitingOn(n)) return { ok: false, quiet: true, message: `${n} is already in a rock paper scissors match.` };
-    this.live.set(low(chan), { chan, a: from, b: t, picks: {}, deadline: this.now() + this.timeoutMs });
+    for (const n of [from, t]) if (this.waitingOn(n)) return { ok: false, quiet: true, message: `${n} still has a throw to send in another match. (${this.cmd}rps cancel calls one off.)` };
+    const m = { chan, a: from, b: t, picks: {}, deadline: this.now() + this.timeoutMs };
+    if (this.live.has(this.#key(m))) return { ok: false, quiet: true, message: `You two already have one going, ${from}.` };
+    this.live.set(this.#key(m), m);
     return { ok: true, message: `${from} challenges ${t} to rock paper scissors! Both of you, send me your throw in a private message: ${this.cmd}rps rock, paper or scissors. ` +
-      `${Math.round(this.timeoutMs / 60_000)} minutes.` };
+      `No rush, it keeps for ${Math.round(this.timeoutMs / 86_400_000)} days.` };
   }
 
   // a throw sent privately; done is the channel result once both are in
@@ -112,7 +114,7 @@ export class Rps {
     g.picks[low(nick)] = move;
     const other = low(nick) === low(g.a) ? g.b : g.a;
     if (!g.picks[low(other)]) return { ok: true, message: `Got it: ${move}. Waiting for ${other}.` };
-    this.live.delete(low(g.chan));
+    this.live.delete(this.#key(g));
     const ma = g.picks[low(g.a)], mb = g.picks[low(g.b)];
     const r = outcome(ma, mb);
     const pa = this.#score(g.a, r), pb = this.#score(g.b, -r);
@@ -124,9 +126,9 @@ export class Rps {
   }
 
   cancel(chan, nick) {
-    const g = this.get(chan);
-    if (!g || ![low(g.a), low(g.b)].includes(low(nick))) return null;
-    this.live.delete(low(chan));
+    const g = this.get(chan, nick);
+    if (!g) return null;
+    this.live.delete(this.#key(g));
     return { ok: true, message: `${nick} calls off the rock paper scissors match.` };
   }
 
@@ -135,9 +137,8 @@ export class Rps {
     for (const [k, g] of this.live) {
       if (now <= g.deadline) continue;
       this.live.delete(k);
-      const missing = [g.a, g.b].filter((n) => !g.picks[low(n)]);
-      posts.push({ chan: g.chan, text: `Time's up on rock paper scissors: ${missing.join(" and ")} never threw, so it's off.` });
-    }
+    } // (one nobody finished in days just goes, without a word)
+    this.keep?.save(this.live);
     return posts;
   }
 
@@ -150,6 +151,7 @@ export class Rps {
     const k = low(nick);
     const had = Boolean(this.state.players[k]);
     delete this.state.players[k];
+    for (const [m, g] of this.live) if ([low(g.a), low(g.b)].includes(k)) this.live.delete(m);
     if (had) this.save();
     return had ? "rock paper scissors stats" : "";
   }

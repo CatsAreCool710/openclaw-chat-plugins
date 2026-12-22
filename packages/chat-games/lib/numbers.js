@@ -2,7 +2,8 @@
 // `gtn picks a number from 1 to 100 (`gtn 1000 for a bigger range); anyone guesses by typing a
 // number. Two kinds of hints: higher or lower (with the range that's left), or warmer and colder
 // (`gtn warm), measured against the channel's last guess. The number is picked here with crypto
-// randomness and kept only in memory, never in a file or anything the bot sees, until the game ends.
+// randomness and never shown to the bot until the game ends. No clock: a game waits for days (and
+// across restarts), and bare numbers count as guesses only while it's being played.
 import fs from "node:fs";
 import path from "node:path";
 import { randomInt } from "node:crypto";
@@ -14,11 +15,11 @@ const plural = (n, one, many = `${one}es`) => `${n} ${n === 1 ? one : many}`;
 const GUESS = /^\s*(?:is\s+it\s+|i\s+guess\s+|i\s+say\s+|maybe\s+|guess\s+)?(-?\d{1,6})\s*[?!.]*\s*$/i;
 
 export class NumberGame {
-  constructor({ file, rand = randomInt, now = () => Date.now(), idleMs = 10 * 60_000, cooldownMs = 1500, cmd = "`" } = {}) {
-    Object.assign(this, { file, rand, now, idleMs, cooldownMs, cmd });
+  constructor({ file, rand = randomInt, now = () => Date.now(), idleMs = 7 * 86_400_000, wakeMs = 10 * 60_000, keep = null, cooldownMs = 1500, cmd = "`" } = {}) {
+    Object.assign(this, { file, rand, now, idleMs, wakeMs, keep, cooldownMs, cmd });
     try { this.state = JSON.parse(fs.readFileSync(file, "utf8")); } catch { this.state = {}; }
     this.state.players ??= {};
-    this.live = new Map(); // chan -> { chan, by, max, mode, secret, lo, hi, guesses, tried, last, lastAt, at, who }
+    this.live = keep?.load() ?? new Map(); // chan -> { chan, by, max, mode, secret, lo, hi, guesses, tried, last, lastAt, at, who }
   }
   save() {
     if (!this.file) return;
@@ -28,22 +29,24 @@ export class NumberGame {
   }
   #p(nick) { const k = low(nick); const p = (this.state.players[k] ??= { nick, wins: 0, guesses: 0, best: null }); p.nick = nick; return p; }
   get(chan) { return this.live.get(low(chan)) ?? null; }
+  // being played right now, not just waiting for someone to come back to it
+  awake(chan) { const g = this.get(chan); return Boolean(g && this.now() - g.at < this.wakeMs); }
 
   start({ chan, by, max = 100, mode = "hilo" }) {
     const old = this.get(chan);
-    if (old) return { ok: false, quiet: true, message: `There's already a number to guess here, from 1 to ${old.max}. Type a number to guess, or ${this.cmd}gtn stop.` };
+    if (old) { old.at = this.now(); return { ok: false, quiet: true, message: `Still going. ${this.status(chan)} Type a number, or ${this.cmd}gtn stop.` }; }
     const m = Math.round(Number(max) || 100);
     if (m < 10 || m > 100_000) return { ok: false, quiet: true, message: "Pick a top number from 10 to 100000, like " + `${this.cmd}gtn 1000.` };
     const g = { chan, by, max: m, mode: mode === "warm" ? "warm" : "hilo", secret: 1 + this.rand(0, m), lo: 1, hi: m, guesses: 0, tried: new Set(), last: null,
       lastAt: new Map(), at: this.now(), who: {} };
     this.live.set(low(chan), g);
     const how = g.mode === "warm" ? "I'll say warmer or colder, compared with the last guess." : "I'll say higher or lower.";
-    return { ok: true, message: `I'm thinking of a number from 1 to ${m}. Type a number to guess; ${how}` };
+    return { ok: true, message: `I'm thinking of a number from 1 to ${m}. Type a number to guess; ${how} No rush: it waits.` };
   }
   looksLikeGuess(chan, text) {
     const g = this.get(chan);
     const m = GUESS.exec(String(text ?? ""));
-    return Boolean(g && m && Number(m[1]) >= 1 && Number(m[1]) <= g.max);
+    return Boolean(g && this.awake(chan) && m && Number(m[1]) >= 1 && Number(m[1]) <= g.max);
   }
   #band(g, n) {
     const d = Math.abs(n - g.secret) / g.max;
@@ -102,14 +105,14 @@ export class NumberGame {
     return g.mode === "hilo" ? `Guess the number: it's from ${g.lo} to ${g.hi} (${plural(g.guesses, "guess")} so far).`
       : `Guess the number, warmer or colder: from 1 to ${g.max}${g.last != null ? `, last guess ${g.last}` : ""} (${plural(g.guesses, "guess")} so far).`;
   }
-  // games nobody's touched in a while end, with the number
+  // saved as it goes; one nobody's touched for a week is dropped without a word
   tick() {
     const posts = [];
     for (const [k, g] of this.live) {
       if (this.now() - g.at < this.idleMs) continue;
       this.live.delete(k);
-      posts.push({ chan: g.chan, text: `Nobody's guessed in a while, so the number game is over. It was ${g.secret}.` });
     }
+    this.keep?.save(this.live);
     return posts;
   }
   stats(nick) {

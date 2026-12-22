@@ -16,10 +16,11 @@ import { Rps, moveOf, nearMove } from "./lib/rps.js";
 import { NumberGame } from "./lib/numbers.js";
 import { Bingo } from "./lib/bingo.js";
 import { WordChain, wordListLookup } from "./lib/chain.js";
+import { keepLive } from "./lib/keep.js";
 import { Streaks, dayKey, HERE } from "./lib/streaks.js";
 import { Counters, diceFeats, hourIn } from "./lib/extras.js";
 import { CustomTitles, TITLE_LEVEL } from "./lib/levels.js";
-import { SwearJar, GUARDS, addFamilies } from "./lib/swearjar.js";
+import { SwearJar, GUARDS, addFamilies, dropFamily } from "./lib/swearjar.js";
 import { loadAddons, hooksFor } from "./lib/addons.js";
 import { GAMES as STAT_GAMES, EXTRAS as STAT_EXTRAS } from "./lib/stats.js";
 import { ACHIEVEMENTS, PLAYED, VALUES as ACH_VALUES } from "./lib/achievements.js";
@@ -67,19 +68,19 @@ export default definePluginEntry({
     const parlor = makeParlor({ file: path.join(dir, "parlor.json"),
       bomb: { minSeconds: cfg.bomb?.minSeconds, maxSeconds: cfg.bomb?.maxSeconds, cooldownMs: secs(cfg.bomb?.cooldownSeconds), cmd: String(cfg.commandPrefix ?? "`") },
       roulette: { cooldownMs: secs(cfg.roulette?.cooldownSeconds), jamChance: cfg.roulette?.jamChance, misfireChance: cfg.roulette?.misfireChance, slipChance: cfg.roulette?.slipChance },
-      twentyq: { maxQuestions: cfg.twentyQuestions?.maxQuestions } });
+      twentyq: { maxQuestions: cfg.twentyQuestions?.maxQuestions, keep: keepLive(path.join(dir, "live-20q.json")) } });
     // a duck you befriended may help with your bomb (it pecks out one harmless wire, once a bomb)
     parlor.bomb.allies = (n) => outdoor.ducks.friendsOf(n);
     const stories = new Campaigns({ file: path.join(dir, "stories.json") });
-    const duels = new Duels({ file: path.join(dir, "duels.json"), cmd: String(cfg.commandPrefix ?? "`") });
-    const rps = new Rps({ file: path.join(dir, "rps.json"), cmd: String(cfg.commandPrefix ?? "`") });
-    const numbers = new NumberGame({ file: path.join(dir, "numbers.json"), cmd: String(cfg.commandPrefix ?? "`") });
+    const duels = new Duels({ file: path.join(dir, "duels.json"), keep: keepLive(path.join(dir, "live-duels.json")), cmd: String(cfg.commandPrefix ?? "`") });
+    const rps = new Rps({ file: path.join(dir, "rps.json"), keep: keepLive(path.join(dir, "live-rps.json")), cmd: String(cfg.commandPrefix ?? "`") });
+    const numbers = new NumberGame({ file: path.join(dir, "numbers.json"), keep: keepLive(path.join(dir, "live-numbers.json")), cmd: String(cfg.commandPrefix ?? "`") });
     const bingo = new Bingo({ file: path.join(dir, "bingo.json"), cmd: String(cfg.commandPrefix ?? "`"), roundMs: Number(cfg.bingoHours) > 0 ? Number(cfg.bingoHours) * 3600_000 : 0 });
     // word chain checks words against a list on the server (words.txt in the data folder, or
     // cfg.wordList); only without one does it ask an online dictionary
     const wordList = wordListLookup(cfg.wordList || path.join(dir, "words.txt"));
     if (wordList?.has) words.isWord = wordList.has; // Wordle turns away guesses that aren't words
-    const chain = new WordChain({ file: path.join(dir, "chain.json"), words: WORDS, cmd: String(cfg.commandPrefix ?? "`"), ...(wordList ? { lookup: wordList } : {}) });
+    const chain = new WordChain({ file: path.join(dir, "chain.json"), keep: keepLive(path.join(dir, "live-chain.json")), words: WORDS, cmd: String(cfg.commandPrefix ?? "`"), ...(wordList ? { lookup: wordList } : {}) });
     const streaks = new Streaks({ file: path.join(dir, "streaks.json"), timeZone: cfg.timeZone || HERE });
     const extras = new Counters({ file: path.join(dir, "extras.json") });
     const titles = new CustomTitles({ file: path.join(dir, "titles.json"), clean: cleanKickLine });
@@ -180,7 +181,7 @@ export default definePluginEntry({
     trivia.cmd = prefix;
     words.cmd = prefix;
     function startWord(chan, kind, by) {
-      if (chain.get?.(chan)) return { ok: false, message: "Finish the word chain that's going first." };
+      if (chain.awake?.(chan)) return { ok: false, message: "Finish the word chain that's going first." };
       const r = words.start({ chan, kind, by });
       // the helper comes in for tiles while a Wordle runs (not awaited: the answer goes out at once)
       if (r.ok && words.game(chan)?.kind === "wordle" && needHelper(chan) && helperReady())
@@ -245,7 +246,7 @@ export default definePluginEntry({
     const CATEGORIES = {
       games: { title: "Games", list: ["trivia", "words (wordle, hangman, unscramble)", "madlib", "gtn", "chain", "bingo", "20q", "stories", "blackjack", "slots", "roulette", "bomb", "duel", "rps", "dice"] },
       outdoors: { title: "Outdoors", list: ["fish", "ducks", "snowball"] },
-      fun: { title: "Fun", list: ["8ball", "wtfw", "polls", "jar"] },
+      fun: { title: "Fun", list: ["8ball", "wtfw", "jar"] },
       progress: { title: "Progress", list: ["achievements", "levels"], tail: ` ${"`"}scores shows a game's leaderboard.` },
     };
     const CATEGORY_ALIAS = { game: "games", play: "games", outside: "outdoors", outdoor: "outdoors", nature: "outdoors", silly: "fun", misc: "fun",
@@ -272,18 +273,18 @@ export default definePluginEntry({
       snowball: `${p_}snowball nick throws one (or /me throws a snowball at nick). Get hit, and you have 30 seconds to throw it back: ${p_}snowball back, /me throws it back, or just say throw it back (or yellow back). ` +
         `${p_}snowball yellow nick, if you must. ${p_}throw nick a rock throws anything else (or /me throws a rock at nick). ${p_}snowstats for the weekly board, or ${p_}snowstats nick.`,
       duel: `${p_}duel nick challenges someone to a quick draw: they say accept, I call ready, steady, then DRAW, and the first to say draw (or bang) wins. Draw early and you shoot your own foot. Challenge me and I accept at once and draw a second or two after DRAW. Either of you can ${p_}stop a challenge before it's accepted. ` +
-        `${p_}duel bomb nick is a bomb duel: take turns cutting wires by saying a colour; a dud hands it over, one wire defuses it (you win), one sets it off (you lose), and running out your turn sets it off in your hands. ${p_}duelstats.`,
+        `${p_}duel bomb nick is a bomb duel: take turns cutting wires by saying a colour; a dud hands it over, one wire defuses it (you win), and one sets it off (you lose). Wander off and it waits; either of you can cut. Challenges keep for days. ${p_}duelstats.`,
       bingo: `Channel bingo: ${p_}bingo deals one hidden card of 16 everyday phrases for the whole channel. Just chat; when someone says one, its square turns over quietly. ` +
         `A full row, column or diagonal and the channel wins together; the card stays until it's won. ${p_}bingo card shows what's found and the closest line, ${p_}bingo phrases lists them all, ${p_}bingo suggest a phrase. ` +
         `Owners: ${p_}bingo add, remove, accept or reject. Game commands and my own lines never count, and each person finds at most one square every few minutes. ` +
         `A win pays 10 slots credits to everyone on the line and 15 to the star (up to 50 a day).`,
-      chain: `Word chain: ${p_}chain starts one (${p_}chain 30 for 30 seconds a word). Each word starts with the last letter of the one before; just type one word. ` +
-        `No repeats, nobody twice in a row, and it has to be a real word. ${p_}chain stop, ${p_}chainstats.`,
+      chain: `Word chain: ${p_}chain starts one (${p_}chain 30 for 30 seconds a word), alone or with others. Each word starts with the last letter of the one before; just type one word. ` +
+        `No repeats, real words only, and take turns once two of you play. When nobody has a word it takes a rest, and ${p_}chain picks it up again, even days later. ${p_}chain stop, ${p_}chainstats.`,
       streak: `Playing any game on a day keeps your daily streak going, and every day played is worth a little XP. ${p_}streak, or ${p_}streak nick.`,
       title: `From level ${TITLE_LEVEL} you can pick your own title: ${p_}title and up to 30 characters (friendly, no links). ${p_}title off goes back to the usual one.`,
       birthday: `${p_}birthday March 14 adds yours (only if you want); on the day I'll say happy birthday once you're around. ${p_}birthday off removes it, ${p_}birthdays lists the next month's.`,
       gtn: `Guess the number. ${p_}gtn picks a number from 1 to 100 (${p_}gtn 1000 for a bigger range), and anyone guesses by typing a number: I say higher or lower, and what range is left. ` +
-        `${p_}gtn warm (or ${p_}warmer) is warmer or colder instead, compared with the last guess. ${p_}gtn stop gives up; ${p_}gtnstats, or ${p_}gtnstats nick. I don't know the number either until it's over.`,
+        `${p_}gtn warm (or ${p_}warmer) is warmer or colder instead, compared with the last guess. It waits for days if you wander off: ${p_}gtn 50 guesses in one that's waiting. ${p_}gtn stop gives up; ${p_}gtnstats, or ${p_}gtnstats nick. I don't know the number either until it's over.`,
       dice: `${p_}roll 2d6+3 rolls dice (${p_}roll d20, ${p_}roll 1-100 for a number; plain ${p_}roll is one six-sided die). ${p_}flip flips a coin.`,
       // a getter: add-ons may add symbols after this is made
       // (a setter turns it into a plain value, so an add-on's help or helpExtra for slots still works)
@@ -299,7 +300,7 @@ export default definePluginEntry({
         `A hand left alone for two minutes stands. Feeling crooked? ${p_}bj peek, once a hand: half the time you see my face-down card, half the time I catch you and the hand is forfeit. ${p_}bj hand shows yours, ${p_}bj board.`,
       wtfw: `${p_}wtfw and a place (a city, and its state or country) is the weather, the cheeky way: loud, sarcastic and a little rude (a mild swear, nothing crude), with real numbers. A US ZIP code works too. It remembers your place (or ${p_}wtfw set place just to save it), so ${p_}wtfw alone does it again. ${p_}wtffw is the full explicit version: swearing, crude jokes and innuendo. ${cfg.wtfwSignature?.nick ? ` Add "${cfg.wtfwSignature.nick} style" (${p_}wtffw ${cfg.wtfwSignature.nick}, or ${p_}wtfw Fargo ${cfg.wtfwSignature.nick} style) to have it told the way ${cfg.wtfwSignature.nick} would.` : ""} Other styles on request: add one after the place (${p_}wtffw Fargo drunk): ${wtfw.styleNames().join(", ")}. ${p_}wtfw for nick (or ${p_}wtfw nick) does someone else's weather, if they've saved a place.`,
       "8ball": `${p_}8ball and a yes or no question asks the magic 8-ball, like ${p_}8ball will it snow tomorrow? ${p_}fortune cracks open a fortune cookie.`,
-      rps: `Rock paper scissors. ${p_}rps rock (or paper, or scissors) plays me on the spot. ${p_}rps nick challenges someone: you both send me your throw in a private message (${p_}rps rock), so neither of you sees the other's, and I tell the channel who won. ${p_}rps stop (or ${p_}stop) calls it off; ${p_}rpsstats, or ${p_}rpsstats nick.`,
+      rps: `Rock paper scissors. ${p_}rps rock (or paper, or scissors) plays me on the spot. ${p_}rps nick challenges someone: you both send me your throw in a private message (${p_}rps rock), so neither of you sees the other's, and I tell the channel who won. It keeps for 3 days. ${p_}rps stop (or ${p_}stop) calls it off; ${p_}rpsstats, or ${p_}rpsstats nick.`,
       jar: `Every cuss said in the channel goes in the swear jar, priced by how strong it is: 5 cents for a heck (or an elf swear, in December), 50 cents for an f-word, a dollar for the worst. ${p_}jar for the total and what it could buy, ${p_}jar me or ${p_}jar nick for one person, ${p_}jar top for the board, ${p_}jar words for the channel's favourites, ${p_}jar word shit for one word, ${p_}jar prices for the price list. ` +
         `${p_}jar spend buys the biggest thing the jar can afford (from $5): owners just do it, anyone else starts a vote, and two more ${p_}jar yes within two minutes. ${p_}jar receipts lists what's been bought and stolen. ` +
         `${p_}jar steal tries to swipe some (once an hour): get caught and you pay double back, and watch out for duck friends keeping watch. A clean getaway also pays a slots credit for every 5 cents (up to 50 a day). ` +
@@ -383,7 +384,7 @@ export default definePluginEntry({
     const jarAsked = new Map(); // chan -> when the jar was last asked something
     function channelBusy(chan) {
       const k = low(chan);
-      return Boolean(parlor.bomb.get(chan) || addons.first("busy", chan) || duels.get(chan) || rps.get(chan) || numbers.get(chan) || chain.get(chan) || triviaClocks.has(k) || outdoor.ducks.here(chan) || outdoor.fish.waiting(chan) ||
+      return Boolean(parlor.bomb.get(chan) || addons.first("busy", chan) || duels.awake(chan) || numbers.awake(chan) || chain.awake(chan) || triviaClocks.has(k) || outdoor.ducks.here(chan) || outdoor.fish.waiting(chan) ||
         (relayed.get(k) ?? []).length || Date.now() - (lastGameCmd.get(k) ?? 0) < 45_000);
     }
     // a typed command one letter off ("`fsih", "`snowbal") is taken as the one it's closest to, and
@@ -583,9 +584,9 @@ export default definePluginEntry({
           if (madlibs.game(chan)) return say(madlibs.stop(chan));
           if (trivia.openIn?.(chan)) stopTriviaClock(chan);
           if (trivia.openIn?.(chan)) return say(`Trivia stopped. ${trivia.reveal(chan).message.replace(/^Nobody got it\. /, "")}`);
-          if (parlor.twentyq.game(chan)) return say(parlor.twentyq.stop(chan));
-          if (numbers.get(chan)) return say(numbers.stop(chan, nick));
-          if (chain.get(chan)) return say(chain.stop(chan, nick));
+          if (parlor.twentyq.awake(chan)) return say(parlor.twentyq.stop(chan)); // (one that's only waiting has its own stop)
+          if (numbers.awake(chan)) return say(numbers.stop(chan, nick));
+          if (chain.awake(chan)) return say(chain.stop(chan, nick));
           // the rest: only what's yours to call off
           // (one at a time: calling off a match leaves your fishing line in)
           for (const [f, ok] of [[() => rps.cancel(chan, nick), on("rps")], [() => duels.cancel(chan, nick), on("duels")], [() => outdoor.fish.stopLine(chan, nick), on("fishing")]]) {
@@ -907,7 +908,7 @@ export default definePluginEntry({
         case "duel": case "quickdraw": case "challenge": {
           if (!on("duels") || !/^[#&]/.test(String(chan))) return on("duels") ? { reply: "Duels happen in a channel." } : null;
           { const st = /^(?:stats|scores|board)(?:\s+@?(\S+))?$/i.exec(rawArg.trim()); if (st) return say(duels.stats(st[1] || nick)); }
-          if (/^(?:stop|end|quit|cancel)$/.test(arg)) return { reply: `A duel ends when it's fought: ${prefix}decline turns one down, and one nobody answers runs out by itself.` };
+          if (/^(?:stop|end|quit|cancel)$/.test(arg)) return { reply: `A duel ends when it's fought: ${prefix}decline turns one down, and one nobody answers goes away in a few days.` };
           if (/^bomb$/i.test(rawArg.trim())) return { reply: `Duel whom? ${prefix}duel bomb and a nick.` };
           const bomb = /^bomb\s+/i.test(rawArg) && on("bomb");
           const t = rawArg.replace(/^bomb\s+/i, "").replace(/^@/, "").split(/\s+/)[0];
@@ -918,7 +919,7 @@ export default definePluginEntry({
         }
         case "accept": case "decline": {
           if (duels.role(chan, nick) !== "invited") return { reply: "Nobody has challenged you to a duel." };
-          return duelResult(chan, duels.answer({ chan, nick, yes: name === "accept" }), say);
+          return duelResult(chan, duels.answer({ chan, nick, yes: name === "accept", present: (x) => present(chan, x) }), say);
         }
         case "duelstats": case "duelscores": return on("duels") ? say(duels.stats(rawArg || nick)) : null;
         // ---- channel bingo: one hidden card for the channel ----
@@ -987,6 +988,7 @@ export default definePluginEntry({
           if (/^(?:stop|giveup|give\s+up|quit|end)$/.test(arg)) { const r = numbers.stop(chan, nick); return r ? say(r) : { reply: "There's no number game going here." }; }
           if (!/^[#&]/.test(String(chan))) return { reply: "The number game is played in a channel." };
           const warm = ["warmer", "hotcold"].includes(name) || /\b(?:warm|warmer|hot|cold|colder|hotcold)\b/.test(arg);
+          if (/^\d{1,6}$/.test(arg) && numbers.get(chan)) return numberResult(numbers.guess({ chan, nick, text: arg }), say); // one that's waiting: a guess
           const r = numbers.start({ chan, by: nick, max: Number(/\b(\d+)\b/.exec(arg)?.[1] ?? 100), mode: warm ? "warm" : "hilo" });
           return r.ok ? say(r) : { reply: r.message };
         }
@@ -1365,10 +1367,10 @@ const NOT_PLAY = new Set(["help", "stop", "giveup", "close", "reveal", "rules", 
       // duels: accept or decline, draw, or cut a wire, without the prefix
       const role = /^[#&]/.test(String(chan)) && !text.trimStart().startsWith(prefix) ? duels.role(chan, line.nick) : null;
       // only a plain yes ("yes!", "bring it on", "you're on"), not any line that starts with "ok" or "sure"
-      if (role === "invited" && /^(?:i\s+)?(?:accepts?|yes|yeah|yep|ok(?:ay)?|sure|bring\s+it(?:\s+on)?|you'?re\s+on|let'?s\s+(?:go|do\s+(?:it|this))|fine|i'?m\s+in|game\s+on)(?:[\s,]+(?:then|i\s+accept|let'?s\s+go|bring\s+it(?:\s+on)?))?\W*$/i.test(bareAll)) text = `${prefix}accept`;
-      else if (role === "invited" && /^(?:declines?|no|nope|nah|pass|no\s+thanks?)\W*$/i.test(bareAll)) text = `${prefix}decline`;
+      if (role === "invited" && duels.get(chan) && /^(?:i\s+)?(?:accepts?|yes|yeah|yep|ok(?:ay)?|sure|bring\s+it(?:\s+on)?|you'?re\s+on|let'?s\s+(?:go|do\s+(?:it|this))|fine|i'?m\s+in|game\s+on)(?:[\s,]+(?:then|i\s+accept|let'?s\s+go|bring\s+it(?:\s+on)?))?\W*$/i.test(bareAll)) text = `${prefix}accept`;
+      else if (role === "invited" && duels.get(chan) && /^(?:declines?|no|nope|nah|pass|no\s+thanks?)\W*$/i.test(bareAll)) text = `${prefix}decline`;
       else if (role === "drawing" && /^(?:draws?|bang+|fires?|pew+|shoots?|\*?draws?\s+(?:and\s+fires?|(?:his|her|their|my)\s+(?:gun|pistol|revolver)))\W*$/i.test(bareAll)) text = `${prefix}draw`;
-      else if (role === "cutting") {
+      else if (role === "cutting" && duels.awake(chan)) {
         const w = /^\s*(?:cuts?\s+)?(?:the\s+)?([a-z]+)(?:\s+(?:wire|one))?\s*[.!]*\s*$/i.exec(bareAll);
         if (w && duels.get(chan).wires.includes(w[1].toLowerCase())) text = `${prefix}cut ${w[1]}`;
       }
@@ -1523,7 +1525,7 @@ const NOT_PLAY = new Set(["help", "stop", "giveup", "close", "reveal", "rules", 
             `Tell it as the host in one short message under 200 characters: this game text word for word, plus a few words of your own if you like. The clock is paused until it's out. "${r.message}"`;
         }
       }
-      if (featureOn(cfg, chan, "twentyQuestions") && parlor.twentyq.game(chan) && looksLikeQuestion(text))
+      if (featureOn(cfg, chan, "twentyQuestions") && parlor.twentyq.awake(chan) && looksLikeQuestion(text))
         return "[20 questions] A game of 20 Questions is open. If this line is a yes or no question for it, check it with twenty_q_ask; " +
           "if it names one specific thing as a guess (\"is it a cat?\"), use twenty_q_guess; if it's just chat, answer normally or NO_REPLY.";
       if (featureOn(cfg, chan, "madlibs") && madlibs.looksLikeWord(chan, text))
@@ -1942,6 +1944,7 @@ const NOT_PLAY = new Set(["help", "stop", "giveup", "close", "reveal", "rules", 
       // a hand that stood on its own is posted even where blackjack has since been switched off
       guard("blackjack", () => { for (const x of blackjack.tick()) bjResult(x); });
       guard("number", () => { for (const x of numbers.tick()) if (featureOn(cfg, x.chan, "numbers")) numbersEnded(x); });
+      guard("20 questions", () => parlor.twentyq.tick());
       guard("word chain", () => { for (const x of chain.tick()) if (featureOn(cfg, x.chan, "wordChain")) endedOnOwn(x, "word chain"); });
       guard("bingo", () => { for (const x of bingo.tick()) if (featureOn(cfg, x.chan, "bingo") && aroundFor(x.chan, 10 * 60_000).length) endedOnOwn(x, "bingo"); });
       guard("add-on", () => addons.all("tick")); // add-ons' own clocks (run out, wander in...)
@@ -2760,7 +2763,7 @@ This is a private message with ${dm}.` } : undefined;
         aroundFor, present, optedOut, channelBusy,
         // what's taking bare numbers as answers here right now, if anything
         jarLocked: () => jar.lockedFor(),
-        numbersTaken: (chan) => (numbers.get(chan) ? "Guess the number" : polls.open(chan) ? "A poll" : ""), tooQuietForWild, hasPlayed,
+        numbersTaken: (chan) => (numbers.awake(chan) ? "Guess the number" : polls.open(chan) ? "A poll" : ""), tooQuietForWild, hasPlayed,
         playedRecently: (nick, days) => streaks.recent(nick, days),
         lastGameCmdAt: (chan) => lastGameCmd.get(low(chan)) ?? 0,
         speak, postPlain, ensureSent, rememberRelay, holdClocks, clockResult, botMoveTell,
@@ -2768,11 +2771,13 @@ This is a private message with ${dm}.` } : undefined;
         jarTotal: () => jar.state.total ?? 0, jarBuy: (by, cents, what) => jar.buy(by, cents, what),
         // and for taking the whole jar away and bringing (what's left of) it back
         jarTake: (by) => jar.takeAll(by),
-        jarWords: (list) => addFamilies(list),
+        jarWords: (list) => addFamilies(list), jarUnword: (root) => dropFamily(root),
         // a word of its own: whether it's an ordinary dictionary word (null: no word list here)
         isWord: (w) => (wordList?.has ? wordList.has(low(w)) : null),
         // something in someone's creel ({ name, lbs, junk } or null), and taking it out for good
         creelFind: (nick, what) => outdoor.fish.find(nick, what), creelLose: (nick, what) => outdoor.fish.lose(nick, what),
+        // moving one between people (a trade): out of one creel, into another
+        creelTake: (nick, item) => outdoor.fish.take(nick, item), creelPut: (nick, item, from) => outdoor.fish.put(nick, item, from),
         duckRaise: (chan) => outdoor.ducks.raise(chan), gullSmack: (chan, nick, how) => outdoor.fish.smack(chan, nick, how),
         jarPut: (by, cents, what) => jar.put(by, cents, what),
         // where people saved themselves with wtfw ({ name, lat, lon, cc, tz? }), and finding a place

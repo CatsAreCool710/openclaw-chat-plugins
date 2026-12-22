@@ -22,12 +22,15 @@ const shuffle = (xs, rand) => { const a = [...xs]; for (let i = a.length - 1; i 
 
 export class Duels {
   constructor({ file, rand = Math.random, now = () => Date.now(), acceptMs = 90_000, drawMinMs = 2_000, drawMaxMs = 6_000, drawWindowMs = 20_000, steadyMs = 2_000,
-    turnMs = 35_000, cooldownMs = 30_000, cmd = "`" } = {}) {
-    Object.assign(this, { file, rand, now, acceptMs, drawMinMs, drawMaxMs, drawWindowMs, steadyMs, turnMs, cooldownMs, cmd });
+    turnMs = 35_000, keepMs = 3 * 86_400_000, wakeMs = 10 * 60_000, keep = null, cooldownMs = 30_000, cmd = "`" } = {}) {
+    Object.assign(this, { file, rand, now, acceptMs, drawMinMs, drawMaxMs, drawWindowMs, steadyMs, turnMs, keepMs, wakeMs, keep, cooldownMs, cmd });
     try { this.state = JSON.parse(fs.readFileSync(file, "utf8")); } catch { this.state = {}; }
     this.state.quickdraw ??= {};
     this.state.bombduel ??= {};
-    this.live = new Map(); // chan -> a duel
+    this.live = keep?.load() ?? new Map(); // chan -> a duel
+    // (a quick draw can't carry on across a restart; challenges and bomb duels can)
+    for (const [k, d] of this.live) if (d.kind === "quick" && d.stage !== "invite") this.live.delete(k);
+    this.state.waiting ??= []; // challenges nobody's answered yet: they keep, and don't hold anything up
     this.last = new Map();
   }
   save() {
@@ -39,6 +42,9 @@ export class Duels {
   #qd(nick) { const s = this.state.quickdraw, k = low(nick); s[k] ??= { nick, wins: 0, losses: 0, early: 0, fastest: null }; s[k].nick = nick; return s[k]; }
   #bd(nick) { const s = this.state.bombduel, k = low(nick); s[k] ??= { nick, wins: 0, losses: 0, wires: 0 }; s[k].nick = nick; return s[k]; }
   get(chan) { return this.live.get(low(chan)) ?? null; }
+  // going on right now (not a bomb duel that's waiting for someone to come back)
+  awake(chan) { const d = this.get(chan); return Boolean(d && !(d.slow && this.now() - d.slow > this.wakeMs)); }
+  #waiting(chan, nick) { return this.state.waiting.findLast((d) => low(d.chan) === low(chan) && low(d.b) === low(nick)) ?? null; }
   // the clock stands still while the bot is telling a move: the invite, the countdown to DRAW (never
   // DRAW itself, which is a reaction test) and a bomb duel's turn
   shift(chan, ms) {
@@ -50,8 +56,15 @@ export class Duels {
   }
   // a challenge not yet answered can be called off by either side; once it's on, it's on
   cancel(chan, nick) {
-    const d = this.get(chan);
-    if (!d || ![low(d.a), low(d.b)].includes(low(nick))) return null;
+    const d = this.get(chan), mine = (x) => [low(x.a), low(x.b)].includes(low(nick));
+    if (!d || !mine(d)) {
+      const i = this.state.waiting.findIndex((x) => low(x.chan) === low(chan) && mine(x));
+      if (i < 0) return null;
+      const [x] = this.state.waiting.splice(i, 1);
+      this.save();
+      return { ok: true, message: `${nick} calls off the ${x.kind === "bomb" ? "bomb duel" : "duel"} between ${x.a} and ${x.b}.` };
+    }
+    if (d.slow) { this.live.delete(low(chan)); return { ok: true, message: `${nick} calls off the bomb duel between ${d.a} and ${d.b}. Nobody wins.` }; }
     if (d.stage !== "invite") return { ok: false, quiet: true, message: `No backing out now, ${nick}: the ${d.kind === "bomb" ? "bomb duel" : "duel"} is on.` };
     this.live.delete(low(chan));
     return { ok: true, message: `${nick} calls off the ${d.kind === "bomb" ? "bomb duel" : "duel"} between ${d.a} and ${d.b}.` };
@@ -59,11 +72,11 @@ export class Duels {
   // in the duel and it's live: what their plain words mean right now
   role(chan, nick) {
     const d = this.get(chan);
-    if (!d) return null;
+    if (!d || (d.stage !== "invite" && ![low(d.a), low(d.b)].includes(low(nick)))) return this.#waiting(chan, nick) && !d ? "invited" : null;
     const me = low(nick);
     if (d.stage === "invite" && low(d.b) === me) return "invited";
     if (d.kind === "quick" && (d.stage === "steady" || d.stage === "live") && (low(d.a) === me || low(d.b) === me)) return "drawing";
-    if (d.kind === "bomb" && d.stage === "live" && low(d.holder) === me) return "cutting";
+    if (d.kind === "bomb" && d.stage === "live" && (low(d.holder) === me || (d.slow && [low(d.a), low(d.b)].includes(me)))) return "cutting";
     return null;
   }
 
@@ -75,6 +88,7 @@ export class Duels {
     const vsBot = Boolean(botNick && low(t) === low(botNick));
     if (!vsBot && present && !present(t)) return { ok: false, quiet: true, message: `${t} hasn't said anything here lately.` };
     const old = this.get(chan);
+    if (old && old.slow && !this.awake(chan)) return { ok: false, quiet: true, message: `${old.a} and ${old.b} left a bomb duel unfinished here, ${old.holder}'s cut: ${andList(old.wires.filter((w) => !old.cut.includes(w)))}. ${this.cmd}cut one, or either of them can ${this.cmd}stop it.` };
     if (old) return { ok: false, quiet: true, message: `There's already a ${old.kind === "bomb" ? "bomb duel" : "duel"} going here, ${old.a} against ${old.b}.` };
     const wait = this.cooldownMs - (this.now() - (this.last.get(low(from)) ?? -Infinity));
     if (wait > 0) return { ok: false, quiet: true, message: `${from}, catch your breath first. ${Math.ceil(wait / 1000)} seconds.` };
@@ -86,12 +100,18 @@ export class Duels {
       return { ok: true, vsBot: true, message: `${from} challenges me to a ${name}, and I accept! ${r.message.replace(/^\S+ accepts! /, "")}` };
     }
     const how = kind === "bomb"
-      ? `How it works: take turns cutting a wire by saying its colour. One defuses it and wins, one sets it off and loses, the rest pass it over. ${Math.round(this.turnMs / 1000)} seconds a turn.`
+      ? `How it works: take turns cutting a wire by saying its colour. One defuses it and wins, one sets it off and loses, the rest pass it over.`
       : "How it works: I say Ready, then Steady, then DRAW. The first to say draw after DRAW wins. Say it before DRAW and you shoot your own foot.";
-    return { ok: true, message: `${from} challenges ${t} to a ${name}! ${how} ${t}, say accept (or decline) within ${Math.round(this.acceptMs / 1000)} seconds.` };
+    return { ok: true, message: `${from} challenges ${t} to a ${name}! ${how} ${t}, say accept (or decline). No rush: it keeps for ${Math.round(this.keepMs / 86_400_000)} days.` };
   }
-  answer({ chan, nick, yes }) {
-    const d = this.get(chan);
+  answer({ chan, nick, yes, present }) {
+    let d = this.get(chan);
+    if (!d || (d.stage === "invite" && low(d.b) !== low(nick))) {
+      const w = this.#waiting(chan, nick);
+      if (w && d) return { ok: false, quiet: true, message: `Let them finish first, ${nick}. ${w.a}'s challenge keeps.` };
+      if (w && yes && w.kind === "quick" && present && !present(w.a)) return { ok: false, quiet: true, message: `${w.a} isn't around to shoot at right now, ${nick}. The challenge keeps: accept when you're both here.` };
+      if (w) { this.state.waiting.splice(this.state.waiting.indexOf(w), 1); this.save(); this.live.set(low(chan), d = w); }
+    }
     if (!d || d.stage !== "invite" || low(d.b) !== low(nick)) return { ok: false, quiet: true, message: "Nobody has challenged you to a duel." };
     if (!yes) { this.live.delete(low(chan)); return { ok: true, message: `${d.b} declines. ${d.a} will have to find someone braver.` }; }
     if (d.kind === "quick") {
@@ -104,7 +124,7 @@ export class Duels {
     const holder = this.rand() < 0.5 ? d.a : d.b;
     Object.assign(d, { stage: "live", wires, cut: [], good: order[0], bad: order[1], holder, deadline: this.now() + this.turnMs });
     return { ok: true, message: `${d.b} accepts! The bomb has ${n} wires: ${andList(wires)}. One defuses it, one sets it off, and the rest hand it over. ` +
-      `${holder} goes first: cut one by saying its colour, within ${Math.round(this.turnMs / 1000)} seconds.` };
+      `${holder} goes first: cut one by saying its colour.` };
   }
 
   // quick draw: "draw" or "bang"
@@ -131,6 +151,7 @@ export class Duels {
   cut({ chan, nick, color }) {
     const d = this.get(chan);
     if (!d || d.kind !== "bomb" || d.stage !== "live") return null;
+    if (d.slow && low(nick) !== low(d.holder) && [low(d.a), low(d.b)].includes(low(nick))) d.holder = nick; // they've been gone a while: the turn can be taken
     if (low(nick) !== low(d.holder)) return { ok: false, quiet: true, message: `It's ${d.holder}'s turn, ${nick}.` };
     const c = low(String(color ?? "").trim().replace(/^(?:cut\s+)?(?:the\s+)?/i, "").replace(/[.!?]+$/, "").replace(/\s+(wire|one)$/i, ""));
     const left = d.wires.filter((w) => !d.cut.includes(w));
@@ -140,10 +161,10 @@ export class Duels {
     this.#bd(me).wires++;
     if (c === d.good) return this.#end(d, me, them, `${me} cuts the ${c} wire, and the bomb goes quiet. Defused! ${me} wins the bomb duel against ${them}.`);
     if (c === d.bad) return this.#end(d, them, me, `${me} cuts the ${c} wire. BOOM! ${them} wins the bomb duel.`, me);
-    d.holder = them;
+    d.holder = them; d.slow = null;
     d.deadline = this.now() + this.turnMs;
     this.save();
-    return { ok: true, message: `${me} cuts the ${c} wire. Nothing. The bomb goes to ${them}: ${andList(d.wires.filter((w) => !d.cut.includes(w)))} left. ${Math.round(this.turnMs / 1000)} seconds, ${them}.` };
+    return { ok: true, message: `${me} cuts the ${c} wire. Nothing. The bomb goes to ${them}: ${andList(d.wires.filter((w) => !d.cut.includes(w)))} left. Your cut, ${them}.` };
   }
   #end(d, winner, loser, message, blownUp = null) {
     this.live.delete(low(d.chan));
@@ -172,7 +193,12 @@ export class Duels {
           continue;
         }
       }
-      if (d.stage === "invite" && now > d.deadline) { this.live.delete(k); posts.push({ chan: d.chan, text: `${d.b} didn't answer ${d.a}'s challenge. Nobody duels today.` }); continue; }
+      if (d.stage === "invite" && now > d.deadline) { 
+        this.live.delete(k); // out of the way, still open to answer
+        this.state.waiting = [...this.state.waiting.filter((x) => !(low(x.chan) === low(d.chan) && low(x.a) === low(d.a) && low(x.b) === low(d.b))), { ...d, at: now }].slice(-20);
+        this.save();
+        continue;
+      }
       if (d.kind === "quick") {
         if (d.stage === "steady" && d.steadyAt && now >= d.steadyAt) {
           d.steadyAt = null;
@@ -186,11 +212,16 @@ export class Duels {
           posts.push({ chan: d.chan, text: `Nobody fires. ${d.a} and ${d.b} stand there until it gets awkward, then go home.` });
         }
       } else if (d.stage === "live" && now > d.deadline) {
+        // nobody loses for being away: it waits, and either of them can pick it up
         const me = d.holder, them = low(me) === low(d.a) ? d.b : d.a;
-        const r = this.#end(d, them, me, `${me} took too long, and the bomb goes off in their hands. BOOM! ${them} wins the bomb duel.`, me);
-        posts.push({ chan: d.chan, text: r.message, boom: me });
+        if (!d.slow) {
+          d.slow = now;
+          posts.push({ chan: d.chan, text: `${me} freezes with the cutters in hand, so the bomb waits. ${me} can cut any time, or ${them} can take the turn: ${andList(d.wires.filter((w) => !d.cut.includes(w)))} left.` });
+        } else if (now - d.slow > this.keepMs) this.live.delete(k);
       }
     }
+    if (this.state.waiting.some((d) => now - d.at > this.keepMs)) { this.state.waiting = this.state.waiting.filter((d) => now - d.at <= this.keepMs); this.save(); }
+    this.keep?.save(this.live);
     return posts;
   }
 
@@ -206,7 +237,9 @@ export class Duels {
     const k = low(nick);
     const had = Boolean(this.state.quickdraw[k] || this.state.bombduel[k]);
     delete this.state.quickdraw[k]; delete this.state.bombduel[k];
-    if (had) this.save();
+    this.state.waiting = this.state.waiting.filter((d) => ![low(d.a), low(d.b)].includes(k));
+    for (const [c, d] of this.live) if ([low(d.a), low(d.b)].includes(k)) this.live.delete(c);
+    this.save();
     return had ? "duel stats" : "";
   }
 }

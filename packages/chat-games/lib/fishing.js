@@ -862,6 +862,22 @@ export class Fishing {
     const r = this.recent.get(low(p.nick));
     if (r && r.name === f.name && r.lbs === f.lbs && r.at === f.at) this.recent.delete(low(p.nick));
   }
+  // one exact thing from find() changing hands: out of a creel (their totals stay: they did catch it)
+  take(nick, item) {
+    const p = this.#s.players[low(cleanNick(nick))];
+    const i = p?.creel?.findIndex((f) => f.name === item?.name && f.lbs === item.lbs && f.at === item.at) ?? -1;
+    if (i < 0) return null;
+    const [f] = p.creel.splice(i, 1);
+    this.recent.delete(low(p.nick)); // (it can't be released from somebody else's creel)
+    this.store.save();
+    return f;
+  }
+  put(nick, item, from) {
+    const p = this.#p(nick);
+    p.creel.push({ ...item, from });
+    if (p.creel.length > this.creelMax) { const rest = p.creel.slice(0, -1); p.creel.splice(p.creel.indexOf(rest.reduce((a, b) => (b.lbs < a.lbs ? b : a))), 1); }
+    this.store.save();
+  }
   // something gone for good (used up by another game): what it was, or null
   lose(nick, what) {
     const f = this.find(nick, what);

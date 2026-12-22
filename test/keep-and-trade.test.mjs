@@ -1,0 +1,27 @@
+// A creel item moving between two people, and games kept across a restart.
+import fs from "node:fs"; import os from "node:os"; import path from "node:path";
+import { makeOutdoor } from "../packages/chat-games/lib/outdoor.js";
+import { keepLive } from "../packages/chat-games/lib/keep.js";
+import { Duels } from "../packages/chat-games/lib/duels.js";
+import { SwearJar, addFamilies, dropFamily } from "../packages/chat-games/lib/swearjar.js";
+let fails = 0; const ok = (c, l) => { console.log(`  ${c ? "OK " : "BAD"} ${l}`); if (!c) fails++; };
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "keep-"));
+const f = makeOutdoor({ file: path.join(dir, "o.json") }).fish;
+f.put("amy", { name: "trout", lbs: 5, at: 1 }, null); f.put("amy", { name: "trout", lbs: 2, at: 2 }, null);
+const one = f.find("amy", "trout");
+const got = f.take("amy", one); f.put("bob", got, "amy");
+ok(got.at === one.at && f.find("bob", "trout").from === "amy" && f.find("amy", "trout").at !== one.at, "exactly that one moved");
+ok(f.take("amy", one) === null, "it can't be taken twice");
+for (let i = 0; i < 40; i++) f.put("cat", { name: `boot ${i}`, lbs: 1 + i / 10, junk: true, at: i }, null);
+f.put("cat", { name: "tiny", lbs: 0.1, at: 99 }, "amy"); ok(f.find("cat", "tiny"), "a full creel keeps what just came in");
+const k = keepLive(path.join(dir, "k.json")); k.save(new Map([["#c", { s: new Set([1, 2]), m: new Map([["a", 1]]) }]]));
+const back = keepLive(path.join(dir, "k.json")).load().get("#c"); ok(back.s.has(2) && back.m.get("a") === 1, "Maps and Sets come back");
+fs.writeFileSync(path.join(dir, "k.json"), "{nope"); ok(keepLive(path.join(dir, "k.json")).load().size === 0, "a damaged file is an empty one");
+let t = 1e12; const mk = () => new Duels({ file: path.join(dir, "d.json"), keep: keepLive(path.join(dir, "ld.json")), now: () => t, cooldownMs: 0 });
+let d = mk(); d.challenge({ chan: "#c", from: "amy", target: "bob", kind: "bomb" }); d.answer({ chan: "#c", nick: "bob", yes: true }); d.tick();
+d = mk(); ok(d.get("#c")?.kind === "bomb" && d.get("#c").wires.length >= 5, "a bomb duel survives a restart");
+d.live.clear(); d.challenge({ chan: "#c", from: "amy", target: "bob" }); d.answer({ chan: "#c", nick: "bob", yes: true }); d.tick();
+d = mk(); ok(!d.get("#c"), "a quick draw doesn't");
+const jar = new SwearJar({ file: path.join(dir, "j.json") }); const pays = () => { const b = jar.state.players?.amy?.cents ?? 0; jar.heard("amy", "oh snarfblatt"); return (jar.state.players?.amy?.cents ?? 0) - b; };
+ok(pays() === 0, "an unknown word is free"); addFamilies([{ root: "snarfblatt", cents: 25, words: ["snarfblatt"] }]); ok(pays() === 25, "a new cuss costs"); dropFamily("snarfblatt"); ok(pays() === 0, "and stops costing once it's dropped");
+fs.rmSync(dir, { recursive: true, force: true }); console.log(fails ? `${fails} FAILED` : "keep and trade ok"); process.exit(fails ? 1 : 0);

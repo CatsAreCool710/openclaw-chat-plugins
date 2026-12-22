@@ -148,7 +148,9 @@ ok(x.lost && /That's all 3 questions: it was/.test(x.message), "out of questions
 Q.twentyq.start({ chan: "#c" });
 ok(/stopped after 0 questions\. It was/.test(Q.twentyq.stop("#c").message), "stop reveals it");
 Q.twentyq.start({ chan: "#c" }); t += 31 * 60_000;
-ok(!Q.twentyq.game("#c"), "an idle game ends on its own");
+ok(Q.twentyq.game("#c") && !Q.twentyq.awake("#c"), "left alone it waits");
+t += 8 * 86_400_000;
+ok(!Q.twentyq.game("#c"), "and goes after a week");
 ok(/^20 Questions wins: 1\. amy 1, 2\. bob 1|^20 Questions wins: 1\. bob 1, 2\. amy 1/.test(P.twentyq.scores().message), "wins board");
 
 console.log("forget");

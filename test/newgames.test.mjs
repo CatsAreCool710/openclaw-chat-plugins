@@ -59,13 +59,12 @@ ok(W.looksLikeWord("#c", "nest") && !W.looksLikeWord("#c", "apple") && !W.looksL
 known.nest = true;
 r = await W.play({ chan: "#c", nick: "amy", text: "nest" });
 ok(r.ok && r.message === "nest: next is T (1 word).", r.message);
-r = await W.play({ chan: "#c", nick: "amy", text: "tiger" });
-ok(!r.ok && /Let someone else go/.test(r.message), "nobody twice in a row");
 r = await W.play({ chan: "#c", nick: "bob", text: "tqzz" });
 ok(!r.ok && /isn't in my dictionary/.test(r.message), "not a word");
 r = await W.play({ chan: "#c", nick: "bob", text: "tiger" });
 ok(r.ok && /next is R \(2 words\)/.test(r.message), r.message);
 const before = lookups;
+ok(/Let someone else go/.test((await W.play({ chan: "#c", nick: "bob", text: "rabbit" })).message), "two playing: turns are shared");
 r = await W.play({ chan: "#c", nick: "amy", text: "rabbit" });
 r = await W.play({ chan: "#c", nick: "bob", text: "tiger" });
 ok(!r.ok && /already used/.test(r.message) && lookups === before + 1, "a repeat, and the dictionary answers are kept");
@@ -74,7 +73,10 @@ W.shift("#c", 5000);
 ok(W.get("#c").deadline === d0 + 5000, "the clock can be paused (shifted)");
 t += 21_000;
 const over = W.tick();
-ok(over.length === 1 && /Time's up: nobody found a word starting with T/.test(over[0].text) && /3 words, ending on rabbit from amy/.test(over[0].text), over[0]?.text);
+ok(over.length === 1 && /takes a rest at 3 words, ending on rabbit/.test(over[0].text) && !W.awake("#c") && !W.looksLikeWord("#c", "tent"), over[0]?.text);
+t += 3 * 86_400_000; ok(!W.tick().length && /back on at 3 words.*starts with T/.test(W.start({ chan: "#c", by: "amy" }).message) && W.awake("#c"), "picked up days later");
+known.tent = known.toe = true;
+{ const S = new WordChain({ words: ["penguin"], now: () => t, rand: () => 0, lookup: async () => true }); S.start({ chan: "#s", by: "amy" }); await S.play({ chan: "#s", nick: "amy", text: "nest" }); ok((await S.play({ chan: "#s", nick: "amy", text: "toe" })).ok, "alone, you can keep going"); }
 ok(/amy at word chain: 2 words played, longest chain 3/.test(W.stats("amy").message), W.stats("amy").message);
 ok(W.forget("amy") && !W.state.players.amy, "forget");
 

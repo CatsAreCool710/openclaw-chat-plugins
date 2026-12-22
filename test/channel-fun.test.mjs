@@ -77,10 +77,17 @@ ok(x.boom === "bob" && /BOOM! amy wins the bomb duel/.test(x.message), x.message
 D.challenge({ chan: C, from: "amy", target: "bob", kind: "bomb" }); roll(...Array(40).fill(0)); D.answer({ chan: C, nick: "bob", yes: true });
 t += 36_000;
 const tp = D.tick();
-ok(tp[0]?.boom === "amy" && /amy took too long/.test(tp[0].text), tp[0]?.text);
+ok(!tp[0]?.boom && /the bomb waits/.test(tp[0].text) && !D.tick().length, tp[0]?.text);
+t += 2 * 86_400_000; D.tick();
+ok(!D.awake(C) && D.role(C, "bob") === "cutting" && D.role(C, "cy") === null, "it waits for days, and either of them can cut");
+{ const y = D.get(C), dud2 = y.wires.find((w) => w !== y.good && w !== y.bad); x = D.cut({ chan: C, nick: "bob", color: dud2 }); ok(/bob cuts/.test(x.message) && /goes to amy/.test(x.message) && D.awake(C), "bob takes the turn: " + x.message); }
+t += 36_000; D.tick(); ok(D.cancel(C, "amy").ok && !D.get(C), "a waiting one can be called off");
 D.challenge({ chan: C, from: "amy", target: "bob" });
 t += 91_000;
-ok(/didn't answer/.test(D.tick()[0]?.text), "invite times out");
+ok(!D.tick().length && !D.get(C) && D.role(C, "bob") === "invited", "an unanswered challenge steps aside, still open");
+ok(D.answer({ chan: C, nick: "bob", yes: true, present: () => false }).quiet && D.role(C, "bob") === "invited", "not while the challenger's away");
+ok(/bob accepts/.test(D.answer({ chan: C, nick: "bob", yes: true, present: () => true }).message) && D.get(C)?.stage === "steady", "answered later, it's on");
+t += 60_000; D.tick(); D.tick(); t += 60_000; D.tick(); t += 60_000; D.tick(); ok(!D.get(C) && D.role(C, "bob") === null, "and over");
 
 console.log("hardcore bomb kicks");
 const pa = makeParlor({ file: path.join(dir, "parlor.json"), rand, now: () => t });

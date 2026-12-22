@@ -389,9 +389,9 @@ const norm = (s) => low(s).replace(/['\u2019]/g, "").replace(/[^a-z0-9 ]+/g, " "
 const forms = (w) => new Set([w, w.replace(/(?<=..)s$/, ""), w.replace(/(?<=..)es$/, "")]);
 const sameThing = (a, b) => { const fb = forms(b); return [...forms(a)].some((x) => fb.has(x)); };
 export class TwentyQ {
-  constructor(store, { rand = Math.random, now = () => Date.now(), maxQuestions = 20, idleMs = 30 * 60_000 } = {}) {
-    Object.assign(this, { store, rand, now, max: maxQuestions, idleMs });
-    this.games = new Map(); // chan -> { secret, names, cat, asked, by, at, final }
+  constructor(store, { rand = Math.random, now = () => Date.now(), maxQuestions = 20, idleMs = 7 * 86_400_000, wakeMs = 15 * 60_000, keep = null } = {}) {
+    Object.assign(this, { store, rand, now, max: maxQuestions, idleMs, wakeMs, keep });
+    this.games = keep?.load() ?? new Map(); // chan -> { secret, names, cat, asked, by, at, final }
   }
   #p(nick) {
     const s = this.store.state.twentyq;
@@ -405,11 +405,14 @@ export class TwentyQ {
     if (g && this.now() - g.at > this.idleMs) { this.games.delete(low(chan)); return null; }
     return g ?? null;
   }
+  // being played now, not just waiting for someone to come back to it
+  awake(chan) { const g = this.game(chan); return Boolean(g && this.now() - g.at < this.wakeMs); }
+  tick() { this.keep?.save(this.games); }
   // the secret, for keeping it out of the bot's lines while a game runs
   secretNames(chan) { return this.game(chan)?.names ?? []; }
   start({ chan, by, category }) {
     const g0 = this.game(chan);
-    if (g0) return { ok: false, message: this.#status(g0) };
+    if (g0) { g0.at = this.now(); return { ok: false, message: `${this.#status(g0)} Ask away.` }; }
     const want = CAT_ALIASES[low(category).trim()] ?? (THINGS[low(category).trim()] ? low(category).trim() : "");
     if (low(category).trim() && !want) return { ok: false, message: `I don't have that category. There's ${Object.keys(THINGS).join(", ")}, or leave it out and I'll pick.` };
     const cat = want || pickOne(Object.keys(THINGS), this.rand);
