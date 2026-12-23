@@ -71,7 +71,7 @@ export default definePluginEntry({
           description: "Remove saved notes, and what Honcho has learned, containing some words. People can remove things about themselves or notes they added; owners can remove any.",
           parameters: { type: "object", additionalProperties: false, properties: { match: { type: "string" } }, required: ["match"] },
           async execute(_id, p) {
-            const r = notes.forget({ match: p?.match, from, isAdmin: owner });
+            const r = notes.forget({ match: p?.match, from, isAdmin: owner, channel: Boolean(chanOf(tctx?.sessionKey)) });
             if (!honcho.on) return out(r);
             let extra = "";
             try {
@@ -89,8 +89,11 @@ export default definePluginEntry({
           description: "What you remember about the person asking: your saved notes about them and, if available, what Honcho has learned. Only ever about the asker.",
           parameters: { type: "object", additionalProperties: false, properties: {} },
           async execute() {
-            const mine = notes.read().filter((n) => n.about.toLowerCase() === from.toLowerCase());
-            const parts = [mine.length ? `Notes: ${mine.map((n) => n.fact).join("; ")}` : "Notes: none saved"];
+            const all = notes.read().filter((n) => n.about.toLowerCase() === from.toLowerCase());
+            // in a channel, what was told in private is only counted
+            const mine = chanOf(tctx?.sessionKey) ? all.filter((n) => !n.priv) : all, held = all.length - mine.length;
+            const parts = [mine.length ? `Notes: ${mine.map((n) => n.fact).join("; ")}` : held ? "Notes: none I can say here" : "Notes: none saved"];
+            if (held) parts.push(`${held} more told to me in private, so ask me in a private message for ${held === 1 ? "that" : "those"}`);
             try {
               const facts = await honcho.facts(senderId);
               if (facts.length) parts.push(`Honcho has noticed: ${facts.join(" ").slice(0, 900)}`);

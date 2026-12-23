@@ -273,10 +273,10 @@ export class Fishing {
     p.casts++;
     // music lasts for one cast
     const song = p.music && now - p.music.at < TUNE_MS ? p.music : null, tune = song ? TUNES[song.kind] : null;
-    if (p.music) { p.musicAt = p.music.at; delete p.music; }
+    if (p.music) { if (!p.music.gift) p.musicAt = p.music.at; delete p.music; }
     const baitSay = `${p.bait ? ` with ${BAITS[p.bait.kind]?.say ?? p.bait.kind}` : ""}${song ? ` to the sound of ${song.title}` : ""}`;
     if (chan) this.#gullGone(chan);
-    if (chan && this.grudges.delete(this.#key(chan, nick))) {
+    if (chan && !p.lucky && this.grudges.delete(this.#key(chan, nick))) { // (a lucky cast comes first)
       // the gull nobody shooed: it's back, and it takes the bait before it hits the water
       const what = p.bait ? BAITS[p.bait.kind]?.say ?? p.bait.kind : "the bait";
       delete p.bait;
@@ -350,7 +350,7 @@ export class Fishing {
   luck(nick, { tune = "" } = {}) {
     const p = this.#p(nick);
     p.lucky = true;
-    if (tune) p.music = { title: tune, kind: "loud", at: this.now() };
+    if (tune) p.music = { title: tune, kind: "loud", at: this.now(), gift: true };
     this.store.save();
     return true;
   }

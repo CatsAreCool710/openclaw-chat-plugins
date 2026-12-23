@@ -76,7 +76,7 @@ export class Notes {
     return { ok: true, message: `Remembered about ${a}: ${f}` };
   }
 
-  forget({ match, from, isAdmin = false }) {
+  forget({ match, from, isAdmin = false, channel = false }) {
     const q = clean(match, 200).toLowerCase();
     if (q.length < 3) return { ok: false, message: "Give a few words from the note to forget." };
     const who = nickClean(from).toLowerCase();
@@ -89,7 +89,7 @@ export class Notes {
     if (!allowed.length)
       return { ok: false, message: "Only the person it's about, whoever added it, or an owner can remove that." };
     this.write(notes.filter((n) => !allowed.includes(n)));
-    return { ok: true, message: `Forgot ${allowed.length} note(s): ${allowed.map((n) => `${n.about}: ${n.fact}`).join(" | ")}` };
+    return { ok: true, message: `Forgot ${allowed.length} note(s): ${allowed.map((n) => (channel && n.priv ? "one told to me in private" : `${n.about}: ${n.fact}`)).join(" | ")}` };
   }
 
   // text: what's being said right now. Only notes about whoever is in it go along (all of them when

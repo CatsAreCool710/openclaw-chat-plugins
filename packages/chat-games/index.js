@@ -1460,9 +1460,9 @@ const NOT_PLAY = new Set(["help", "stop", "giveup", "close", "reveal", "rules", 
         const fx = outdoor.fish.expects(chan, line.nick);
         let fm;
         const bare = text.replace(/^\s*(?:\u0001?ACTION\s+|\*\s*)/i, "").replace(/\u0001\s*$/, "").trim();
-        if (fx.line && /^(?:reels?(?:\s+(?:it\s+)?in)?|slack|gives?\s+it\s+slack|lets?\s+it\s+run)\W*$/i.test(bare)) text = `${prefix}${/slack|run/i.test(bare) ? "slack" : "reel"}`;
+        if (fx.line && /^(?:re{2,}ls?(?:\s+(?:it\s+)?in)?|slack|gives?\s+it\s+slack|lets?\s+it\s+run)\W*$/i.test(bare)) text = `${prefix}${/slack|run/i.test(bare) ? "slack" : "reel"}`;
         // the gull has their catch, and the line's still on it
-        else if (fx.gull && /^reels?(?:\s+(?:it|the\s+(?:sea)?gull|them(?:\s+both)?|both)(?:\s+in)?|\s+in(?:\s+(?:it|the\s+(?:sea)?gull|both))?)?\W*$/i.test(bare)) text = `${prefix}reel`;
+        else if (fx.gull && /^re{2,}ls?(?:\s+(?:it|the\s+(?:sea)?gull|them(?:\s+both)?|both)(?:\s+in)?|\s+in(?:\s+(?:it|the\s+(?:sea)?gull|both))?)?\W*$/i.test(bare)) text = `${prefix}reel`;
         // a tiring fish answered with "steady", "keep reeling" or "pull": they mean reel
         else if (fx.call === "tire" && /^(?:steady|hold\s+(?:it\s+)?steady|keep\s+reeling|reels?\s+(?:steady|slowly|it\s+steady)|pulls?(?:\s+it\s+in)?|brings?\s+it\s+(?:in|home))\W*$/i.test(bare)) text = `${prefix}reel`;
         else if (fx.tangle && /^(?:tugs?|pulls?|heaves?|yanks?)\W*$/i.test(bare)) text = `${prefix}tug`;
@@ -2124,6 +2124,7 @@ const NOT_PLAY = new Set(["help", "stop", "giveup", "close", "reveal", "rules", 
       const k = low(chan);
       const entry = (relayed.get(k) ?? []).findLast?.((x) => x.text === String(text)) ?? (relayed.get(k) ?? []).filter((x) => x.text === String(text)).at(-1);
       if (!entry) return;
+      if (plain) entry.plain = plain;
       globalThis.setTimeout(() => { // (even if a newer copy has taken over: the result still has to be told)
         const list = relayed.get(k) ?? [];
         if (!list.includes(entry)) return; // a reply carried it
@@ -2378,7 +2379,8 @@ This is a private message with ${dm}.` } : undefined;
       // two games' texts in one reply (a cast and a feed answered together): one message each, the
       // later ones a moment after
       if (game) {
-        const parts = splitAtGameTexts(String(out ?? o.text ?? ""), fx.texts ?? []);
+        const parts = splitAtGameTexts(String(out ?? o.text ?? ""), fx.texts ?? []).map((t) => fitLine(t, fx.texts ?? []) ?? t);
+        if (parts.length === 1 && (fx.texts ?? []).length > 1) out = parts[0];
         if (parts.length > 1) {
           out = parts[0];
           log.info?.(`${ID}: split a reply carrying ${parts.length} games' texts in ${o.chan}`);
@@ -2424,7 +2426,11 @@ This is a private message with ${dm}.` } : undefined;
       const list = mine;
       if (!list.length) return { fixed: undefined, game: false };
       // no reply at all, only a failed-request note: the game text goes out by itself
-      if (failed) { const t = list.map((x) => x.text); return { fixed: fitLine(t.join(" "), t) ?? t.join(" "), game: true, texts: t }; }
+      if (failed) {
+        // (as it reads on its own: a duck's whole arrival, not just the closing line)
+        const t = list.map((x) => (x.text === ARRIVE_TAIL ? waitingDucks.get(k)?.text : x.plain) ?? x.text);
+        return { fixed: t.join(" "), game: true, texts: t, told: list.map((x) => x.text) };
+      }
       // told in the bot's own words: right as it is when the names, numbers and commands are all there
       if (list.length === 1 && list[0].must && !carries(squash(text), list[0].text)) {
         const wrong = Buffer.byteLength(String(text), "utf8") > 680 ? "too long" : toldWrong(text, list[0].must);
@@ -2440,7 +2446,8 @@ This is a private message with ${dm}.` } : undefined;
         fixed = list.map((x) => x.text).join(" ");
         log.info?.(`${ID}: the reply in ${chan} left out its game text and said something else; sent the game text instead`);
       }
-      const fit = fitLine(fixed ?? text, list.map((x) => x.text));
+      // (several texts at once go out one by one, each fitted then: see splitAtGameTexts)
+      const fit = list.length > 1 ? undefined : fitLine(fixed ?? text, list.map((x) => x.text));
       if (fit) { fixed = fit; log.info?.(`${ID}: trimmed a game reply in ${chan} to fit two IRC lines`); }
       return { fixed, game: true, texts: list.map((x) => x.text) };
     }

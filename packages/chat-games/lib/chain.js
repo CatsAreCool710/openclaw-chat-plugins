@@ -119,8 +119,8 @@ export class WordChain {
     for (const x of ranked) { const p = this.#p(x.nick); p.longest = Math.max(p.longest, g.count); }
     this.save();
     if (!g.count) return `${how} The chain never got going.`;
-    return `${how} The chain made ${g.count} word${g.count === 1 ? "" : "s"}, ending on ${g.last}${g.lastNick ? ` from ${g.lastNick}` : ""}. ` +
-      `Most words: ${ranked[0].nick} (${ranked[0].n}).`;
+    return `${how} The chain made ${g.count} word${g.count === 1 ? "" : "s"}, ending on ${g.last}${g.lastNick ? ` from ${g.lastNick}` : ""}.` +
+      (ranked.length ? ` Most words: ${ranked[0].nick} (${ranked[0].n}).` : "");
   }
   stop(chan, nick) {
     const g = this.get(chan);
@@ -149,7 +149,12 @@ export class WordChain {
     const k = low(nick);
     const had = Boolean(this.state.players[k]);
     delete this.state.players[k];
-    if (had) this.save();
-    return had ? "word chain stats" : "";
+    let playing = false; // and in chains still going, which would name them at the end
+    for (const g of this.live.values()) {
+      if (g.who[k]) { delete g.who[k]; playing = true; }
+      if (g.lastNick && low(g.lastNick) === k) { g.lastNick = null; playing = true; }
+    }
+    if (had || playing) this.save();
+    return had || playing ? "word chain stats" : "";
   }
 }

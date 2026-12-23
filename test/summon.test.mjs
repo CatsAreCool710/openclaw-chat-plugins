@@ -14,4 +14,8 @@ ok(D.truce("#c", 60_000) && /Hands off the yak, bob/.test(D.bang("#c", "bob", 10
 const r = D.befriend("#c", "bob", 100); ok(r.ok && !D.here("#c"), `but not friends: ${r.facts}`);
 o.fish.nothingChance = 1; ok(o.fish.luck("bob", { tune: "thunder" }), "luck");
 const c = o.fish.cast("bob", { chan: "#c" }) ?? {}; ok(!/Nothing but cold water|nibbled|nothing bites/.test(c.message ?? "") , `never empty: ${c.message}`);
+// a lucky cast beats a grudge, and a gifted tune doesn't use up their own music turn
+ok(!o.fish.music("cam", "polka").quiet, "cam's own tune plays"); o.fish.luck("dee", { tune: "thunder" }); o.fish.cast("dee", { chan: "#c" }); ok(o.fish.music("dee", "polka").ok, "a gift leaves their own music alone");
+D.summon("#c", "yak"); D.befriend("#c", "eve", 100);
+{ const c = o.store.state.ducks.chans["#c"]; c.fell = { nick: "Eve", at: Date.now() }; o.forget("eve"); ok(!c.fell, "forget: the duck they shot forgets them too"); }
 fs.rmSync(dir, { recursive: true, force: true }); console.log(fails ? `${fails} FAILED` : "all summon tests passed"); process.exit(fails ? 1 : 0);

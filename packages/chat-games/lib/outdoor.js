@@ -505,6 +505,7 @@ export function makeOutdoor({ file, rand, now, ducks = {}, snow = {}, fish = {} 
       const k = low(nick), s = store.state, parts = [];
       if (s.snow[k]) { delete s.snow[k]; parts.push("snowball stats"); }
       if (s.ducks.players[k]) { delete s.ducks.players[k]; parts.push("duck stats"); }
+      let fell = false; for (const c of Object.values(s.ducks.chans)) if (c.fell && low(c.fell.nick) === k) { delete c.fell; fell = true; }
       if (s.ducks.artFans?.[k]) { delete s.ducks.artFans[k]; parts.push("duck art setting"); }
       if (s.fish.players[k]) { delete s.fish.players[k]; parts.push("fishing stats"); }
       for (const [name, r] of Object.entries(s.fish.records)) if (low(r.nick) === k) delete s.fish.records[name];
@@ -513,7 +514,7 @@ export function makeOutdoor({ file, rand, now, ducks = {}, snow = {}, fish = {} 
       // their name on a released fish's tag, and on fish they gave away, becomes "someone"
       for (const t of s.fish.tagged ?? []) if (low(t.by) === k) { t.by = "someone"; parts.includes("fish tags") || parts.push("fish tags"); }
       for (const p of Object.values(s.fish.players)) for (const f of p.creel ?? []) if (f.from && low(f.from) === k) { f.from = "someone"; parts.includes("gifts") || parts.push("gifts"); }
-      if (parts.length) store.save();
+      if (parts.length || fell) store.save();
       return parts.join(", ");
     },
   };

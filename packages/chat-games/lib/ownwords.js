@@ -48,8 +48,8 @@ export function toldWrong(reply, must, { share = 0.25 } = {}) {
   }
   // ("1 miss", "0 matching" are just a way of saying one and none)
   if (!must.bit) for (const n of got) if (n !== "0" && n !== "1" && !must.numbers.includes(n) && !must.also?.includes(n) && !must.names.some((x) => x.includes(n))) return `made up ${n}`;
-  if (must.miss && HIT.test(said) && !/\b(?:miss|nothing|empty|away|still|no|not|n't|snap|slack|nope|nobody)\w*/i.test(said)) return "told a miss as a hit";
   if (must.bit) return ""; // (how a joke goes is hers)
+  if (must.miss && HIT.test(said) && !/\b(?:miss|nothing|empty|away|still|no|not|n't|snap|slack|nope|nobody)\w*/i.test(said)) return "told a miss as a hit";
   const mine = stems(said);
   const shared = [...must.stems].filter((w) => mine.has(w)).length;
   if (must.stems.size && shared < Math.min(must.stems.size, Math.max(must.stems.size > 8 ? 2 : 1, Math.ceil(must.stems.size * share)))) return "said something else";
