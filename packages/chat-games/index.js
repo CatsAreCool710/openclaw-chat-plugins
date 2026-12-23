@@ -450,7 +450,9 @@ export default definePluginEntry({
       eggAt.set(low(c), Date.now());
       return ` (Just between us, and optional: ${h}. Never name a command or say how to do it, keep it a wink.)`;
     };
+    let myNick = cfg.botNick ?? ""; // what the bot's called right now
     async function commandOnce({ chan, nick, senderId, text, botNick }, typo = {}) {
+      if (botNick) myNick = botNick;
       const m = cmdRe.exec(text);
       if (!m) return null;
       let name = m[1].toLowerCase();
@@ -501,7 +503,7 @@ export default definePluginEntry({
         const msg = String(r.message ?? r);
         if (cfg.commandVoice === false || !inChan) return { reply: msg }; // (privately, the game answers itself)
         const free = ownWords(r, msg);
-        rememberRelay(chan, msg, undefined, free ? { names: [nick], extra: r.must } : null);
+        rememberRelay(chan, msg, undefined, free ? { names: [nick], you: nick, extra: r.must } : null);
         ensureSent(chan, msg, 25_000); // no reply carried it: it goes out plainly (and a late reply is dropped)
         if (free) return `[game command] ${nick} typed ${prefix}${name}${arg ? ` ${arg}` : ""}, and it's already done; don't call a game tool for it. ${r.hint ? `${r.hint} ` : ""}` +
           `What happened: "${msg}" ${RETELL} All in one message under 350 characters.${eggHint(chan)}`;
@@ -515,11 +517,11 @@ export default definePluginEntry({
         if (!r.facts) return say(r);
         if (cfg.commandVoice === false || !inChan) return { reply: r.message ?? r.facts };
         const free = ownWords(r, r.facts);
-        rememberRelay(chan, r.facts, undefined, free ? { names: [nick], extra: r.must, bit: r.bit } : null);
+        rememberRelay(chan, r.facts, undefined, free ? { names: [nick], you: nick, extra: r.must, bit: r.bit } : null);
         ensureSent(chan, r.facts, 25_000, r.message ? { plain: r.message } : {}); // she said nothing: it goes out plainly
         // a bit: nothing was typed or won, they said a line and this is the comeback
         if (free && r.bit) return `[a bit] ${nick} just said a line that sets you off. Don't call any tools, and don't mention tools or commands being typed. ${r.hint ?? ""} ` +
-          `What happens: "${r.facts}" Play it out in your own words and your usual voice, ${lines}. Say who's in it by name, keep any number in it as digits and any command in it exactly as written (with its ${prefix}), ` +
+          `What happens: "${r.facts}" Play it out in your own words and your usual voice, ${lines}. Name anybody else who's in it, ${r.facts.includes(prefix) ? `keep the commands in it exactly as written (with the ${prefix}), ` : "with no commands and nothing in code marks, "}say nothing about where anybody lives, ` +
           `and make up whatever else is funny.${botNick ? ` You're ${botNick}: say I and me, never your own name.` : ""} Say 'they' for anyone whose pronouns you don't know.`;
         if (free) return `[game command] ${nick} typed ${prefix}${name}, and it's already done; don't call a game tool for it. ${r.hint ?? ""} ` +
           `What happened: "${r.facts}" ${RETELL} Tell it ${lines}.${eggHint(chan)}`;
@@ -2154,7 +2156,7 @@ const NOT_PLAY = new Set(["help", "stop", "giveup", "close", "reveal", "rules", 
       // stale text is from a turn that ended without a reply and mustn't turn up in a later message
       relayed.set(k, [...(relayed.get(k) ?? []).filter((x) => Date.now() - x.at < (x.runId ? 120_000 : 30_000)),
         { text: String(text), at: Date.now(), runId: runId || undefined,
-          ...(loose ? { must: mustOf(text, { names: [...(loose.names ?? []), ...aroundFor(chan, 24 * 3600_000)], extra: loose.extra ?? [], prefix, bit: Boolean(loose.bit), nicknames: cfg.nicknames }) } : {}) }]);
+          ...(loose ? { must: mustOf(text, { names: [...(loose.names ?? []), ...aroundFor(chan, 24 * 3600_000)], extra: loose.extra ?? [], prefix, bit: Boolean(loose.bit), nicknames: cfg.nicknames, self: myNick, you: loose.you ?? "" }) } : {}) }]);
     }
     // OpenClaw doesn't say which turn a message it's sending came from, so it's matched by its text to
     // the model output just before it (llm_output has the turn). Without that, game text handed to
