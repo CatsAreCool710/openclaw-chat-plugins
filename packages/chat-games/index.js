@@ -745,7 +745,8 @@ export default definePluginEntry({
           if (!on("fishing")) return null;
           { const m = /^stats\s+@?(\S+)$/i.exec(rawArg); if (m) return say(outdoor.fish.stats(m[1])); }
           if (["stats", "board", "scores"].includes(arg)) return say(arg === "stats" ? outdoor.fish.stats(nick) : outdoor.fish.board());
-          if (/^(?:(?:with|using)\s+)?(?:a\s+stick\s+of\s+|some\s+)?dynamite$/i.test(rawArg)) {
+          if (/^(?:(?:with|using)\s+)?(?:a\s+stick\s+of\s+|some\s+)?dynamite$/i.test(rawArg) ||
+            (/^[a-z]{7,9}$/i.test(rawArg) && editDistance(low(rawArg), "dynamite") <= 2 && !inRoom(chan, rawArg))) { // (nobody here's called that)
             if (!inChan) return { reply: "Not in here. Out there, where there's water." };
             const r = outdoor.fish.dynamite(chan, nick);
             return r.quiet ? { reply: r.message } : say(r);
@@ -1215,6 +1216,10 @@ export default definePluginEntry({
         default:
           // voice codes (`0, `vf0, `vb70) and lines with more than one code aren't game commands: say nothing
           if (/\d/.test(name) || (text.match(new RegExp(`(^|\\s)${esc}[a-z0-9]`, "gi")) ?? []).length > 1) return null;
+          { // two letters off isn't close enough to guess, but it's close enough to ask
+            const like = name.length < 5 ? [] : [...new Set([...KNOWN, ...extra.keys()])].filter((k) => k.length >= 5 && Math.abs(k.length - name.length) < 2 && editDistance(k, name) === 2);
+            if (like.length && like.length < 4) return { reply: `I don't know ${prefix}${name}. Did you mean ${like.map((k) => prefix + k).join(" or ")}?` };
+          }
           return say(`I don't know ${prefix}${name}. ${prefix}help lists the game commands.`);
       }
     }
