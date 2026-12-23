@@ -18,4 +18,14 @@ const c = o.fish.cast("bob", { chan: "#c" }) ?? {}; ok(!/Nothing but cold water|
 ok(!o.fish.music("cam", "polka").quiet, "cam's own tune plays"); o.fish.luck("dee", { tune: "thunder" }); o.fish.cast("dee", { chan: "#c" }); ok(o.fish.music("dee", "polka").ok, "a gift leaves their own music alone");
 D.summon("#c", "yak"); D.befriend("#c", "eve", 100);
 { const c = o.store.state.ducks.chans["#c"]; c.fell = { nick: "Eve", at: Date.now() }; o.forget("eve"); ok(!c.fell, "forget: the duck they shot forgets them too"); }
+// anything shot can be raised, as what it was, and takes two shots; hatchets count, a second raising doesn't
+{ const C = "#undead"; D.set?.(C, true); o.store.state.ducks.chans[C] = { chan: C, on: true, nextAt: 0, duck: null }; const c = o.store.state.ducks.chans[C]; let who = 0;
+  const until = (f, done) => { for (let i = 0; i < 400; i++) { const r = f("n" + who++); if (done(r)) return r; } return {}; };
+  const gone = () => !c.duck;
+  D.summon(C, "yak"); until((n) => D.bang(C, n, 100), gone); let r = D.raise(C); ok(r.ok && r.name === D.visitor(C).name && r.name !== "duck" && /undead .* pumpkin/.test(D.visitor(C).what), `raised: ${D.visitor(C)?.what}`);
+  r = until((n) => D.bang(C, n, 100), () => c.duck?.headless); ok(/pumpkin clean off the undead/.test(r.message) && c.duck, r.message);
+  until((n) => D.bang(C, n, 100), gone); ok(D.raise(C).why === "none", "only once");
+  c.duck = { at: Date.now(), spotted: Date.now(), kind: "reindeer" }; until((n) => D.hatchet(C, n, 100), gone); r = D.raise(C); ok(r.ok && r.name === "reindeer", "a hatcheted reindeer too");
+  until((n) => D.befriend(C, n, 100), gone); ok(D.raise(C).why === "none", "not after it's been befriended");
+  c.duck = { at: Date.now(), spotted: Date.now() }; until((n) => D.bang(C, n, 100), gone); r = D.raise(C); ok(r.name === "duck" && D.visitor(C).what === "an undead duck with a pumpkin for a head", "ducks as before"); }
 fs.rmSync(dir, { recursive: true, force: true }); console.log(fails ? `${fails} FAILED` : "all summon tests passed"); process.exit(fails ? 1 : 0);

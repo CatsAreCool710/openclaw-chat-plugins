@@ -243,8 +243,8 @@ export class Ducks {
   visitor(chan) {
     const d = this.store.state.ducks.chans[low(chan)]?.duck;
     if (!d) return null;
-    if (d.undead) return { name: "duck", what: `an undead duck${d.headless ? " with no head" : " with a pumpkin for a head"}` };
     const g = guestOf(d);
+    if (d.undead) { const name = g?.name ?? d.kind ?? "duck"; return { name, ...(g ? { emoji: g.emoji } : {}), what: `an undead ${name}${d.headless ? " with no head" : " with a pumpkin for a head"}` }; }
     if (g) return { name: g.name, what: g.what ?? `${/^[aeiou]/i.test(g.name) ? "an" : "a"} ${g.name}`, emoji: g.emoji, how: g.how ?? "" };
     if (d.kind !== "reindeer") return { name: "duck", what: "a duck" };
     return { name: "reindeer", emoji: "🦌", how: "It's a reindeer this time, not a duck: it's December.", what: d.glow ? "a reindeer with a glowing red nose (the famous one, worth extra)" : d.elfed ? "an elfed-up reindeer (far too much eggnog: it wobbles)" : "a reindeer" };
@@ -315,17 +315,19 @@ export class Ducks {
     this.store.save();
     return { ok: true, ...a, message: a.text };
   }
-  // a hidden extra for add-ons: a duck shot here in the last half hour gets back up, undead (once each)
+  // a hidden extra for add-ons: whatever was shot here in the last half hour (a duck, a reindeer, a
+  // bear) gets back up, undead (once each)
   raise(chan) {
     const c = this.store.state.ducks.chans[low(chan)], now = this.now();
     if (!c?.on) return { ok: false, why: "off" };
     if (c.duck) return { ok: false, why: "here" };
     if (!c.fell || now - c.fell.at > 30 * 60_000) return { ok: false, why: "none" };
-    const shotBy = c.fell.nick;
+    const { nick: shotBy, at: _at, ...was } = c.fell;
     delete c.fell;
-    c.duck = { at: now, spotted: now, undead: true };
+    c.duck = { ...was, at: now, spotted: now, undead: true };
     this.store.save();
-    return { ok: true, shotBy };
+    const g = guestOf(c.duck);
+    return { ok: true, shotBy, name: this.visitor(chan).name, emoji: g?.emoji ?? (was.kind === "reindeer" ? "🦌" : "🦆") };
   }
   // for add-ons: one of the VISITORS, called in by name and here at once (the caller announces it)
   summon(chan, key) {
@@ -367,6 +369,14 @@ export class Ducks {
     const p = this.#p(nick);
     const secs = Math.max(0.1, (now - c.duck.at) / 1000);
     if (kind === "hatchet") return this.#hatchet(c, p, nick, secs, left);
+    const other = guestOf(c.duck)?.name ?? c.duck.kind; // (a duck's own turn at this is further down)
+    if (other && kind === "bang" && c.duck.undead && !c.duck.headless) {
+      const hit = this.rand() < this.hitChance;
+      if (hit) c.duck.headless = true; else { p.misses++; this.reload.set(low(nick), now + this.reloadMs); }
+      this.store.save();
+      const facts = hit ? `${nick} shoots the pumpkin clean off the undead ${other}. It doesn't seem to need it: the ${other} is still here.` : `${nick} missed, and the undead ${other} is still here.`;
+      return { ok: true, message: facts, facts, hint: "Tell it like a cheap horror movie, pumpkin everywhere, nothing gory." };
+    }
     if (guestOf(c.duck)) return this.#guest(c, p, nick, kind, secs, left);
     if (c.duck.kind === "reindeer") return this.#deer(c, p, nick, kind, secs, left);
     const good = this.rand() < (kind === "bang" ? this.hitChance : this.friendChance);
@@ -385,7 +395,7 @@ export class Ducks {
       const facts = `${nick} shoots the pumpkin clean off the undead duck. It doesn't seem to need it: the duck is still here.`;
       return { ok: true, message: facts, facts, hint: "Tell it like a cheap horror movie, pumpkin everywhere, nothing gory." };
     }
-    if (kind === "bang" && !c.duck.undead) c.fell = { nick, at: now }; else delete c.fell;
+    this.#fell(c, kind === "bang" && nick);
     c.duck = null;
     this.#schedule(c);
     if (kind === "bang") p.shot++; else p.friends++;
@@ -399,6 +409,12 @@ export class Ducks {
       hint: kind === "bang" ? `${nick} shot the duck. Describe it your own way (cartoonish, nothing gory).` : `${nick} made friends with the duck. Describe how, your own way.`,
       art: kind === "bang" ? ART_SHOT : ART_FRIEND };
   }
+  // what was just shot, so it can be raised; not twice, and not once something's been befriended
+  #fell(c, by) {
+    const { guest, kind, glow, elfed, undead } = c.duck;
+    if (by && !undead) c.fell = { nick: by, at: this.now(), ...(guest ? { guest } : {}), ...(kind ? { kind } : {}), ...(glow ? { glow } : {}), ...(elfed ? { elfed } : {}) };
+    else delete c.fell;
+  }
   // a reindeer shot or befriended, counted apart from the ducks; coin: slots credits it's worth
   #deer(c, p, nick, kind, secs, left) {
     const d = c.duck, bang = kind === "bang";
@@ -411,6 +427,7 @@ export class Ducks {
         facts: bang ? `${nick} missed, and the reindeer is still here.` : `The reindeer isn't sure about ${nick} yet, and it's still here.`,
         hint: `${bang ? `${nick} shot at the reindeer and missed` : `${nick} tried to befriend the reindeer and got snubbed`}.${d.elfed ? " The reindeer is very drunk on eggnog." : ""} Tell it your own way.` };
     }
+    this.#fell(c, bang && nick);
     c.duck = null;
     this.#schedule(c);
     if (bang) p.deerShot = (p.deerShot ?? 0) + 1; else p.deerFriends = (p.deerFriends ?? 0) + 1;
@@ -432,6 +449,7 @@ export class Ducks {
         facts: bang ? `${nick} missed, and the ${g.name} is still here.` : `The ${g.name} isn't having it from ${nick} yet, and it's still here.`,
         hint: `${bang ? `${nick} shot at the ${g.name} and missed` : `${nick} tried to befriend the ${g.name} and got snubbed`} (something like: ${pickOne(bang ? g.miss : g.snub, this.rand)}).${g.gentle && bang ? " Nobody gets to shoot this one: let them hear about it." : ""} Tell it your own way.` };
     }
+    this.#fell(c, bang && nick);
     c.duck = null;
     this.#schedule(c);
     const w = ((p.wild ??= {})[g.key] ??= { shot: 0, friends: 0 });
@@ -446,6 +464,7 @@ export class Ducks {
     const g = guestOf(c.duck), name = g?.name ?? c.duck.kind ?? "duck", deer = name === "reindeer";
     if (!g?.gentle && this.rand() < this.hatchetChance - (c.duck.elfed ? 0.15 : 0)) {
       const glow = c.duck.glow;
+      this.#fell(c, nick);
       c.duck = null;
       this.#schedule(c);
       if (g) ((p.wild ??= {})[g.key] ??= { shot: 0, friends: 0 }).shot++; else if (deer) p.deerShot = (p.deerShot ?? 0) + 1; else p.shot++;
