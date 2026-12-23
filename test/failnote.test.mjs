@@ -1,0 +1,10 @@
+import { failNote, FailNotes } from "../packages/chat-games/lib/failnote.js";
+let fails = 0; const ok = (c, m) => { console.log(`  ${c ? "OK " : "BAD"} ${m}`); if (!c) fails++; };
+const bill = "The AI service reported a billing problem with the account this assistant uses. The Gateway owner can check that account\u2019s billing with the AI service.";
+ok(failNote(bill)?.kind === "billing" && failNote(bill).index === 0, "billing, on its own");
+const both = `There's already an open question: A) howdy. ${bill}`; ok(both.slice(0, failNote(both).index) === "There's already an open question: A) howdy.", "tacked onto game text");
+for (const s of ["Couldn't sign in to the AI service. Try again, choose another login, or run `openclaw configure`.", "The AI service is having trouble. Please try again in a moment.", "The AI service returned an empty reply. Please try again.", "The AI service is busy. Please try again in a moment, or choose another model.", "\u26a0\ufe0f The AI service needs a short break. Please try again in a few minutes."]) ok(failNote(s)?.index === 0, s);
+for (const s of ["The AI service I like best is the one that swears.", "amy lands a trout, 3 pounds!", ""]) ok(!failNote(s), `not a note: ${s}`);
+let t = 0; const N = new FailNotes({ now: () => t });
+ok(/out of AI credit/.test(N.say("#c", "billing")) && N.say("#C", "billing") === "" && N.say("#d", "billing"), "once per channel"); t = 31 * 60_000; ok(N.say("#c", "billing"), "then again later");
+console.log(fails ? `${fails} FAILED` : "all failnote tests passed"); process.exit(fails ? 1 : 0);

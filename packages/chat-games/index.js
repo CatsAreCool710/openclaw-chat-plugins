@@ -35,6 +35,7 @@ import { Achievements, announceLine } from "./lib/achievements.js";
 import { nickOf, chanFor, privateWith, isOwner, featureOn, dataDirFor, letThrough, helperSend, helperStay, onForget, onOutgoing } from "./lib/util.js";
 import { restoreGameText } from "./lib/restore.js";
 import { mustOf, toldWrong } from "./lib/ownwords.js";
+import { failNote, FailNotes } from "./lib/failnote.js";
 import { liveApi, runTurn, pristine } from "./lib/live.js";
 import { Campaigns } from "./lib/campaigns.js";
 import { Wtfw, MOODS as WEATHER_MOODS, RUDE as WEATHER_RUDE } from "./lib/wtfw.js";
@@ -1486,26 +1487,24 @@ const NOT_PLAY = new Set(["help", "stop", "giveup", "close", "reveal", "rules", 
       const c = await command(line).catch((e) => ({ reply: `That didn't work: ${e.message}` }));
       if (typeof c === "string") return `${c}${STAY}`;
       if (c) return c;
-      if (featureOn(cfg, chan, "trivia") && trivia.looksLikeAnswer(text, chan) && triviaClocks.has(low(chan))) {
-        // a timed question: checked right here, on the line's own time, not when the bot gets to it
-        const c = triviaClocks.get(low(chan));
-        if (c.deadline && Date.now() >= c.deadline) { triviaTimeUp(chan); return false; }
-        if (!c.deadline) armTrivia(chan, "someone answered, so it's out");
+      if (featureOn(cfg, chan, "trivia") && !(/^\s*[a-z]\s*[.!]?\s*$/i.test(text) && featureOn(cfg, chan, "wordGames") && words.looksLikeGuess(chan, text)) && trivia.looksLikeAnswer(text, chan)) {
+        // checked right here, on the line's own time, not when the bot gets to it (or not at all, when
+        // its model is down)
+        const c = triviaClocks.get(low(chan)), timed = Boolean(c);
+        if (c?.deadline && Date.now() >= c.deadline) { triviaTimeUp(chan); return false; }
+        if (c && !c.deadline) armTrivia(chan, "someone answered, so it's out");
         const r = trivia.check({ nick: line.nick, guess: text.trim(), chan });
         played(line.nick);
-        if (r.correct) extras.add(line.nick, "clockWins");
+        if (r.correct && timed) extras.add(line.nick, "clockWins");
         if (!trivia.openIn(chan)) stopTriviaClock(chan);
         const msg = String(r.message ?? "");
-        if (trivia.openIn(chan) && cfg.commandVoice !== false) holdClocks(chan, msg, "trivia");
+        if (timed && trivia.openIn(chan) && cfg.commandVoice !== false) holdClocks(chan, msg, "trivia");
         if (cfg.commandVoice === false) return { reply: msg };
         rememberRelay(chan, msg);
         ensureSent(chan, msg, 25_000);
-        return `[trivia] ${line.nick} answered the timed trivia question, and it's already checked; don't call trivia_answer for it. ` +
+        return `[trivia] ${line.nick} answered the trivia question, and it's already checked; don't call trivia_answer for it. ` +
           `Announce the result as the host: this game text word for word, plus one short sentence of your own if you like, all in one message under 350 characters: "${msg}"`;
       }
-      const hangLetter = /^\s*[a-z]\s*[.!]?\s*$/i.test(text) && featureOn(cfg, chan, "wordGames") && words.looksLikeGuess(chan, text);
-      if (!hangLetter && featureOn(cfg, chan, "trivia") && trivia.looksLikeAnswer(text, chan))
-        return "[trivia] Someone is answering the open trivia question without using your name. Check it with trivia_answer.";
       if (featureOn(cfg, chan, "polls") && polls.looksLikeVote(chan, text))
         return "[poll] Someone is voting in the open poll without using your name. Record it with poll_vote (reply briefly, or NO_REPLY).";
       // A bare guess ("happy", "plaza.") is checked right here, like a typed command: left to the bot,
@@ -2242,6 +2241,7 @@ This is a private message with ${dm}.` } : undefined;
     // after a reply is dropped (its game text already went out), the gateway posts its own
     // "No answer was returned" for the empty turn; that one goes too
     const droppedAt = new Map();
+    const failNotes = new FailNotes();
     // 20 Questions: turns that called its tools; only their replies get the secret masked
     const twentyqRuns = new Map(); // runId -> at
     const twentyqAt = new Map(); // chan -> when a 20 Questions tool last ran there
@@ -2263,28 +2263,25 @@ This is a private message with ${dm}.` } : undefined;
         log.info?.(`${ID}: dropped the automatic "New session started." in ${o.chan}`);
         return { text: "" };
       }
-      // "Agent was aborted" and "Cancellation was incomplete": only worth saying right after someone typed /stop
-      if (/^\s*(?:Agent was aborted|Cancellation was incomplete)\b/i.test(String(o.text ?? "")) && /^[#&]/.test(String(o.chan ?? ""))
+      // "Agent was aborted", "Nothing was running" and the like: only worth saying right after someone typed /stop
+      if (/^\s*(?:\u2699\ufe0f?\s*)?(?:Agent was aborted|Cancellation was incomplete|Nothing was running)\b/iu.test(String(o.text ?? "")) && /^[#&]/.test(String(o.chan ?? ""))
         && !(lastLines.get(low(o.chan)) ?? []).some((x) => Date.now() - x.at < 60_000 && /(^|[:,]\s*)\/(stop|abort|cancel)\b/i.test(x.text))) {
         log.info?.(`${ID}: dropped an abort note in ${o.chan}`);
         return { text: "" };
       }
+      let failed = null; // it's nothing but the gateway's failed-request note
       let front; // the reply with something taken off: a failed-request note, a doubled line
       // The gateway's note for a failed model request, in a channel: tacked onto game text that did go
       // out, the note goes and the game text stays; on its own, "Couldn't sign in" (which is what a
       // content refusal used to look like) becomes the plain "having trouble" line.
       if (/^[#&]/.test(String(o.chan ?? ""))) {
         const cur = String(o.text ?? "");
-        const FAIL = /\s*(?:Couldn't sign in to the AI service\.[^]*?`openclaw configure`\.|The AI service is having trouble\. Please try again in a moment\.|The AI service returned an empty reply\. Please try again\.|The AI service is busy\. Please try again in a moment, or choose another model\.|The AI service needs a short break\. Please try again in a few minutes\.)\s*$/;
-        const m = FAIL.exec(cur);
-        if (m && m.index > 0) {
+        const m = failNote(cur);
+        if (m?.index > 0) {
           log.info?.(`${ID}: took a failed-request note off game text in ${o.chan}`);
           front = cur.slice(0, m.index).trimEnd(); // (and the rest of the checks below still see the game text)
           o = { ...o, text: front };
-        } else if (m && /^\s*Couldn't sign in to the AI service/.test(cur)) {
-          log.info?.(`${ID}: reworded a sign-in note in ${o.chan}`);
-          return { text: "The AI service is having trouble. Please try again in a moment." };
-        }
+        } else if (m) failed = m;
       }
       // the duck's closing line sometimes comes out twice, once at the front: the front one goes
       {
@@ -2297,8 +2294,18 @@ This is a private message with ${dm}.` } : undefined;
       }
       const rid = o.runId ?? runOf(o.text);
       const story = isStoryReply(o.chan, rid);
-      const fx = outgoingFix({ ...o, runId: rid });
+      const fx = outgoingFix({ ...o, runId: rid, failed: Boolean(failed) });
       let out = fx.fixed ?? front;
+      if (failed) {
+        // game text was waiting for this reply: it goes out without the note. Nothing waiting: a plain
+        // line about it, once in a while, instead of the gateway's own words every time
+        if (!out) {
+          const text = failNotes.say(o.chan, failed.kind);
+          log.info?.(`${ID}: ${text ? "reworded" : "dropped"} a failed-request note (${failed.kind}) in ${o.chan}`);
+          return { text };
+        }
+        log.info?.(`${ID}: took a failed-request note (${failed.kind}) off game text in ${o.chan}`);
+      }
       let game = fx.game; // this line carries game text: keep it in one line
       // the bot sometimes wraps the game text in quotation marks; a screen reader reads those out
       // ("quote ... quote"), so they come off
@@ -2402,7 +2409,7 @@ This is a private message with ${dm}.` } : undefined;
       if (game && globalThis[Symbol.for("openclaw.irc-enhancements.outgoingWhole")] === true) return { text: out, whole: true };
       return out;
     });
-    function outgoingFix({ chan, text, runId }) {
+    function outgoingFix({ chan, text, runId, failed }) {
       const k = low(chan);
       if (!runId && isDirectOut(chan, text)) return { fixed: undefined, game: false };
       const all = (relayed.get(k) ?? []).filter((x) => Date.now() - x.at < 120_000);
@@ -2416,6 +2423,8 @@ This is a private message with ${dm}.` } : undefined;
       if (rest.length) relayed.set(k, rest); else relayed.delete(k);
       const list = mine;
       if (!list.length) return { fixed: undefined, game: false };
+      // no reply at all, only a failed-request note: the game text goes out by itself
+      if (failed) { const t = list.map((x) => x.text); return { fixed: fitLine(t.join(" "), t) ?? t.join(" "), game: true, texts: t }; }
       // told in the bot's own words: right as it is when the names, numbers and commands are all there
       if (list.length === 1 && list[0].must && !carries(squash(text), list[0].text)) {
         const wrong = Buffer.byteLength(String(text), "utf8") > 680 ? "too long" : toldWrong(text, list[0].must);
