@@ -94,7 +94,7 @@ export function plainGive(text) {
   return r && !NOT_A_NICK.test(r.to) ? r : null;
 }
 // "12.5 pounds (5.7 kg)"
-export const weight = (lbs) => `${lbs} pounds (${Math.round(lbs * 4.5359237) / 10} kg)`;
+export const weight = (lbs) => `${lbs} pound${lbs === 1 ? "" : "s"} (${Math.round(lbs * 4.5359237) / 10} kg)`;
 // Fish and junk from somewhere in particular ({ region: ["AU"] }, pushed by add-ons): mostly for people
 // who are there (cast's `region`), and a rare stray for everyone else. Together the locals come up about
 // four times in ten; a stray about once in forty.
