@@ -17,4 +17,7 @@ ok(toldWrong("amy bought two beers", mustOf("amy buys 2 beers.", { names: ["amy"
 ok(toldWrong("sammy bought 2 beers", mustOf("sam buys 2 beers.", { names: ["sam"] })) !== "", "part of another nick doesn't count");
 { const b = mustOf("ann gets a 7 out of 10.", { names: ["ann"], bit: true }); ok(!toldWrong("ann, 7 out of 10, and that's 3 more than the fence got.", b) && toldWrong("ann gets a 9 out of 10.", b) === "left out 7", "a bit may make up numbers, not change them"); }
 { const b = mustOf("amy says the line and the bot can't resist.", { names: ["amy"], bit: true }); ok(toldWrong("Oh amy, that wins the whole evening.", b) === "", "a bit isn't a miss told as a hit"); }
+{ const N = { nicknames: { samuel: ["sam"] }, names: ["samuel", "amy"] }, m = mustOf("samuel reels in a boot.", N);
+  ok(toldWrong("Sam, you reeled in a boot. Classy.", m) === "", "a nickname counts as the name"); ok(toldWrong("samuelcat reels in a soggy boot", m) === "", "so does a cat name");
+  ok(/left out/.test(toldWrong("Somebody reeled in a boot.", m)) && /left out/.test(toldWrong("The same boot, reeled in again.", m)), "leaving them out is still wrong"); }
 console.log(fails ? `${fails} FAILED` : "all ownwords tests passed"); process.exit(fails ? 1 : 0);

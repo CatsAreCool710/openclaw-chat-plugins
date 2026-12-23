@@ -13,14 +13,16 @@ const numbers = (s) => (String(s).match(/\d+(?:[.,]\d+)*/g) ?? []).map((x) => St
 const stems = (s) => new Set((low(s).match(/\p{L}{3,}/gu) ?? []).filter((w) => !STOP.has(w)).map((w) => w.slice(0, 4)));
 const KG = /\(\s*[\d.,]+ kg\)/g;
 const esc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const hasName = (said, n) => new RegExp(`(?<![\\p{L}\\p{N}_])${esc(low(n))}(?![\\p{L}\\p{N}_])`, "u").test(said);
+const hasName = (said, n) => new RegExp(`(?<![\\p{L}\\p{N}_])${esc(low(n))}(?:cat|kitty|dog|pup)?(?![\\p{L}\\p{N}_])`, "u").test(said); // (someone turned into a cat may be "samcat")
 
 // names: nicks that may turn up in the text; extra: anything else that has to be said (a title)
 // bit: it's all a joke, with no result in it, so numbers she makes up are fine (what's in the text still has to be said)
-export function mustOf(text, { names = [], extra = [], prefix = "`", bit = false } = {}) {
+export function mustOf(text, { names = [], extra = [], prefix = "`", bit = false, nicknames = {} } = {}) {
+  const called = Object.fromEntries(Object.entries(nicknames ?? {}).map(([k, v]) => [low(k), [v].flat().map(low)]));
   const t = String(text ?? ""), l = low(t);
   return {
     names: [...new Set(names.filter((n) => n && hasName(l, n)).map(low))],
+    called, // what people also go by: { samuel: ["sam"] }
     numbers: [...new Set(numbers(t.replace(KG, "")))],
     also: numbers(t), // right if said, fine if not (the same weight in kilos)
     commands: [...new Set((t.match(new RegExp(`(?<![\\w])${esc(prefix)}[a-z][a-z0-9]*`, "gi")) ?? []).map(low))],
@@ -38,7 +40,7 @@ const HIT = /\b(?:got (?:it|him|her|one)|nail(?:s|ed) it|lands? (?:it|a|an|the)|
 export function toldWrong(reply, must, { share = 0.25 } = {}) {
   const said = low(reply);
   if (!said.trim() || !must) return "empty";
-  for (const n of must.names) if (!hasName(said, n)) return `left out ${n}`;
+  for (const n of must.names) if (![n, ...(must.called?.[n] ?? [])].some((x) => hasName(said, x))) return `left out ${n}`;
   for (const c of must.commands) if (!said.includes(c)) return `left out ${c}`;
   for (const x of must.extra) if (!said.includes(x)) return `left out "${x}"`;
   const got = new Set(numbers(said));

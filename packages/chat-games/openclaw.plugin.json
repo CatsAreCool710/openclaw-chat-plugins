@@ -50,6 +50,10 @@
       "dataDir": {
         "type": "string"
       },
+      "nicknames": {
+        "type": "object",
+        "additionalProperties": { "type": "array", "items": { "type": "string" } }
+      },
       "defaultChannel": {
         "type": "string"
       },

@@ -2149,7 +2149,7 @@ const NOT_PLAY = new Set(["help", "stop", "giveup", "close", "reveal", "rules", 
       // stale text is from a turn that ended without a reply and mustn't turn up in a later message
       relayed.set(k, [...(relayed.get(k) ?? []).filter((x) => Date.now() - x.at < (x.runId ? 120_000 : 30_000)),
         { text: String(text), at: Date.now(), runId: runId || undefined,
-          ...(loose ? { must: mustOf(text, { names: [...(loose.names ?? []), ...aroundFor(chan, 24 * 3600_000)], extra: loose.extra ?? [], prefix, bit: Boolean(loose.bit) }) } : {}) }]);
+          ...(loose ? { must: mustOf(text, { names: [...(loose.names ?? []), ...aroundFor(chan, 24 * 3600_000)], extra: loose.extra ?? [], prefix, bit: Boolean(loose.bit), nicknames: cfg.nicknames }) } : {}) }]);
     }
     // OpenClaw doesn't say which turn a message it's sending came from, so it's matched by its text to
     // the model output just before it (llm_output has the turn). Without that, game text handed to
