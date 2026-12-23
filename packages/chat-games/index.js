@@ -462,8 +462,8 @@ export default definePluginEntry({
       // a Map of name -> { run(c), help }; run gets { name, arg, rawArg, chan, nick, senderId, inChan, owner, botNick, prefix }
       // and returns { reply } to post as is, a string for the bot to answer, or null
       const extra = globalThis[EXTRA_COMMANDS] instanceof Map ? globalThis[EXTRA_COMMANDS] : new Map();
-      if (!KNOWN.has(name) && !extra.has(name) && ["rel", "ree", "eel", "rell"].includes(name) && outdoor.fish.waiting?.(chan)) name = "reel";
-      if (name === "jarsteal" || name === "jarsteel") { name = "jar"; arg = "steal"; }
+      if (!KNOWN.has(name) && !extra.has(name) && name.length === 3 && editDistance(name, "reel") === 1 && outdoor.fish.waiting?.(chan)) name = "reel";
+      if (name === "jarsteal") { name = "jar"; arg = "steal"; }
       if (!KNOWN.has(name) && !extra.has(name) && name.length >= 4 && !liveWires.includes(name)) {
         const near = [...KNOWN, ...extra.keys()].filter((k) => k.length >= 4 && editDistance(k, name) === 1);
         if (near.length === 1) { typo.from = name; typo.to = near[0]; name = near[0]; }
@@ -1214,7 +1214,8 @@ export default definePluginEntry({
       }
     }
 
-    // Every command name, for near misses; and the misspellings people actually type
+    // Every command name, for near misses (one letter off is caught in commandOnce, so no misspellings
+    // here); and other real names for them
     const KNOWN = new Set(["help", "games", "commands", "trivia", "skip", "next", "madlib", "madlibs", "reveal", "wordle", "hangman", "unscramble", "hint", "stop", "giveup",
       "status", "scores", "score", "board", "tiles", "results", "close", "snowball", "snow", "throw", "throwback", "snowstats", "snowscores", "ducks", "duck", "bang", "shoot", "hatchet", "axe", "tunes", "fishtunes",
       "befriend", "friend", "duckart", "duckstats", "fish", "cast", "reel", "slack", "shoo", "tug", "bait", "release", "creel", "species", "fishdex", "collection", "gift",
@@ -1223,7 +1224,7 @@ export default definePluginEntry({
       "rules", "reroll", "luck", "track", "achievements", "rename", "recap", "20q", "twentyq", "duel", "accept", "decline", "duelstats", "draw", "fire",
       "jar", "swearjar", "wtfw", "wtffw", "wtffs", "wtfs", "slots", "slot", "slotstats", "bj", "blackjack", "bjstats", "hit", "stand", "double", "chuck", "lob", "hurl", "fling", "quickdraw", "challenge", "twenty", "rank", "previously",
       "duckscores", "fishscores", "bombscores", "duelscores", "20qscores", "level", "levels", "xp", "rspin", "rps", "rpsstats", "bingo", "chain", "wordchain", "chainstats", "streak", "streaks", "title", "birthday", "bday", "birthdays", "gtn", "guess", "gtnstats", "hilo", "warmer", "hotcold", "roll", "dice", "flip", "coin", "coinflip", "8ball", "eightball", "fortune", "cookie", "fortunecookie", "5050", "fifty", "play", "rr", "rrstats", "bef"]);
-    const ALIASES = { lastletter: "chain", shiritori: "chain", guessthenumber: "gtn", guessnumber: "gtn", numbergame: "gtn", hotandcold: "hotcold", higherlower: "hilo", roshambo: "rps", rochambeau: "rps", rockpaperscissors: "rps", rockpaperscizzors: "rps", rpc: "rps", snowballz: "snowball", snowballs: "snowball", snoball: "snowball", snowbal: "snowball", sb: "snowball",
+    const ALIASES = { lastletter: "chain", shiritori: "chain", guessthenumber: "gtn", guessnumber: "gtn", numbergame: "gtn", hotandcold: "hotcold", higherlower: "hilo", roshambo: "rps", rochambeau: "rps", rockpaperscissors: "rps", snowballz: "snowball", snowballs: "snowball", sb: "snowball",
       bombs: "bomb", fishing: "fish", duels: "duel", swear: "jar", cussjar: "jar", wtfweather: "wtfw", fuckingweather: "wtffw", setwtfw: "wtfw", slotmachine: "slots", pokies: "slots", fruitmachine: "slots", twentyone: "bj",
       achievement: "achievements", badges: "achievements", stats: "level" };
     // commands that look things up rather than play: they don't count toward a daily streak
@@ -1435,8 +1436,9 @@ const NOT_PLAY = new Set(["help", "stop", "giveup", "close", "reveal", "rules", 
       }
       // a duck that's out: "bang", "bef", ".bang" or "!bang" without the prefix
       if (featureOn(cfg, chan, "ducks") && outdoor.ducks.here(chan) && !outdoor.ducks.isWaiting(chan) && !text.trimStart().startsWith(prefix)) {
-        const d = /^[.!]?(bang+|shoot|pew+|bef|be?r?fr?[ie]{1,2}n?d|befreind|friend)\W*$/i.exec(bareAll); // "berfriend", "befrend", "befreind" too
-        if (d) text = `${prefix}${/^(?:b[efr]|fr)/i.test(d[1]) ? "bef" : "bang"}`;
+        const d = /^[.!]?(bang+|shoot|pew+|bef|friend|[a-z]{7,9})\W*$/i.exec(bareAll);
+        if (d && /^(?:bang|shoot|pew)/i.test(d[1])) text = `${prefix}bang`;
+        else if (d && (/^(?:bef|friend|befriend)$/i.test(d[1]) || editDistance(low(d[1]), "befriend") === 1)) text = `${prefix}bef`; // (one letter off counts)
       }
       // "hatchet", "/me throws a hatchet at it": while there's a duck or a gull about
       if (/^[#&]/.test(String(chan)) && !text.trimStart().startsWith(prefix) && /^(?:(?:throws?|flings?|hurls?|chucks?|lobs?|tosses?)\s+(?:a|an|the|my|his|her|their)\s+)?(?:hatchet|axe)(?:\s+at\s+(?:it|the\s+[\w-]+))?\W*$/i.test(bareAll) &&
