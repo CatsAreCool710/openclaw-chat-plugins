@@ -231,7 +231,7 @@ export class Fishing {
     const from = (c) => (!c.region?.length ? 1 : isLocal(c) ? (base * LOCAL_SHARE) / locals : (base * STRAY_SHARE) / strays);
     const bait = p.bait && BAITS[p.bait.kind];
     const coins = COINS.filter((x) => x.coin <= (Number(specials.coins) || 0));
-    const list = [...CATCHES, ...coins, ...SPECIALS.filter((x) => specials[x.special])].map((c) => ({ c, w: c.w * (bait?.boost?.[c.name] ?? 1) * (tune?.w(c) ?? 1) * from(c) }));
+    const list = [...CATCHES, ...coins, ...SPECIALS.filter((x) => specials[x.special])].map((c) => ({ c, w: c.w * (bait ? bait.boost?.[c.name] ?? 1 : p.bait?.odd ? (c.silly || c.odd ? 5 : c.junk || c.rare ? 1.5 : 1) : 1) * (tune?.w(c) ?? 1) * from(c) }));
     const total = list.reduce((a, x) => a + x.w, 0);
     let r = this.rand() * total, c = list[0].c;
     for (const x of list) { if ((r -= x.w) < 0) { c = x.c; break; } }
@@ -254,8 +254,9 @@ export class Fishing {
     p.bait.left--;
     if (p.bait.left > 0) return "";
     const say = BAITS[p.bait.kind]?.say ?? p.bait.kind;
+    const odd = p.bait.odd;
     delete p.bait;
-    return ` That was the last of the ${say}.`;
+    return odd ? " That was the last of the bait." : ` That was the last of the ${say}.`;
   }
 
   // ---- casting ----
@@ -780,12 +781,21 @@ export class Fishing {
     const k = BAIT_NAMES[low(String(what ?? "").trim().replace(/[.!?]+$/, ""))];
     if (!String(what ?? "").trim()) {
       const now = p.bait ? `${nick} has ${BAITS[p.bait.kind]?.say ?? p.bait.kind} on, good for ${plural(p.bait.left, "more cast")}. ` : "";
-      return { ok: true, quiet: !now, message: `${now}Bait: ${baitList().join(", ")}. Say ${this.cmd}bait and one.` };
+      return { ok: true, quiet: !now, message: `${now}Bait: ${baitList().join(", ")}. Say ${this.cmd}bait and one. Anything in your creel works too: odd bait, odd catches.` };
     }
+    // anything else out of their own creel, junk included: strange bait, strange catches
+    const own = k ? null : this.find(nick, what);
+    if (own) { this.#out(p, own); return this.oddBait(nick, `${/^(?:\d|some\b)/.test(own.name) ? "" : `${an(own.name)} `}${own.name}`); }
     if (!k) return { ok: false, quiet: true, message: `There's no bait called "${String(what).slice(0, 30)}". Try ${orList(Object.keys(BAITS))}.` };
     p.bait = { kind: k, left: this.baitUses };
     this.store.save();
     return { ok: true, message: `${nick} baits up with ${BAITS[k].say}, good for ${this.baitUses} casts.` };
+  }
+  // something that was never meant to be bait (the caller has already taken it off them): good for 2 casts
+  oddBait(nick, name) {
+    this.#p(nick).bait = { kind: name, left: 2, odd: true };
+    this.store.save();
+    return { ok: true, message: `${nick} baits the hook with ${name}, good for 2 casts. Odd bait, odd catches.` };
   }
   creel(nick) {
     const p = this.#s.players[low(cleanNick(nick))];

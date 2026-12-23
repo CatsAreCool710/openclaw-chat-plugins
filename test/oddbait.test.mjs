@@ -1,0 +1,22 @@
+// Bait that was never meant to be bait, and the jar letting somebody off.
+import fs from "node:fs"; import os from "node:os"; import path from "node:path";
+import { makeOutdoor } from "../packages/chat-games/lib/outdoor.js";
+import { SwearJar } from "../packages/chat-games/lib/swearjar.js";
+let fails = 0; const ok = (c, l) => { console.log(`  ${c ? "OK " : "BAD"} ${l}`); if (!c) fails++; };
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ob-"));
+let t = 1e12, seed = 7; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const o = makeOutdoor({ file: path.join(dir, "o.json"), now: () => t, rand, fish: { cooldownMs: 0, nothingChance: 0 } }), F = o.fish;
+F.put("amy", { name: "old rubber boot", lbs: 0, junk: true, at: 1 }, "bob");
+ok(/no bait called/.test(F.bait("amy", "moose chunks").message), "not what they haven't got");
+let r = F.bait("amy", "rubber boot"); ok(/an old rubber boot, good for 2 casts/.test(r.message) && !F.find("amy", "boot"), r.message);
+r = F.cast("amy"); ok(/with an old rubber boot/.test(r.message), r.message); r = F.cast("amy"); ok(/That was the last of the bait\./.test(r.message), r.message); ok(!/with/.test(F.cast("amy").message.split(" and ")[0]), "then it's gone");
+const SILLY = /catfish|cuddlefish|codfather|tuna|sole singer|ghoti|clownfish/;
+const share = (odd) => { let n = 0; for (let i = 0; i < 3000; i++) { if (odd) F.oddBait("zed", "a boot"); if (SILLY.test(F.cast("zed").message.replace(/channel catfish/g, ""))) n++; } return n / 3000; };
+const a = share(false), b = share(true); ok(b > a * 2.5, `odd catches: ${(a * 100).toFixed(1)}% becomes ${(b * 100).toFixed(1)}%`);
+ok(/worms/.test(F.bait("amy", "worms").message), "worms are still worms");
+const J = new SwearJar({ file: path.join(dir, "j.json"), now: () => t });
+J.heard("amy", "god damn it"); const c = J.state.players.amy.cents, tot = J.state.total;
+ok(c > 0 && J.letOff("amy", 5) === Math.min(5, c) && J.state.total === tot - Math.min(5, c), `charged ${c}, 5 off`);
+ok(J.letOff("amy", 1000) === Math.max(0, c - 5) && J.state.players.amy.cents === 0, "never below nothing"); J.heard("amy", "damn"); t += 60_000; ok(J.letOff("amy", 5) === 0 && J.letOff("nobody", 5) === 0, "only just after");
+fs.rmSync(dir, { recursive: true, force: true });
+console.log(fails ? `${fails} FAILED` : "all fine"); process.exit(fails ? 1 : 0);

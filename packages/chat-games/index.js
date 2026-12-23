@@ -2845,7 +2845,9 @@ This is a private message with ${dm}.` } : undefined;
         creelTake: (nick, item) => outdoor.fish.take(nick, item), creelPut: (nick, item, from) => outdoor.fish.put(nick, item, from),
         duckSummon: (chan, key) => outdoor.ducks.summon(chan, key), duckTruce: (chan, ms) => outdoor.ducks.truce(chan, ms), fishLuck: (nick, how) => outdoor.fish.luck(nick, how),
         duckRaise: (chan) => outdoor.ducks.raise(chan), gullSmack: (chan, nick, how) => outdoor.fish.smack(chan, nick, how),
-        jarPut: (by, cents, what) => jar.put(by, cents, what),
+        jarPut: (by, cents, what) => jar.put(by, cents, what), jarLetOff: (nick, cents) => jar.letOff(nick, cents),
+        // whatever they're holding as bait (already taken off them)
+        fishOddBait: (nick, name) => outdoor.fish.oddBait(nick, name),
         // where people saved themselves with wtfw ({ name, lat, lon, cc, tz? }), and finding a place
         placeOf: (nick) => wtfw.placeOf(nick), geocode: (q) => wtfw.geocode(q), setPlace: (nick, place) => wtfw.setPlace(nick, place),
         gameKick, KICK_ASK,

@@ -302,6 +302,17 @@ export class SwearJar {
     return cents;
   }
   // money coming back in that isn't a fine or a swear (a stolen jar turning up again, say)
+  // something off what somebody was charged a moment ago (an add-on's idea of mercy); returns the cents
+  letOff(nick, cents, withinMs = 10_000) {
+    const p = this.state.players?.[low(nick)];
+    if (!p || this.now() - (p.lastAt ?? -Infinity) > withinMs) return 0;
+    const n = Math.min(Math.round(cents), p.cents, this.state.total);
+    if (!(n > 0)) return 0;
+    p.cents -= n; this.state.total -= n;
+    this.dirty = true;
+    this.save();
+    return n;
+  }
   put(by, cents, what) {
     cents = Math.round(Number(cents));
     if (!(cents > 0)) return null;
