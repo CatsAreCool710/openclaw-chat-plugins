@@ -16,7 +16,8 @@ const esc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const hasName = (said, n) => new RegExp(`(?<![\\p{L}\\p{N}_])${esc(low(n))}(?![\\p{L}\\p{N}_])`, "u").test(said);
 
 // names: nicks that may turn up in the text; extra: anything else that has to be said (a title)
-export function mustOf(text, { names = [], extra = [], prefix = "`" } = {}) {
+// bit: it's all a joke, with no result in it, so numbers she makes up are fine (what's in the text still has to be said)
+export function mustOf(text, { names = [], extra = [], prefix = "`", bit = false } = {}) {
   const t = String(text ?? ""), l = low(t);
   return {
     names: [...new Set(names.filter((n) => n && hasName(l, n)).map(low))],
@@ -25,6 +26,7 @@ export function mustOf(text, { names = [], extra = [], prefix = "`" } = {}) {
     commands: [...new Set((t.match(new RegExp(`(?<![\\w])${esc(prefix)}[a-z][a-z0-9]*`, "gi")) ?? []).map(low))],
     extra: extra.map((x) => low(x)).filter(Boolean),
     stems: stems(t),
+    ...(bit ? { bit: true } : {}),
     // how it came out: a miss mustn't be told as a hit, or the other way round
     miss: /\b(?:miss(?:es|ed)?|nothing|empty|gets? away|got away|swims off|still (?:here|there|after|eyeing)|too soon|snaps?|slack|refuses|can't|won't)\b/i.test(t),
   };
@@ -45,8 +47,9 @@ export function toldWrong(reply, must, { share = 0.25 } = {}) {
     if (!got.has(n) && !(word && new RegExp(`\\b${word}\\b`).test(said)) && !(n === "1" && /\b(?:an?|first|once|single)\b/.test(said))) return `left out ${n}`;
   }
   // ("1 miss", "0 matching" are just a way of saying one and none)
-  for (const n of got) if (n !== "0" && n !== "1" && !must.numbers.includes(n) && !must.also?.includes(n) && !must.names.some((x) => x.includes(n))) return `made up ${n}`;
+  if (!must.bit) for (const n of got) if (n !== "0" && n !== "1" && !must.numbers.includes(n) && !must.also?.includes(n) && !must.names.some((x) => x.includes(n))) return `made up ${n}`;
   if (must.miss && HIT.test(said) && !/\b(?:miss|nothing|empty|away|still|no|not|n't|snap|slack|nope|nobody)\w*/i.test(said)) return "told a miss as a hit";
+  if (must.bit) return ""; // (how a joke goes is hers)
   const mine = stems(said);
   const shared = [...must.stems].filter((w) => mine.has(w)).length;
   if (must.stems.size && shared < Math.min(must.stems.size, Math.max(must.stems.size > 8 ? 2 : 1, Math.ceil(must.stems.size * share)))) return "said something else";

@@ -15,4 +15,5 @@ ok(toldWrong("amy hurls the pike at bob and misses by a mile, slapping the dock.
 ok(/`fish/.test(toldWrong("amy hurls the pike at bob and misses, slapping the dock", w)), "a lost command fails");
 ok(toldWrong("amy bought two beers", mustOf("amy buys 2 beers.", { names: ["amy"] })) === "", "a spelled-out number counts");
 ok(toldWrong("sammy bought 2 beers", mustOf("sam buys 2 beers.", { names: ["sam"] })) !== "", "part of another nick doesn't count");
+{ const b = mustOf("ann gets a 7 out of 10.", { names: ["ann"], bit: true }); ok(!toldWrong("ann, 7 out of 10, and that's 3 more than the fence got.", b) && toldWrong("ann gets a 9 out of 10.", b) === "left out 7", "a bit may make up numbers, not change them"); }
 console.log(fails ? `${fails} FAILED` : "all ownwords tests passed"); process.exit(fails ? 1 : 0);

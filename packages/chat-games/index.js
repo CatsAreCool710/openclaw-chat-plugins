@@ -514,8 +514,12 @@ export default definePluginEntry({
         if (!r.facts) return say(r);
         if (cfg.commandVoice === false || !inChan) return { reply: r.message ?? r.facts };
         const free = ownWords(r, r.facts);
-        rememberRelay(chan, r.facts, undefined, free ? { names: [nick], extra: r.must } : null);
+        rememberRelay(chan, r.facts, undefined, free ? { names: [nick], extra: r.must, bit: r.bit } : null);
         ensureSent(chan, r.facts, 25_000, r.message ? { plain: r.message } : {}); // she said nothing: it goes out plainly
+        // a bit: nothing was typed or won, they said a line and this is the comeback
+        if (free && r.bit) return `[a bit] ${nick} just said a line that sets you off. Don't call any tools, and don't mention tools or commands being typed. ${r.hint ?? ""} ` +
+          `What happens: "${r.facts}" Play it out in your own words and your usual voice, ${lines}. Say who's in it by name, keep any number in it as digits and any command in it exactly as written (with its ${prefix}), ` +
+          `and make up whatever else is funny.${botNick ? ` You're ${botNick}: say I and me, never your own name.` : ""} Say 'they' for anyone whose pronouns you don't know.`;
         if (free) return `[game command] ${nick} typed ${prefix}${name}, and it's already done; don't call a game tool for it. ${r.hint ?? ""} ` +
           `What happened: "${r.facts}" ${RETELL} Tell it ${lines}.${eggHint(chan)}`;
         return `[game command] ${nick} typed ${prefix}${name}, and it's already done; don't call a game tool for it. ${r.hint ?? ""} ` +
@@ -2145,7 +2149,7 @@ const NOT_PLAY = new Set(["help", "stop", "giveup", "close", "reveal", "rules", 
       // stale text is from a turn that ended without a reply and mustn't turn up in a later message
       relayed.set(k, [...(relayed.get(k) ?? []).filter((x) => Date.now() - x.at < (x.runId ? 120_000 : 30_000)),
         { text: String(text), at: Date.now(), runId: runId || undefined,
-          ...(loose ? { must: mustOf(text, { names: [...(loose.names ?? []), ...aroundFor(chan, 24 * 3600_000)], extra: loose.extra ?? [], prefix }) } : {}) }]);
+          ...(loose ? { must: mustOf(text, { names: [...(loose.names ?? []), ...aroundFor(chan, 24 * 3600_000)], extra: loose.extra ?? [], prefix, bit: Boolean(loose.bit) }) } : {}) }]);
     }
     // OpenClaw doesn't say which turn a message it's sending came from, so it's matched by its text to
     // the model output just before it (llm_output has the turn). Without that, game text handed to
@@ -2818,6 +2822,7 @@ This is a private message with ${dm}.` } : undefined;
         creelFind: (nick, what) => outdoor.fish.find(nick, what), creelLose: (nick, what) => outdoor.fish.lose(nick, what),
         // moving one between people (a trade): out of one creel, into another
         creelTake: (nick, item) => outdoor.fish.take(nick, item), creelPut: (nick, item, from) => outdoor.fish.put(nick, item, from),
+        duckSummon: (chan, key) => outdoor.ducks.summon(chan, key), duckTruce: (chan, ms) => outdoor.ducks.truce(chan, ms), fishLuck: (nick, how) => outdoor.fish.luck(nick, how),
         duckRaise: (chan) => outdoor.ducks.raise(chan), gullSmack: (chan, nick, how) => outdoor.fish.smack(chan, nick, how),
         jarPut: (by, cents, what) => jar.put(by, cents, what),
         // where people saved themselves with wtfw ({ name, lat, lon, cc, tz? }), and finding a place

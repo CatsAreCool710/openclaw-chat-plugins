@@ -346,6 +346,15 @@ export class Fishing {
     return { ok: true, kind, message: `${nick} puts on ${t} for the fish. ${TUNES[kind].line} Now cast!` };
   }
 
+  // for add-ons: their next cast can't come up empty; tune: something's stirring, so it runs big and strange too
+  luck(nick, { tune = "" } = {}) {
+    const p = this.#p(nick);
+    p.lucky = true;
+    if (tune) p.music = { title: tune, kind: "loud", at: this.now() };
+    this.store.save();
+    return true;
+  }
+
   // a fish is out of the water: it's theirs, unless a thief gets it first
   #landed(nick, chan, c, lbs, tag, { lead, timed = false, out = "" }) {
     if (timed && chan && lbs >= this.thiefMinLbs && !this.thieves.has(low(chan)) && this.rand() < this.thiefChance) {

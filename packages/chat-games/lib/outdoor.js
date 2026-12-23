@@ -327,6 +327,24 @@ export class Ducks {
     this.store.save();
     return { ok: true, shotBy };
   }
+  // for add-ons: one of the VISITORS, called in by name and here at once (the caller announces it)
+  summon(chan, key) {
+    const c = this.store.state.ducks.chans[low(chan)], now = this.now();
+    if (!c?.on) return { ok: false, why: "off" };
+    if (c.duck) return { ok: false, why: "here" };
+    if (!VISITORS.some((v) => v.key === key)) return { ok: false, why: "none" };
+    c.duck = { at: now, spotted: now, guest: key };
+    this.store.save();
+    return { ok: true };
+  }
+  // and hands off whatever's here, for a while: it can be befriended, not shot. False when nothing's here
+  truce(chan, ms) {
+    const c = this.store.state.ducks.chans[low(chan)];
+    if (!c?.duck || c.duck.at == null) return false;
+    c.duck.truce = this.now() + ms;
+    this.store.save();
+    return true;
+  }
   // A spotted duck waiting for its announcement?
   here(chan) { return Boolean(this.store.state.ducks.chans[low(chan)]?.duck); }
   friendsOf(nick) { return this.store.state.ducks.players[low(nick)]?.friends ?? 0; }
@@ -345,6 +363,7 @@ export class Ducks {
     if (!c?.duck || c.duck.at == null) return { ok: false, quiet: true, message: kind === "hatchet" ? `There's nothing to throw a hatchet at, ${nick}. Put it down.` : kind === "bang" ? `There's no duck, ${nick}. You fired at an empty sky.` : `There's no duck to befriend right now, ${nick}.` };
     const wait = (this.reload.get(low(nick)) ?? 0) - now;
     if (wait > 0) return { ok: false, quiet: true, message: `${nick}, ${kind === "bang" ? "you're still reloading" : kind === "hatchet" ? "you're still fetching the hatchet" : `the ${this.visitor(chan)?.name ?? "duck"} needs a moment`}. Try again in ${Math.ceil(wait / 1000)} second${Math.ceil(wait / 1000) === 1 ? "" : "s"}.` };
+    if (kind !== "befriend" && now < (c.duck.truce ?? 0)) return { ok: false, quiet: true, message: `Hands off the ${this.visitor(chan)?.name ?? "duck"}, ${nick}. It's protected for another ${plural(Math.ceil((c.duck.truce - now) / 1000), "second")}, and it knows.` };
     const p = this.#p(nick);
     const secs = Math.max(0.1, (now - c.duck.at) / 1000);
     if (kind === "hatchet") return this.#hatchet(c, p, nick, secs, left);
