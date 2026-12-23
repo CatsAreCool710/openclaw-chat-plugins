@@ -290,6 +290,7 @@ export class Fishing {
       const out = this.#useBait(p);
       const what = pickOne(NOTHING, this.rand);
       if (/nibbled/.test(what)) p.teased = (p.teased ?? 0) + 1;
+      this.last.set(low(nick), Math.min(this.now(), this.now() - this.cooldownMs + 6_000)); // nothing on the line: no long wait before the next try
       if (chan && /seagull/.test(what)) this.gulls.set(low(chan), { nick, at: now }); // hanging around, for a while
       this.store.save();
       return { ok: true, message: `${nick} casts a line${baitSay}. ${what}${out}` };
