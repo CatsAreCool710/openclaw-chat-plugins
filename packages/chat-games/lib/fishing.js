@@ -60,9 +60,9 @@ export const CATCHES = [
   { name: "legendary golden halibut", w: 0.4, min: 150, max: 400, big: true, legend: true },
 ];
 // Things that start another game (only offered when that game can start here right now). Add-ons
-// push their own: { name, w, special: "their key" }, and handle it when the cast comes back with that special.
+// push their own: { name, w, special: "their key", rider: "what it says when it comes up attached to some junk" }, and handle it when the cast comes back with that special.
 export const SPECIALS = [
-  { name: "waterlogged bomb", w: 1.2, special: "bomb" },
+  { name: "waterlogged bomb", w: 1.2, special: "bomb", rider: "there's a bomb tied to it" },
   { name: "message in a bottle", w: 1.5, special: "bottle" },
 ];
 // Coins: now and then a cast brings one up, worth credits for the slots wallet (paid by the caller,
@@ -182,10 +182,10 @@ const oddOne = (lbs) => LUCKY.find((x) => x.lbs === lbs);
 const BLAST_EVERY = 60 * 60_000;
 
 export class Fishing {
-  constructor(store, { rand = Math.random, now = () => Date.now(), cooldownMs = 30_000, nothingChance = 0.15, biteChance = 0.5,
+  constructor(store, { rand = Math.random, now = () => Date.now(), cooldownMs = 30_000, nothingChance = 0.15, riderChance = 0.1, biteChance = 0.5,
     nibbleMinMs = 8_000, nibbleMaxMs = 15_000, windowMs = 12_000, roundGapMinMs = 3_000, roundGapMaxMs = 6_000, roundMs = 14_000,
     thiefChance = 0.25, thiefMinLbs = 5, shooMs = 18_000, tangleMs = 15_000, releaseMs = 5 * 60_000, creelMax = 30, tagChance = 0.35, baitUses = 5, armWaitMs = 20_000, cmd = "`" } = {}) {
-    Object.assign(this, { store, rand, now, cooldownMs, nothingChance, biteChance, nibbleMinMs, nibbleMaxMs, windowMs, roundGapMinMs, roundGapMaxMs, roundMs,
+    Object.assign(this, { store, rand, now, cooldownMs, nothingChance, riderChance, biteChance, nibbleMinMs, nibbleMaxMs, windowMs, roundGapMinMs, roundGapMaxMs, roundMs,
       thiefChance, thiefMinLbs, shooMs, tangleMs, releaseMs, creelMax, tagChance, baitUses, armWaitMs, cmd });
     this.store.state.fish ??= { players: {}, records: {} };
     this.store.state.fish.tagged ??= [];
@@ -316,6 +316,14 @@ export class Fishing {
       // junk goes in the creel too (no weight), to keep or hand to somebody
       p.creel.push({ name: c.name, lbs: 0, junk: true, at: now });
       this.#trim(p);
+      // now and then the junk isn't alone: a special (a bomb, an add-on's) is attached to it. They keep the junk.
+      const riders = this.riderChance > 0 ? SPECIALS.filter((x) => x.rider && specials[x.special]) : [];
+      if (riders.length && this.rand() < this.riderChance) {
+        const x = pickOne(riders, this.rand), junk = `${an(c.name)} ${c.name}`;
+        p.riders = (p.riders ?? 0) + 1;
+        this.store.save();
+        return { ok: true, special: x.special, junk, message: `${nick} casts a line${baitSay} and reels in... ${junk}, and ${x.rider}!${out}` };
+      }
       this.store.save();
       return { ok: true, message: `${nick} casts a line${baitSay} and reels in... ${an(c.name)} ${c.name}.${c.quip ? ` ${c.quip}` : c.rare ? " Rare! Somebody frame that." : " Not exactly dinner."}${out}` };
     }

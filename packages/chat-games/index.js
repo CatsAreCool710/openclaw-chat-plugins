@@ -765,7 +765,7 @@ export default definePluginEntry({
             watchBomb(chan, plain);
             if (cfg.commandVoice === false) return { reply: plain };
             rememberRelay(chan, b.facts);
-            return `[bomb] ${nick} was fishing and reeled up a waterlogged bomb, and now it's ticking in their hands. Tell the channel in your own voice, all in one message under 350 characters, building the tension. ` +
+            return `[bomb] ${nick} was fishing and reeled up ${r.junk ? `${r.junk} with a waterlogged bomb tied to it (they keep the junk)` : "a waterlogged bomb"}, and now it's ticking in their hands. Tell the channel in your own voice, all in one message under 350 characters, building the tension. ` +
               `${BOMB_EMOJI}${OPEN_FIRST}and end with this, word for word: "${b.facts}" Don't call any tools. The clock only starts once your message is out.`;
           }
           if (r.special === "bottle") {
@@ -774,7 +774,7 @@ export default definePluginEntry({
             return say({ ok: true, message: `${r.message} There's a note inside, a trivia question: ${q.message ?? q}` });
           }
           // an add-on's special catch (lib/fishing.js SPECIALS)
-          if (r.special) return addons.first("fishSpecial", { chan, nick, special: r.special, message: r.message, say, tell }) ?? say(r);
+          if (r.special) return addons.first("fishSpecial", { chan, nick, special: r.special, message: r.message, junk: r.junk, say, tell }) ?? say(r);
           // in the bot's voice; a thief's or a tangle's clock starts once that message is out
           return fishSay(chan, r);
         }

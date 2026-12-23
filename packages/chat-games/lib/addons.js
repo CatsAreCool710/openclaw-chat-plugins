@@ -49,7 +49,7 @@ const require = createRequire(import.meta.url);
 //   kicks: { game: { switches, lines: [...] } }: opt-in hardcore kicks (see kickSwitches)
 //   snowball(chan, nick): something packed into their next snowball: { what, used() } or nothing
 //   fishSpecials(chan): { yourSpecial: true } when that catch may come up there right now
-//   fishSpecial(x): x = { chan, nick, special, message, say, tell }: a fishing special of yours came up
+//   fishSpecial(x): x = { chan, nick, special, message, junk, say, tell }: a fishing special of yours came up (junk: what it was attached to, if anything)
 //   wtfwNote(chan): a sentence added to the wtfw prompt there right now (a running joke), or nothing
 //   visitor(chan): one of your lib.visitors to turn up instead of a duck this time, or nothing (see lib/outdoor.js)
 //   nickFor(name): the real nick behind a nickname, or nothing
