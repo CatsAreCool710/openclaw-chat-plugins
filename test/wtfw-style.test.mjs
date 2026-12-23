@@ -1,0 +1,24 @@
+// `wtffs: whose style, which place, and the prompt for it
+import { Wtfw } from "../packages/chat-games/lib/wtfw.js";
+let bad = 0; const ok = (c, w) => { if (!c) bad++; console.log(c ? "ok  " : "BAD ", w); };
+const W = new Wtfw({ file: null, signature: { nick: "sam", comparison: true, examples: ["It's hotter than a stove."] } });
+const who = (n) => ({ sam: "sam", bobby: "bobby", bob: "bobby" })[n.toLowerCase()] ?? "";
+const eq = (a, want) => { const r = W.splitStyle(a, who); ok(Object.entries(want).every(([k, v]) => r[k] === v), `${a} -> ${JSON.stringify(r)}`); };
+eq("sam", { who: "sam", place: "" });
+eq("bob Fargo ND", { who: "bobby", place: "Fargo ND" });
+eq("Fargo ND sam", { who: "sam", place: "Fargo ND" });
+eq("sam's style in Fargo", { who: "sam", place: "Fargo" });
+eq("like @sam", { who: "sam", place: "" });
+eq("sam for bobby", { who: "sam", place: "for bobby" });
+eq("pirate", { style: "pirate", place: "" });
+eq("pirate Dubbo Australia", { style: "pirate", place: "Dubbo Australia" });
+eq("Fargo drunk", { style: "drunk", place: "Fargo" });
+eq("a tired dragon", { free: "a tired dragon", place: "" });
+eq("a tired dragon in Oslo Norway", { free: "a tired dragon", place: "Oslo Norway" });
+eq("", { place: "" });
+const v = W.variety("person", { explicit: true, voiceOf: () => ({ nick: "bobby", lines: ["well heck, that's a big one"] }) });
+ok(v.person === "bobby" && /bobby's sense of humor/.test(v.text) && /big one/.test(v.text) && !/stove/.test(v.text), "from their own lines");
+ok(/stove/.test(W.variety("signature", { mood: "hot", voiceOf: () => ({ nick: "sam", lines: ["x"] }) }).text), "the signature regular too, with the comparison as a flavor");
+ok(/IT'S HOTTER THAN|IT'S [A-Z]+ THAN/.test(W.variety("signature", { mood: "hot", voiceOf: () => null }).text), "nothing logged: the comparison, as before");
+ok(/tired dragon/.test(W.variety(null, { free: "a tired dragon" }).text), "any style at all");
+console.log(bad ? `${bad} FAILED` : "all passed"); process.exit(bad ? 1 : 0);

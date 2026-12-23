@@ -298,7 +298,7 @@ export default definePluginEntry({
         `Then ${p_}hit for another card, ${p_}stand to stop, or ${p_}double on a hard 9, 10 or 11 to double the bet for exactly one more card. ` +
         `Get closer to 21 than me without going over: aces are 1 or 11, faces 10. Blackjack pays 3 to 2, I hit a soft 17 and check for blackjack under an ace or a ten, and five cards without busting wins. ` +
         `A hand left alone for two minutes stands. Feeling crooked? ${p_}bj peek, once a hand: half the time you see my face-down card, half the time I catch you and the hand is forfeit. ${p_}bj hand shows yours, ${p_}bj board.`,
-      wtfw: `${p_}wtfw and a place (a city, and its state or country) is the weather, the cheeky way: loud, sarcastic and a little rude (a mild swear, nothing crude), with real numbers in both kinds of units. A US ZIP code works too. It remembers your place (or ${p_}wtfw set place just to save it), so ${p_}wtfw alone does it again. ${p_}wtffw is the full explicit version: swearing, crude jokes and innuendo. ${cfg.wtfwSignature?.nick ? ` Add "${cfg.wtfwSignature.nick} style" (${p_}wtffw ${cfg.wtfwSignature.nick}, or ${p_}wtfw Fargo ${cfg.wtfwSignature.nick} style) to have it told the way ${cfg.wtfwSignature.nick} would.` : ""} Other styles on request: add one after the place (${p_}wtffw Fargo drunk): ${wtfw.styleNames().join(", ")}. ${p_}wtfw for nick (or ${p_}wtfw nick) does someone else's weather, if they've saved a place.`,
+      wtfw: `${p_}wtfw and a place (a city, and its state or country) is the weather, the cheeky way: loud, sarcastic and a little rude (a mild swear, nothing crude), with real numbers in both kinds of units. A US ZIP code works too. It remembers your place (or ${p_}wtfw set place just to save it), so ${p_}wtfw alone does it again. ${p_}wtffw is the full explicit version: swearing, crude jokes and innuendo. ${cfg.wtfwSignature?.nick ? ` Add "${cfg.wtfwSignature.nick} style" (${p_}wtffw ${cfg.wtfwSignature.nick}, or ${p_}wtfw Fargo ${cfg.wtfwSignature.nick} style) to have it told the way ${cfg.wtfwSignature.nick} would.` : ""} ${p_}wtffs and a regular's nick is my impression of them doing the weather, made up on the spot from how they talk; or any style you can think of (${p_}wtffs pirate, ${p_}wtffs a tired dragon in Fargo). ${p_}wtfs is the cleaner one. ${p_}wtfw for nick (or ${p_}wtfw nick) does someone else's weather, if they've saved a place.`,
       "8ball": `${p_}8ball and a yes or no question asks the magic 8-ball, like ${p_}8ball will it snow tomorrow? ${p_}fortune cracks open a fortune cookie.`,
       rps: `Rock paper scissors. ${p_}rps rock (or paper, or scissors) plays me on the spot. ${p_}rps nick challenges someone: you both send me your throw in a private message (${p_}rps rock), so neither of you sees the other's, and I tell the channel who won. It keeps for 3 days. ${p_}rps stop (or ${p_}stop) calls it off; ${p_}rpsstats, or ${p_}rpsstats nick.`,
       jar: `Every cuss said in the channel goes in the swear jar, priced by how strong it is: 5 cents for a heck (or an elf swear, in December), 50 cents for an f-word, a dollar for the worst. ${p_}jar for the total and what it could buy, ${p_}jar me or ${p_}jar nick for one person, ${p_}jar top for the board, ${p_}jar words for the channel's favourites, ${p_}jar word shit for one word, ${p_}jar prices for the price list. ` +
@@ -331,7 +331,7 @@ export default definePluginEntry({
       `Tracking is only what the player wants counted: ${p_}track gold 40, ${p_}track gold +5, ${p_}track health 10 end 0 Varrow dies (an ending the bot offers when it's reached, never forces), ${p_}track darts off, ${p_}track to list. ` +
       "In light and crunchy the bot can also ask an oracle yes or no questions about the world (is the guard asleep?), which can throw in surprises; it never decides what a character does. " +
       `Several players can share a story; whoever started it owns it, and can rename it (${p_}rename New Title), add or remove players, hand it on, or reopen it after it ends. Anyone can leave a story. ${p_}forget removes a person's stories along with their other saved data.`;
-    const HELP_ALIAS = { wtffw: "wtfw", bj: "blackjack", bjstats: "blackjack", hit: "blackjack", stand: "blackjack", double: "blackjack", twentyone: "blackjack", slot: "slots", slotstats: "slots", slotmachine: "slots", jackpot: "slots", wordchain: "chain", chainstats: "chain", streaks: "streak", birthdays: "birthday", bday: "birthday", number: "gtn", numbers: "gtn", guess: "gtn", hilo: "gtn", warmer: "gtn", hotcold: "gtn", gtnstats: "gtn", guessthenumber: "gtn", roll: "dice", flip: "dice", coin: "dice", coinflip: "dice", eightball: "8ball", magic8ball: "8ball", fortune: "8ball", cookie: "8ball", fortunecookie: "8ball", rock: "rps", paper: "rps", scissors: "rps", roshambo: "rps", rockpaperscissors: "rps", rpsstats: "rps", wordle: "words", hangman: "words", unscramble: "words", word: "words", wordgames: "words", madlibs: "madlib", poll: "polls",
+    const HELP_ALIAS = { wtffw: "wtfw", wtffs: "wtfw", wtfs: "wtfw", bj: "blackjack", bjstats: "blackjack", hit: "blackjack", stand: "blackjack", double: "blackjack", twentyone: "blackjack", slot: "slots", slotstats: "slots", slotmachine: "slots", jackpot: "slots", wordchain: "chain", chainstats: "chain", streaks: "streak", birthdays: "birthday", bday: "birthday", number: "gtn", numbers: "gtn", guess: "gtn", hilo: "gtn", warmer: "gtn", hotcold: "gtn", gtnstats: "gtn", guessthenumber: "gtn", roll: "dice", flip: "dice", coin: "dice", coinflip: "dice", eightball: "8ball", magic8ball: "8ball", fortune: "8ball", cookie: "8ball", fortunecookie: "8ball", rock: "rps", paper: "rps", scissors: "rps", roshambo: "rps", rockpaperscissors: "rps", rpsstats: "rps", wordle: "words", hangman: "words", unscramble: "words", word: "words", wordgames: "words", madlibs: "madlib", poll: "polls",
       snow: "snowball", snowballs: "snowball", hatchet: "ducks", axe: "ducks", reindeer: "ducks", tunes: "fish", fishtunes: "fish", duck: "ducks", bang: "ducks", befriend: "ducks", fishing: "fish", reel: "fish", slack: "fish", bait: "fish", creel: "fish", release: "fish", tug: "fish", shoo: "fish", species: "fish", gift: "fish", fishtale: "fish", tale: "fish", eat: "fish", cook: "fish", cannon: "fish", seltzer: "fish", bribe: "fish", grab: "fish", gullwar: "fish", inv: "fish", inventory: "fish", throws: "fish", bombs: "bomb", cut: "bomb",
       duels: "duel", duelstats: "duel", draw: "duel", quickdraw: "duel", swearjar: "jar", swear: "jar", level: "levels", xp: "levels", rr: "roulette", story: "stories", campaign: "stories", campaigns: "stories", adventure: "stories", rpg: "stories", "20": "20q", twentyq: "20q", badges: "achievements", achievement: "achievements", twenty: "20q", questions: "20q" };
     // Every game's stats in one shape (lib/stats.js), written to stats.json each minute for the stats
@@ -1009,14 +1009,29 @@ export default definePluginEntry({
         }
         // the weather, the cheeky way: looked up here (real numbers), told in the bot's voice
         // `wtffw: the same, fully explicit
-        case "wtfw": case "wtffw": {
+        // `wtffs (and `wtfs, toned down) and a regular, or any style at all: an impression, made up on the spot
+        case "wtfw": case "wtffw": case "wtffs": case "wtfs": {
           if (!on("wtfw")) return null;
-          const rude = name === "wtffw";
+          const rude = name === "wtffw" || name === "wtffs";
           // wtffw is the no-holds-barred one; wtfw is the same bit, toned down
-          const how = rude ? "Go all the way: f-words, swearing, crude jokes and dirty innuendo about the weather are all welcome, the filthier and funnier the better, headline included, but sex jokes are one flavor among many, not every time. f-words in the headline and in your own line, as many as fit. Aim it at the weather (or at the asker, if the take says so, as a friendly roast), no name-calling (the swears go at the weather, not at people) and no slurs."
+          const how = rude ? "Go all the way: f-words, swearing, crude jokes and dirty innuendo about the weather are all welcome, the filthier and funnier the better, headline included, but sex jokes are one flavor among many, not every time. f-words in the headline and in your own line, as many as fit. Aim it at the weather (or at the asker, if the take says so, as a friendly roast), no name-calling (the swears go at the weather, not at people), no slurs, no crude words for women and no rape jokes."
             : "Keep it tamer than the explicit version: a mild swear (damn, hell, crap) is fine, but no f-words or anything stronger, no crude jokes and no innuendo. Loud, cheeky and sarcastic is plenty, and emoji are welcome.";
           // "wtffw fargo <nick> style", "wtffw <nick>": a regular's signature take (config wtfwSignature)
-          const sm = wtfw.styleAsked(rawArg);
+          let sm;
+          if (name === "wtffs" || name === "wtfs") {
+            const x = wtfw.splitStyle(rawArg, (n) => voiceOf(chan, n)?.nick ?? "");
+            if (!rawArg.trim()) { const some = aroundFor(chan, 12 * 3600_000).filter((n) => voiceOf(chan, n)); x.who = some[Math.floor(Math.random() * some.length)]; }
+            if (!x.who && !x.style && !x.free) return { reply: `Whose style, ${nick}? ${prefix}${name} and a regular's nick, or any style: ${prefix}${name} pirate, ${prefix}${name} a tired dragon in Fargo.` };
+            const shy = rawArg.split(/\s+/).map((w) => w.replace(/^@/, "")).find((w) => w && optedOut(w));
+            if (shy && !x.who) return { reply: `${shy} opted out of being logged, so I don't do impressions of them.` };
+            sm = { place: x.place, asked: false, style: x.style ?? null, who: x.who, free: x.free ?? "" };
+          } else {
+            sm = wtfw.styleAsked(rawArg);
+            // "wtffw fargo sam style", "wtffw like sam": any regular (a nick alone is that person's weather)
+            const pm = !sm.asked && !sm.style && /^(?:(.*?)\s+)?(?:(?:like|in\s+the\s+style\s+of)\s+@?([^\s,]+)|@?([^\s,]+?)(?:['’]s)?[\s-]+style)$/i.exec(rawArg.trim());
+            const who = pm ? voiceOf(chan, pm[2] ?? pm[3])?.nick : sm.style && voiceOf(chan, sm.style)?.nick;
+            if (who) sm = { place: pm ? pm[1] ?? "" : sm.place, asked: false, who };
+          }
           // "wtffw for sam", "wtffw sam": someone else's weather, from the place they saved
           const fm = /^(?:for\s+|at\s+)?@?([^\s,]+)$/i.exec(sm.place);
           const forNick = fm && low(fm[1]) !== low(nick) && wtfw.placeOf(fm[1]) && !optedOut(fm[1]) ? wtfw.placeOf(fm[1]).nick ?? fm[1] : null;
@@ -1033,11 +1048,11 @@ export default definePluginEntry({
           if (cfg.commandVoice === false) return { reply: Wtfw.plain(r) };
           rememberRelay(chan, r.facts);
           ensureSent(chan, r.facts, 25_000, { plain: Wtfw.plain(r) });
-          wtfwWatch.set(low(chan), { facts: r.facts, at: Date.now() });
-          const v = wtfw.variety(sm.style ?? (sm.asked ? "signature" : null), { mood: r.mood, explicit: rude });
+          wtfwWatch.set(low(chan), { facts: r.facts, at: Date.now(), plain: Wtfw.plain(r) });
+          const v = wtfw.variety(sm.who ? "person" : sm.style ?? (sm.asked ? "signature" : null), { mood: r.mood, explicit: rude, free: sm.free, voiceOf: (n = sm.who) => voiceOf(chan, n) });
           return `[wtfw] ${nick} typed ${prefix}${name}${rawArg ? ` ${rawArg}` : ""}: the weather, the ${rude ? "fully explicit" : "cheeky"} way${forNick ? `, for ${forNick} (where they live; aim it at them, not at ${nick})` : ""}. It's already looked up; don't call any tools or skills. ` +
             `Tell it like a ${rude ? "foul-mouthed" : "cheeky"} all-caps weather app: always open with a loud ALL-CAPS headline of your own, then this word for word: "${r.facts}" ` +
-            `then one short line of your own. ${v.text} ${v.only ? "Swears go at the weather, not at people, and no slurs." : how} ${r.emoji} fits. All in one message under 400 characters.${addons?.first?.("wtfwNote", chan) ? ` ${addons.first("wtfwNote", chan)}` : ""}`;
+            `then one short line ${v.person ? `more, with the same flavor` : "of your own"}. ${v.text} ${v.only ? "Swears go at the weather, not at people, and no slurs." : how} ${r.emoji} fits. All in one message: your headline, then the weather text exactly as given above (numbers, units and normal capitals untouched, no quote marks), then your line; your own words come to under 250 characters.${addons?.first?.("wtfwNote", chan) ? ` ${addons.first("wtfwNote", chan)}` : ""}`;
         }
         // ---- slots (credits only, just for fun) ----
         case "slots": case "slot": {
@@ -1206,7 +1221,7 @@ export default definePluginEntry({
       "fishstats", "fishboard", "fishtale", "tale", "bomb", "cut", "bombstats", "roulette", "roulettestats", "give",
       "eat", "cook", "cannon", "grapeshot", "seltzer", "alkaseltzer", "bribe", "grab", "nab", "gullwar", "seagulls", "inv", "inventory", "bag", "pockets", "throws",
       "rules", "reroll", "luck", "track", "achievements", "rename", "recap", "20q", "twentyq", "duel", "accept", "decline", "duelstats", "draw", "fire",
-      "jar", "swearjar", "wtfw", "wtffw", "slots", "slot", "slotstats", "bj", "blackjack", "bjstats", "hit", "stand", "double", "chuck", "lob", "hurl", "fling", "quickdraw", "challenge", "twenty", "rank", "previously",
+      "jar", "swearjar", "wtfw", "wtffw", "wtffs", "wtfs", "slots", "slot", "slotstats", "bj", "blackjack", "bjstats", "hit", "stand", "double", "chuck", "lob", "hurl", "fling", "quickdraw", "challenge", "twenty", "rank", "previously",
       "duckscores", "fishscores", "bombscores", "duelscores", "20qscores", "level", "levels", "xp", "rspin", "rps", "rpsstats", "bingo", "chain", "wordchain", "chainstats", "streak", "streaks", "title", "birthday", "bday", "birthdays", "gtn", "guess", "gtnstats", "hilo", "warmer", "hotcold", "roll", "dice", "flip", "coin", "coinflip", "8ball", "eightball", "fortune", "cookie", "fortunecookie", "5050", "fifty", "play", "rr", "rrstats", "bef"]);
     const ALIASES = { lastletter: "chain", shiritori: "chain", guessthenumber: "gtn", guessnumber: "gtn", numbergame: "gtn", hotandcold: "hotcold", higherlower: "hilo", roshambo: "rps", rochambeau: "rps", rockpaperscissors: "rps", rockpaperscizzors: "rps", rpc: "rps", snowballz: "snowball", snowballs: "snowball", snoball: "snowball", snowbal: "snowball", sb: "snowball",
       bombs: "bomb", fishing: "fish", duels: "duel", swear: "jar", cussjar: "jar", wtfweather: "wtfw", fuckingweather: "wtffw", setwtfw: "wtfw", slotmachine: "slots", pokies: "slots", fruitmachine: "slots", twentyone: "bj",
@@ -1218,7 +1233,7 @@ const OWN_WORDS = new Set(("fish cast eat cook throw release give fishtale tale 
   // add-on commands, where there are any
   "beer coffee coffeebeer drink funnel beerbong shoey jump hug love highfive glomp compliment roast insult bite fight present food catify dogify raid promote demote").split(" "));
 const NOT_PLAY = new Set(["help", "stop", "giveup", "close", "reveal", "rules", "recap", "play", "games", "commands", "status", "scores", "score", "level", "levels", "xp", "rank", "achievements", "achievement", "badges",
-      "streak", "streaks", "title", "birthday", "bday", "birthdays", "duelstats", "duelscores", "rpsstats", "gtnstats", "chainstats", "jar", "swearjar", "cussjar", "wtfw", "wtffw", "slotstats", "bjstats",
+      "streak", "streaks", "title", "birthday", "bday", "birthdays", "duelstats", "duelscores", "rpsstats", "gtnstats", "chainstats", "jar", "swearjar", "cussjar", "wtfw", "wtffw", "wtffs", "wtfs", "slotstats", "bjstats",
       "snowstats", "snowscores", "duckstats", "duckscores", "fishstats", "fishboard", "fishscores", "creel", "species", "fishdex", "collection", "bombstats", "bombscores",
       "gullwar", "seagulls", "inv", "inventory", "bag", "pockets", "throws", "roulettestats", "rrstats", "20qscores", "board", "results", "duckart", "tiles", "previously"]);
     function editDistance(a, b) {
@@ -1373,6 +1388,8 @@ const NOT_PLAY = new Set(["help", "stop", "giveup", "close", "reveal", "rules", 
         const w = /^\s*(?:cuts?\s+)?(?:the\s+)?([a-z]+)(?:\s+(?:wire|one))?\s*[.!]*\s*$/i.exec(bareAll);
         if (w && duels.get(chan).wires.includes(w[1].toLowerCase())) text = `${prefix}cut ${w[1]}`;
       }
+      // "Wtffw sam", typed without the backtick: nobody means anything else by it
+      if (!isAct && /^wtff?w(?:\s+(?!(?:is|was|does|did|doesn|isn|has|should|could|can|and|or|command|works?)\b)\S+){0,5}\W*$|^wtffs(?:\s+\S+){1,6}$/i.test(bareAll) && featureOn(cfg, chan, "wtfw")) text = `${prefix}${bareAll}`;
       // an add-on's plain words ("pass it to sam" while its game is on): first, so they don't get read as a snowball
       if (/^[#&]/.test(String(chan)) && !text.trimStart().startsWith(prefix)) {
         const t = addons.first("rewrite", { text, bare: bareAll, act: isAct, chan, nick: line.nick, line });
@@ -1601,6 +1618,15 @@ const NOT_PLAY = new Set(["help", "stop", "giveup", "close", "reveal", "rules", 
     const known = (chan, nick) => { if (inRoom(chan, nick)) return true; try { return Boolean(globalThis[Symbol.for("openclaw.irc-enhancements.people")]?.seen?.(chan, nick)); } catch { return false; } };
     // a name nobody has here, one letter off from exactly one person who's around
     const nearNick = (chan, name) => { const w = low(name), near = w.length < 3 || known(chan, name) ? [] : [...new Set(aroundFor(chan, 30 * 60_000).filter((n) => editDistance(low(n), w) === 1))]; return near.length === 1 ? near[0] : ""; };
+    // how a regular talks (their own lines, from irc-enhancements): { nick, lines }, or null when there's too little or they opted out
+    const voiceOf = (chan, name) => {
+      const n = String(name ?? "").replace(/^@/, "");
+      if (!n || optedOut(n)) return null;
+      try {
+        const r = globalThis[Symbol.for("openclaw.irc-enhancements.people")]?.sample?.(chan, addons.first("nickFor", n) || n);
+        return r && r.lines.length >= 5 && !optedOut(r.nick) && low(r.nick) !== low(cfg.botNick ?? "Delaney") ? r : null;
+      } catch { return null; }
+    };
     const looksLikeQuestion = (t) => /\?\s*$/.test(t) || /^\s*(is|are|does|do|can|could|would|will|has|have|was|did|should|might)\s+(it|they|you)\b/i.test(t);
 
     // The bomb: it starts ticking when the bot's announcement goes out (seen on the way out below);
@@ -2348,6 +2374,13 @@ This is a private message with ${dm}.` } : undefined;
       }
       // a hardcore kick waiting on this message goes half a second after it
       kickAfterTold(o.chan, String(out ?? o.text ?? ""));
+      // a weather report the model balked at ("I can't do impressions of..."): the plain one goes out instead
+      { const w = wtfwWatch.get(low(o.chan)), cur = String(out ?? o.text ?? "");
+        if (w?.plain && Date.now() - w.at < 60_000 && !cur.includes(w.facts) && /\b(?:can['’]?t|cannot|won['’]?t|don['’]?t|not going to|not comfortable|shouldn['’]?t)\b[^.]{0,80}\b(?:impressions?|imperson\w*|voices?|imitat\w*|likeness|real (?:person|people|individual)|persona)\b/i.test(cur)) {
+          log.info?.(`${ID}: the weather came back as a refusal; the plain report instead`);
+          relayed.set(low(o.chan), (relayed.get(low(o.chan)) ?? []).filter((x) => x.text !== w.facts));
+          out = w.plain;
+        } }
       // a weather report going out: remembered, so the next one says something else
       const ww = wtfwWatch.get(low(o.chan));
       if (ww && Date.now() - ww.at < 120_000 && String(out ?? o.text ?? "").includes(ww.facts)) { wtfwWatch.delete(low(o.chan)); wtfw.noteSaid(String(out ?? o.text ?? ""), ww.facts); }

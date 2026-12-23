@@ -52,6 +52,7 @@ const require = createRequire(import.meta.url);
 //   fishSpecial(x): x = { chan, nick, special, message, say, tell }: a fishing special of yours came up
 //   wtfwNote(chan): a sentence added to the wtfw prompt there right now (a running joke), or nothing
 //   visitor(chan): one of your lib.visitors to turn up instead of a duck this time, or nothing (see lib/outdoor.js)
+//   nickFor(name): the real nick behind a nickname, or nothing
 //   fishRegion(nick): ["AU"]: where they're fishing, for fishCatches with a region (see lib/fishing.js), or nothing
 //   joined(x): x = { chan, nick }: someone joined a channel (needs irc-enhancements)
 //   tick(): every second; started(): once, a little after startup; outgoing(o, out): a bot line going out
@@ -60,7 +61,7 @@ const require = createRequire(import.meta.url);
 //   inventory(nick): a short phrase for their `inv ("2 dogfoodlids"), or nothing
 //   promptNote(x): x = { chan, lines: [{ nick, text }] said there in the last few minutes }: background
 //     for the bot's next reply (what a game word or name means), or nothing
-export const HOOKS = ["commands", "aliases", "help", "helpAlias", "helpGames", "helpExtra", "helpCategory", "helpCategories", "wtfwNote", "visitor", "fishRegion", "joined", "notPlay", "rewrite", "late", "busy", "stopBlock", "status", "eggHint",
+export const HOOKS = ["commands", "aliases", "help", "helpAlias", "helpGames", "helpExtra", "helpCategory", "helpCategories", "wtfwNote", "visitor", "fishRegion", "nickFor", "joined", "notPlay", "rewrite", "late", "busy", "stopBlock", "status", "eggHint",
   "clocks", "kicks", "snowball", "fishSpecials", "fishSpecial", "tick", "started", "seen", "outgoing", "forget", "toolHelp", "promptNote", "inventory"];
 
 export function loadAddons(list, host, log = console) {
