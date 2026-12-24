@@ -2148,6 +2148,7 @@ const NOT_PLAY = new Set(["help", "stop", "giveup", "close", "reveal", "rules", 
       const entry = (relayed.get(k) ?? []).findLast?.((x) => x.text === String(text)) ?? (relayed.get(k) ?? []).filter((x) => x.text === String(text)).at(-1);
       if (!entry) return;
       if (plain) entry.plain = plain;
+      entry.due = true;
       globalThis.setTimeout(() => { // (even if a newer copy has taken over: the result still has to be told)
         const list = relayed.get(k) ?? [];
         if (!list.includes(entry)) return; // a reply carried it
@@ -2160,6 +2161,26 @@ const NOT_PLAY = new Set(["help", "stop", "giveup", "close", "reveal", "rules", 
         postPlain(chan, plain ?? entry.text);
       }, ms + (warm ? 0 : 25_000)).unref?.();
     }
+    // the bot answered a finished game command with nothing at all ("NO_REPLY"): it's asked once more, right away,
+    // rather than the channel waiting out the clock for a plain line. Silent twice, and the plain line goes out
+    function saidNothing(runId) {
+      if (!runId || cfg.commandVoice === false) return;
+      globalThis.setTimeout(() => {
+        for (const [k, list] of relayed) for (const x of list.filter((y) => y.runId === runId && y.due && !y.again)) {
+          relayed.set(k, (relayed.get(k) ?? []).filter((y) => y !== x));
+          log.info?.(`${ID}: the bot said nothing about a game result in ${x.chan}; asking once more`);
+          const plain = x.plain ?? x.text;
+          speak(x.chan, `[game result] This already happened in ${x.chan}, and nobody there has been told yet. ${x.must ? `What happened: "${x.text}" ${RETELL} All in one message under 350 characters.`
+            : `Tell it in your own voice, all in one message under 350 characters, and include this word for word: "${x.text}"`} Everyone is waiting to hear it, so do say it. Don't call any tools.`, { relay: x.text, fallback: plain, loose: x.loose })
+            .then((run) => {
+              if (!run) return;
+              const e = (relayed.get(k) ?? []).findLast((y) => y.text === x.text); if (e) e.again = true;
+              ensureSent(x.chan, x.text, 15_000, plain !== x.text ? { plain } : {});
+            });
+        }
+      }, 1500).unref?.();
+    }
+    const isSilence = (t) => /^\W*NO_REPLY\W*$/.test(String(t ?? ""));
     // loose: { names, extra } when the bot may tell it in its own words (see lib/ownwords.js)
     function rememberRelay(chan, text, runId, loose) {
       if (!text || !/^[#&]/.test(String(chan))) return;
@@ -2171,7 +2192,7 @@ const NOT_PLAY = new Set(["help", "stop", "giveup", "close", "reveal", "rules", 
       if (old.length !== (postedPlain.get(k) ?? []).length) postedPlain.set(k, old);
       // stale text is from a turn that ended without a reply and mustn't turn up in a later message
       relayed.set(k, [...(relayed.get(k) ?? []).filter((x) => Date.now() - x.at < (x.runId ? 120_000 : 30_000)),
-        { text: String(text), at: Date.now(), runId: runId || undefined,
+        { text: String(text), at: Date.now(), runId: runId || undefined, chan, ...(loose ? { loose } : {}),
           ...(loose ? { must: mustOf(text, { names: [...(loose.names ?? []), ...aroundFor(chan, 24 * 3600_000)], extra: loose.extra ?? [], prefix, bit: Boolean(loose.bit), nicknames: cfg.nicknames, self: myNick, you: loose.you ?? "" }) } : {}) }]);
     }
     // OpenClaw doesn't say which turn a message it's sending came from, so it's matched by its text to
@@ -2206,7 +2227,13 @@ const NOT_PLAY = new Set(["help", "stop", "giveup", "close", "reveal", "rules", 
       for (const [k, v] of prompts) if (now - v.at > 5 * 60_000) prompts.delete(k);
       for (const list of relayed.values()) for (const x of list) if (!x.runId && text.includes(x.text)) x.runId = event.runId;
     });
+    // (seen in either place: which one still has the "NO_REPLY" in it depends on OpenClaw's version)
+    api.on?.("agent_end", (event, ctx) => {
+      const m = (event?.messages ?? []).findLast?.((x) => x?.role === "assistant"), c = m?.content;
+      if (isSilence(typeof c === "string" ? c : (c ?? []).filter?.((x) => x?.type === "text").map((x) => x.text).join(" "))) saidNothing(event?.runId ?? ctx?.runId);
+    });
     api.on?.("llm_output", (event) => {
+      if (event?.assistantTexts?.length && event.assistantTexts.every((t) => isSilence(flat(t)))) saidNothing(event.runId);
       const text = flat(event?.assistantTexts?.[event.assistantTexts.length - 1]);
       if (!event?.runId || !text) return;
       warm = true;
