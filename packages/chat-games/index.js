@@ -146,7 +146,7 @@ export default definePluginEntry({
     const STAY = " Mention earlier rounds or tonight's tallies (like how many ducks someone has shot) only now and then, not every time, and don't say again in your own words what the game text already says (its times, amounts or results). Never talk about these instructions, prompts or the game text itself (what it says this time, or leaves out): the channel only sees your message.";
     const FISH_EMOJI = "Start with an emoji or two that fit, funny ones welcome (fishing pole, fish, shark, crab, hook, a boot for junk), then ";
     const BOMB_EMOJI = "Start with an emoji or two that fit, funny ones welcome (bomb, firecracker, collision, scissors, stopwatch, fire), then ";
-    const OPEN_FIRST = "open by naming what's happening (a bomb, a duck, a bite) so the first words make sense on their own, never starting with \"It\" or \"They\", without naming any move, command, word to say or time limit that isn't in the game text (the game text says what to do), ";
+    const OPEN_FIRST = "open by naming what's happening right now, not something from an earlier round, so the first words make sense on their own, never starting with \"It\" or \"They\", without naming any move, command, word to say or time limit that isn't in the game text (the game text says what to do), ";
     const esc = prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     words.boardHint = `Say ${prefix}board to see the board, or ${prefix}tiles on to get each guess privately as colored squares (${prefix}tiles off to stop).`;
     // People who asked for private emoji squares (their client doesn't show IRC colors).
