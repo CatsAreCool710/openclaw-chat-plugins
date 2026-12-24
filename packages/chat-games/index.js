@@ -2158,7 +2158,7 @@ const NOT_PLAY = new Set(["help", "stop", "giveup", "close", "reveal", "rules", 
         if (plain) markSent(chan, entry.text, null);
         if (entry.must) loosePlain.set(k, [...(loosePlain.get(k) ?? []).filter((x) => Date.now() - x.at < 120_000), { ...entry, at: Date.now() }]);
         postPlain(chan, plain ?? entry.text);
-      }, ms).unref?.();
+      }, ms + (warm ? 0 : 25_000)).unref?.();
     }
     // loose: { names, extra } when the bot may tell it in its own words (see lib/ownwords.js)
     function rememberRelay(chan, text, runId, loose) {
@@ -2178,6 +2178,7 @@ const NOT_PLAY = new Set(["help", "stop", "giveup", "close", "reveal", "rules", 
     // the model output just before it (llm_output has the turn). Without that, game text handed to
     // one turn could be put into another turn's reply that happened to go out first.
     const outputs = []; // { runId, text, at }
+    let warm = false; // the model has answered since the start: until then a reply can take half a minute
     // turns that played a story game (a campaign tool ran, or a recap was asked for): their replies go
     // out as several short lines instead of "say more for the rest"
     const storyRuns = new Map(); // runId, or "chan:#x" when the turn isn't known -> ms
@@ -2208,6 +2209,7 @@ const NOT_PLAY = new Set(["help", "stop", "giveup", "close", "reveal", "rules", 
     api.on?.("llm_output", (event) => {
       const text = flat(event?.assistantTexts?.[event.assistantTexts.length - 1]);
       if (!event?.runId || !text) return;
+      warm = true;
       const now = Date.now();
       outputs.push({ runId: event.runId, text, at: now });
       while (outputs.length && (outputs.length > 40 || now - outputs[0].at > 180_000)) outputs.shift();
