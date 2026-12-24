@@ -491,7 +491,7 @@ export class Ducks {
       p.misses++;
       this.reload.set(low(nick), this.now() + this.reloadMs);
       this.store.save();
-      return { ok: true, message: `${nick} ${pickOne(bang ? g.miss : g.snub, this.rand)}`,
+      return { ok: true, message: `${nick} ${pickOne(bang ? g.miss : g.snub, this.rand)} ${bang ? "Missed" : "No luck"}: the ${g.name} is still here.`,
         facts: bang ? `${nick} missed, and the ${g.name} is still here.` : `The ${g.name} isn't having it from ${nick} yet, and it's still here.${this.#trust(c, nick) ? "" : ` ${GRUB_HELPS}`}`,
         hint: `${bang ? `${nick} shot at the ${g.name} and missed` : `${nick} tried to befriend the ${g.name} and got snubbed`} (something like: ${pickOne(bang ? g.miss : g.snub, this.rand)}).${g.gentle && bang ? " Nobody gets to shoot this one: let them hear about it." : ""} Tell it your own way.` };
     }
