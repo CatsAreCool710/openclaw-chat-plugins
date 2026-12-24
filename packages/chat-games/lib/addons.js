@@ -55,7 +55,7 @@ const require = createRequire(import.meta.url);
 //   nickFor(name): the real nick behind a nickname, or nothing
 //   fishRegion(nick): ["AU"]: where they're fishing, for fishCatches with a region (see lib/fishing.js), or nothing
 //   joined(x): x = { chan, nick }: someone joined a channel (needs irc-enhancements)
-//   tick(): every second; started(): once, a little after startup; outgoing(o, out): a bot line going out
+//   tick(): every second; started(): once, a little after startup; outgoing(o, out): a bot line going out (return { text } to tidy it)
 //   forget(nick): drop what you keep about them, return what it was ("my game stats") or ""
 //   toolHelp(game): text for the bot's game_help tool
 //   inventory(nick): a short phrase for their `inv ("2 dogfoodlids"), or nothing
