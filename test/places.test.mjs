@@ -9,7 +9,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pl-"));
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 ok(weight(10) === "10 pounds (4.5 kg)", weight(10));
 CATCHES.push({ region: ["AU"], name: "test perch", min: 1, max: 5, w: 3 }, { region: ["AU"], name: "lone thong", junk: true, w: 1 }, { region: ["UK"], name: "test pike", min: 1, max: 5, w: 3 });
-let t = 1e12; const O = makeOutdoor({ file: path.join(dir, "o.json"), now: () => t, rand: rnd });
+let t = 1e12; const O = makeOutdoor({ file: "", now: () => t, rand: rnd });
 const tally = (region) => { let au = 0, uk = 0, n = 0; for (let i = 0; i < 3000; i++) { t += 60_000; const m = O.fish.cast("p" + region, { region }).message; if (/test perch|lone thong/.test(m)) au++; if (/test pike/.test(m)) uk++; n++; } return [au / n, uk / n]; };
 const [a1, u1] = tally(["AU"]), [a2, u2] = tally([]);
 ok(a1 > 0.2 && a1 < 0.5 && u1 < 0.06, `locals often, strays rarely: ${a1} ${u1}`);

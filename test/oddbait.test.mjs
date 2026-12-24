@@ -5,7 +5,7 @@ import { SwearJar } from "../packages/chat-games/lib/swearjar.js";
 let fails = 0; const ok = (c, l) => { console.log(`  ${c ? "OK " : "BAD"} ${l}`); if (!c) fails++; };
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ob-"));
 let t = 1e12, seed = 7; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-const o = makeOutdoor({ file: path.join(dir, "o.json"), now: () => t, rand, fish: { cooldownMs: 0, nothingChance: 0 } }), F = o.fish;
+const o = makeOutdoor({ file: "", now: () => t, rand, fish: { cooldownMs: 0, nothingChance: 0 } }), F = o.fish;
 F.put("amy", { name: "old rubber boot", lbs: 0, junk: true, at: 1 }, "bob");
 ok(/no bait called/.test(F.bait("amy", "moose chunks").message), "not what they haven't got");
 let r = F.bait("amy", "rubber boot"); ok(/an old rubber boot, good for 2 casts/.test(r.message) && !F.find("amy", "boot"), r.message);

@@ -624,7 +624,7 @@ export default definePluginEntry({
           const rp = rps.get(chan);
           if (rp) parts.push(`${rp.a} and ${rp.b} are playing rock paper scissors.`);
           if (bingo.get(chan)) parts.push(bingo.card(chan).message);
-          if (outdoor.ducks.here(chan)) parts.push("A duck is out.");
+          const vis = outdoor.ducks.out(chan); if (vis) parts.push(`${vis.what[0].toUpperCase()}${vis.what.slice(1)} is here.`);
           const fs_ = outdoor.fish.status(chan);
           if (fs_) parts.push(fs_);
           const rr_ = on("roulette") ? parlor.roulette.status(chan) : "";
@@ -2243,6 +2243,8 @@ const NOT_PLAY = new Set(["help", "stop", "giveup", "close", "reveal", "rules", 
       // add-ons' background for what was just said (a game pet's name, say), so the bot doesn't take it for a person
       const lines = chan ? (lastLines.get(low(chan)) ?? []).filter((x) => Date.now() - x.at < 3 * 60_000).map((x) => ({ nick: x.nick, text: x.text })) : [];
       const notes = lines.length ? addons.all("promptNote", { chan, lines }).map(String) : [];
+      const v = chan && featureOn(cfg, chan, "ducks") ? outdoor.ducks.out(chan) : null; // (so nobody's told it left when it hasn't)
+      if (v) notes.push(`(Background, only if it comes up: ${v.what} is in the channel right now. It hasn't left, and nobody has shot or befriended it yet.)`);
       const r = storyNote(event, ctx, chan);
       if (!hint && !notes.length) return r;
       return { appendContext: [r?.appendContext, hint, ...notes].filter(Boolean).join("\n") };

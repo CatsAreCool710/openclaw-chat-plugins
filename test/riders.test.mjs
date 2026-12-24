@@ -5,7 +5,7 @@ let fails = 0; const ok = (c, l) => { console.log(`  ${c ? "OK " : "BAD"} ${l}`)
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rd-"));
 let t = 1e12, seed = 11; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const run = (specials, opts = {}) => {
-  const F = makeOutdoor({ file: path.join(dir, `${Math.floor(rand() * 1e9)}.json`), now: () => t, rand, fish: { cooldownMs: 0, nothingChance: 0, ...opts } }).fish;
+  const F = makeOutdoor({ file: (rand(), ""), now: () => t, rand, fish: { cooldownMs: 0, nothingChance: 0, ...opts } }).fish;
   let junk = 0, ride = [], bad = 0;
   for (let i = 0; i < 4000; i++) {
     const r = F.cast("amy", { specials });
