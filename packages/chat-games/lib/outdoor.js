@@ -211,6 +211,32 @@ const DEER_SNUB = ["offers a carrot, but the reindeer wants a union contract fir
 export const VISITORS = [];
 const LIKES = { duck: /bread|crumb|crust|toast|seed|corn|peas?\b|oat|lettuce|worm|cracker|quacker/i, reindeer: /carrot|lichen|moss|cookie|mushroom|eggnog|apple|cand(?:y|ies)|hay\b|sugar/i };
 const GRUB_HELPS = "Feeding it something might help.";
+// food that was never going to go well, and what comes of it: [how often, what happens, lines (IT: the visitor, ME: who fed it)]
+const BAD_FOOD = [
+  ["boom", /dynamite|\btnt\b|bombs?\b|grenade|fire\s?(?:cracker|work)|gun\s?powder|explosive|\bc-?4\b|nitro|landmine|missile|rocket|gasoline|petrol|propane/i],
+  ["toxic", /poison|arsenic|cyanide|bleach|antifreeze|toxic|venom|ricin|drain cleaner|pesticide|uranium|plutonium|radioactive|nuclear|hemlock|nightshade|toadstool|\bacid\b/i],
+  ["hot", /hot sauce|ghost pepper|reaper|habanero|jalape|chil[il]i? pepper|tabasco|wasabi|sriracha|\blava\b|\bcoals?\b/i],
+  ["nasty", /soap|shampoo|detergent|tide pod|\brocks?\b|gravel|bricks?\b|boots?\b|\bsocks?\b|\btires?\b|plastic|batter(?:y|ies)|\bglue\b|toothpaste|cement|concrete|\bnails?\b|\bsand\b|glass|alka|seltzer|laxative|diaper|dog\s?food\s?lid|\bspam\b|\bpoop\b|\bshit\b/i],
+];
+const BAD_ENDS = {
+  boom: ["boom", "boom", "boom", "boom", "boom", "angry", "angry", "burp", "burp", "love"],
+  toxic: ["sick", "sick", "faint", "faint", "angry", "angry", "glow", "leave", "boom", "love"],
+  hot: ["fire", "fire", "fire", "leave", "leave", "angry", "sick", "boom", "love", "love"],
+  nasty: ["spit", "spit", "angry", "angry", "sick", "bubbles", "bubbles", "leave", "boom", "love"],
+};
+const BAD_LINES = {
+  boom: ["IT hiccups, swells up like a balloon and explodes in a cartoon puff of smoke.", "There's a rumble, a very long pause, and IT explodes. Only a pair of smoking footprints is left.", "IT goes off like a firework, spells out a rude word in the sky and is gone."],
+  angry: ["IT turns bright red, steam comes out of its ears, and it's furious with ME now.", "IT works out what that was, chases ME twice around the channel and bites ME on the backside.", "IT flips the table. It's furious, and it's writing ME's name on a list."],
+  burp: ["IT swallows it whole. There's a muffled boom, and it burps one perfect smoke ring.", "It goes off inside IT, whose eyes spin like slot machines. It's fine, and it looks at ME differently."],
+  sick: ["IT turns green and throws up all over ME's shoes.", "IT makes a noise like a blocked drain, and ME wears the result."],
+  faint: ["IT clutches its chest, gives a long farewell speech and drops dead. Then it opens one eye to see if ME is crying.", "IT keels over with its tongue out, and gets up again when nobody claps."],
+  glow: ["IT starts to glow green and hum. It's never felt better, and that worries everyone.", "IT grows an extra eye, blinks all of them at ME and carries on."],
+  fire: ["IT breathes a jet of fire and singes ME's eyebrows clean off. It's furious.", "IT's tongue catches fire, and it puts it out on ME's shirt. It's furious."],
+  spit: ["IT spits it back at high speed, right between ME's eyes.", "IT chews for ages, hands it back to ME and asks for the manager."],
+  bubbles: ["IT burps bubbles every time it breathes, and is quite taken with them.", "IT rattles when it walks now, and seems proud of it."],
+  leave: ["IT gives ME a look of pure betrayal, packs a tiny suitcase and leaves.", "IT runs off to find some water and doesn't come back."],
+  love: ["IT was supposed to hate it. It licks the plate."],
+};
 // is this the visitor they mean? "it", "the reindeer", "that damn bin chicken", "chicken"
 export function namesIt(raw, name) {
   const w = low(raw).replace(/^(?:at|to|with|for|on)\s+/, "").replace(/^(?:the|that|this|a|an|my|our)\s+/, "").replace(/[\s.!?,]+$/, "").trim(), n = low(name);
@@ -339,12 +365,12 @@ export class Ducks {
     if (!c?.on) return { ok: false, why: "off" };
     if (c.duck) return { ok: false, why: "here" };
     if (!c.fell || now - c.fell.at > 30 * 60_000) return { ok: false, why: "none" };
-    const { nick: shotBy, at: _at, ...was } = c.fell;
+    const { nick: shotBy, at: _at, blown, ...was } = c.fell;
     delete c.fell;
     c.duck = { ...was, at: now, spotted: now, undead: true };
     this.store.save();
     const g = guestOf(c.duck);
-    return { ok: true, shotBy, name: this.visitor(chan).name, emoji: g?.emoji ?? (was.kind === "reindeer" ? "🦌" : "🦆") };
+    return { ok: true, shotBy, blown: Boolean(blown), name: this.visitor(chan).name, emoji: g?.emoji ?? (was.kind === "reindeer" ? "🦌" : "🦆") };
   }
   // for add-ons: one of the VISITORS, called in by name and here at once (the caller announces it)
   summon(chan, key) {
@@ -539,11 +565,27 @@ export class Ducks {
     f.n++; f.at = now;
     const real = String(take?.(food) || ""), what = real || food, fav = (d.undead ? /brain|pumpkin/i : guestOf(d)?.likes ?? LIKES[v.name])?.test(what) ?? false, r = this.rand();
     const lead = `${nick} feeds ${it} ${what}.${fav ? " It's a favorite!" : ""}`, own = real ? ` The ${what.replace(/^(?:an?|the|some)\s+/i, "")} was really theirs, and it's gone now.` : "";
+    const bad = fav ? "" : BAD_FOOD.find(([, re]) => re.test(what))?.[0] ?? "";
+    if (bad) return this.#badFood(chan, nick, { end: d.undead && bad === "toxic" ? "undead" : pickOne(BAD_ENDS[bad], this.rand), it, lead, own, left });
     if (!fav && r < 0.12) { this.store.save(); return { ok: true, ownWords: true, message: `${lead} It spits it out, and ${it} is no friendlier.`, facts: `${lead} It spits it out, and ${it} is no friendlier.`, hint: `A terrible review from the diner. It's still here.${own}` }; }
     if (r > (fav ? 0.7 : 0.88)) { const w = this.charm(chan, nick, left); return { ...w, ownWords: true, message: `${lead} ${w.message}`, facts: `${lead} That does it: they're friends. ${w.facts}`, hint: `The food won it over on the spot. Tell it your own way.${own}` }; }
     this.coax(chan, nick, fav ? 0.35 : real ? 0.25 : 0.15);
     const facts = `${lead} It likes ${nick} better now, so making friends will be easier.`;
     return { ok: true, ownWords: true, message: facts, facts, hint: `How it eats, in your own words. They aren't friends yet and it's still here.${own}` };
+  }
+  #badFood(chan, nick, { end, it, lead, own, left }) {
+    const cap = `${it[0].toUpperCase()}${it.slice(1)}`, line = end === "undead" ? `${cap} is already dead, so it can't do any harm. It asks for seconds.` : pickOne(BAD_LINES[end], this.rand).replace(/\bIT\b/g, (_m, i) => (i ? it : cap)).replace(/\bME\b/g, () => nick);
+    const done = (more, hint) => { const facts = `${lead} ${line}${more}`; return { ok: true, ownWords: true, message: facts, facts, hint: `Bad food, cartoon rules: silly, never sad or gory. ${hint}${own}` }; };
+    if (end === "love") { const w = this.charm(chan, nick, left), r = done(` That does it: they're friends. ${w.facts}`, "Against all sense, it won it over."); return { ...w, ...r }; }
+    if (end === "boom") {
+      const c = this.#c(chan); this.#fell(c, nick); if (c.fell) c.fell.blown = true; // (gnab still works)
+      c.duck = null; this.#schedule(c); this.store.save();
+      return done(" It's gone, and nobody gets the credit.", "It has left the channel in a puff.");
+    }
+    if (end === "leave") { this.boot(chan); return done(" It's gone, and nobody gets the credit.", "It walked out."); }
+    if (end === "angry" || end === "fire") { this.coax(chan, nick, -0.3); return done(` It's still here, and ${nick} will find it harder to befriend.`, "It's angry, and it isn't leaving."); }
+    if (end === "undead" || end === "burp" || end === "glow" || end === "bubbles") { this.coax(chan, nick, 0.15); return done(` It's still here, and likes ${nick} a little better.`, "It ought to be worse off, and it isn't."); }
+    this.coax(chan, nick, -0.1); return done(` It's still here, and it trusts ${nick} a bit less.`, "They aren't friends.");
   }
   bang(chan, nick, left) { return this.#act(chan, nick, "bang", left); }
   befriend(chan, nick, left) { return this.#act(chan, nick, "befriend", left); }
