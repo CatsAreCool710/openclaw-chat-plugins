@@ -1,5 +1,5 @@
 // The bot's own sentence repeating the game text (replies like ones seen in a channel).
-import { dropEchoes, dropHonestly, splitAtGameTexts } from "../packages/chat-games/lib/echo.js";
+import { dropEchoes, dropHonestly, dropSlights, splitAtGameTexts } from "../packages/chat-games/lib/echo.js";
 
 let fails = 0;
 const ok = (c, l) => { console.log(`  ${c ? "OK " : "BAD"} ${l}`); if (!c) fails++; };
@@ -33,6 +33,8 @@ is(dropEchoes(`${g.slice(0, -1)}, and that's the best of the night`, [g]), `${g.
 console.log("honestly");
 is(dropHonestly("Oh sure. Honestly at this point it might as well order a sandwich."), "Oh sure. At this point it might as well order a sandwich.", "no comma");
 is(dropHonestly("Honestly, that's fine."), "That's fine.", "with a comma");
+is(dropSlights("You limp-wristed discount lumberjack."), "You discount lumberjack.", "a slight comes off, the insult stays");
+is(dropSlights("I am not mincing words about a crippled server."), "I am not mincing words about a crippled server.", "ordinary words stay");
 is(dropHonestly("It was, honestly, fine."), "It was, fine.", "in the middle");
 is(dropHonestly("I honestly don't know."), "I honestly don't know.", "left alone when it isn't the opener");
 

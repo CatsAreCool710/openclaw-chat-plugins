@@ -39,7 +39,7 @@ import { failNote, FailNotes } from "./lib/failnote.js";
 import { liveApi, runTurn, pristine } from "./lib/live.js";
 import { Campaigns } from "./lib/campaigns.js";
 import { Wtfw, MOODS as WEATHER_MOODS, RUDE as WEATHER_RUDE } from "./lib/wtfw.js";
-import { dropEchoes, dropHonestly, splitAtGameTexts } from "./lib/echo.js";
+import { dropEchoes, dropHonestly, dropSlights, splitAtGameTexts } from "./lib/echo.js";
 import { plainGive } from "./lib/fishing.js";
 import { Slots, SYMBOLS as SLOT_SYMBOLS, payRules as slotPayRules } from "./lib/slots.js";
 import { Blackjack } from "./lib/blackjack.js";
@@ -2398,8 +2398,8 @@ This is a private message with ${dm}.` } : undefined;
       // (never inside game text, which doesn't use it)
       {
         const cur = String(out ?? o.text ?? "");
-        const cleaned = dropHonestly(cur);
-        if (cleaned !== cur) { out = cleaned; log.info?.(`${ID}: took "honestly" out of a reply in ${o.chan}`); }
+        const cleaned = dropSlights(dropHonestly(cur));
+        if (cleaned !== cur) { out = cleaned; log.info?.(`${ID}: took a filler or a slight out of a reply in ${o.chan}`); }
       }
       // two games' texts in one reply (a cast and a feed answered together): one message each, the
       // later ones a moment after
@@ -2445,7 +2445,13 @@ This is a private message with ${dm}.` } : undefined;
       const exact = runId ? all.filter((x) => x.runId === runId) : [];
       // typed-command text (no turn yet) never goes into a reply from a turn whose prompt didn't carry it
       const ownPrompt = runId ? prompts.get(runId)?.text : undefined;
-      const mine = exact.length ? exact : all.filter((x) => (!x.runId || (!runId && squash(text).length >= 12)) && Date.now() - x.at < 30_000 && (ownPrompt == null || ownPrompt.includes(x.text)));
+      let mine = exact.length ? exact : all.filter((x) => (!x.runId || (!runId && squash(text).length >= 12)) && Date.now() - x.at < 30_000 && (ownPrompt == null || ownPrompt.includes(x.text)));
+      // two commands close together and no telling whose reply this is: only the results it really tells, or else the
+      // oldest (turns answer in order). The others keep waiting for their own reply, which is checked against them
+      if (!runId && !failed && mine.length > 1) {
+        const hit = mine.filter((x) => carries(squash(text), x.text) || (x.must && !toldWrong(text, x.must)));
+        mine = hit.length ? hit : [mine[0]];
+      }
       const rest = all.filter((x) => !mine.includes(x));
       if (rest.length) relayed.set(k, rest); else relayed.delete(k);
       const list = mine;

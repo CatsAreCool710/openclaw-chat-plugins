@@ -89,6 +89,9 @@ export function dropEchoes(text, gameTexts = []) {
 
 // "Honestly" is a filler the bot is told to drop and keeps reaching for. It comes off her own words,
 // with or without a comma after it ("Honestly, that's..." and "Honestly at this point...").
+// A roast is about what somebody did, never who they are: a model reaching for a stock insult now and then
+// lands on one that is, and that one word goes ("you limp-wristed discount lumberjack" is still an insult).
+export const dropSlights = (text) => String(text ?? "").replace(/\b(?:limp[- ]wristed|sissy|spastic|spaz(?:zy)?|retarded|mongoloid)\s+(?=\p{L})/giu, "");
 export function dropHonestly(text) {
   return String(text ?? "")
     .replace(/(^|[.!?…]["'”’)]*\s+)Honestly,?\s+(\w)/g, (_, a, c) => a + c.toUpperCase())
