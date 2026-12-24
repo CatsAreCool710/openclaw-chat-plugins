@@ -57,6 +57,25 @@ export const CATCHES = [
   { name: "sole singer", w: 0.6, min: 1, max: 5, silly: true, quip: "It belts out a power ballad. Nobody asked it to." },
   { name: "ghoti", w: 0.6, min: 1, max: 12, silly: true, quip: "It insists that's how you spell fish: gh as in tough, o as in women, ti as in nation. Nobody can prove it wrong." },
   { name: "clownfish with a tiny bike horn", w: 0.6, min: 0.5, max: 2, silly: true, quip: "Honk honk." },
+  // fish spelled wrong on purpose, and other puns
+  { name: "fsh", w: 0.6, min: 1, max: 9, silly: true, quip: "It's a fish with no I's, so it never saw the hook coming.", dish: "fsh and chps" },
+  { name: "fiiish", w: 0.5, min: 1, max: 9, silly: true, quip: "It's a fish with three I's. It watched you the whole way up, and it blinks them one at a time.", dish: "fiiish and chiiips" },
+  { name: "hsif", w: 0.3, min: 1, max: 8, silly: true, quip: "It's a fish backwards. It came up tail first and it's saying goodbye instead of hello.", dish: "spihc and hsif" },
+  { name: "phish", w: 0.4, min: 1, max: 6, silly: true, quip: "It says your account has been suspended, and it needs your password to fix that.", dish: "phish and chips" },
+  { name: "suspiciously red herring", w: 0.3, min: 1, max: 3, silly: true, quip: "It has nothing to do with anything. Forget you caught it." },
+  { name: "holy mackerel", w: 0.3, min: 1, max: 6, silly: true, quip: "It has a tiny halo, and there's a choir somewhere under the dock." },
+  { name: "sole mate", w: 0.3, min: 1, max: 5, silly: true, quip: "It's been waiting its whole life for you. It's already picked out curtains." },
+  { name: "smelt that dealt it", w: 0.3, min: 0.2, max: 1, silly: true, quip: "Whoever smelt it caught it." },
+  { name: "carp diem", w: 0.3, min: 3, max: 25, silly: true, quip: "It seized the day. Then it seized your bait." },
+  { name: "god-complex cod", w: 0.3, min: 5, max: 40, silly: true, quip: "It made this lake, apparently, and it's disappointed in what you've done with the place." },
+  { name: "loan shark", w: 0.25, min: 40, max: 200, silly: true, quip: "You owe it a fish now. By Friday. With interest." },
+  { name: "just-for-the-halibut", w: 0.25, min: 20, max: 150, silly: true, quip: "Why did you catch it? Exactly." },
+  { name: "minnow-taur", w: 0.3, min: 0.2, max: 2, silly: true, quip: "Half bull, all minnow. It got lost in its own maze." },
+  { name: "swordfish with a butter knife", w: 0.25, min: 30, max: 200, silly: true, quip: "Budget cuts. It'll still spread you." },
+  { name: "pike-a-boo", w: 0.3, min: 3, max: 20, silly: true, quip: "Now you see it. Now you don't. Now you see it." },
+  { name: "monkfish on a vow of silence", w: 0.3, min: 3, max: 30, silly: true, quip: "It broke the vow to complain about the hook." },
+  { name: "gillty bystander", w: 0.3, min: 1, max: 8, silly: true, quip: "It saw nothing, and it isn't saying another word without a lawyer." },
+  { name: "roe-bot", w: 0.3, min: 1, max: 7, silly: true, quip: "Beep. Blub. Its eggs need a firmware update." },
   { name: "legendary golden halibut", w: 0.4, min: 150, max: 400, big: true, legend: true },
 ];
 // Things that start another game (only offered when that game can start here right now). Add-ons
@@ -846,7 +865,7 @@ export class Fishing {
       return this.#hand(p, f, from, t);
     }
     const junkWord = /^(?:junk|trash|garbage|rubbish)$/.test(w), fishWord = /^(?:fish|catch)$/.test(w);
-    const pool = p.creel.filter((f) => fishWord ? !f.junk && !f.dish : !w || w === "biggest" || (junkWord && f.junk) || low(f.name).includes(w) || (!f.junk && w.includes(low(f.name).split(" ")[0])) ||
+    const named = p.creel.filter((f) => low(f.name) === w), pool = named.length ? named : p.creel.filter((f) => fishWord ? !f.junk && !f.dish : !w || w === "biggest" || (junkWord && f.junk) || low(f.name).includes(w) || (!f.junk && w.includes(low(f.name).split(" ")[0])) ||
       (f.junk && low(f.name).split(/\s+/).some((x) => x.length >= 4 && w.includes(x))));
     if (!pool.length) return { ok: false, quiet: true, message: w ? `There's no ${w} in your creel. ${this.creel(from).message}` : "Your creel is empty." };
     const f = pool.reduce((a, b) => (b.lbs > a.lbs ? b : a));
@@ -883,7 +902,8 @@ export class Fishing {
     if (!w) return null;
     const junkWord = /^(?:junk|trash|garbage|rubbish)$/.test(w), fishWord = /^(?:fish|catch)$/.test(w);
     const by = w === "biggest" ? "biggest" : w === "smallest" ? "smallest" : pick;
-    const pool = p.creel.filter((f) => fishWord ? !f.junk && !f.dish : w === "biggest" || w === "smallest" || w === "last" || w === "newest" || (junkWord && f.junk) || low(f.name).includes(w) ||
+    const named = p.creel.filter((f) => low(f.name) === w); // its whole name beats a word in common ("sole mate", "sole singer")
+    const pool = named.length ? named : p.creel.filter((f) => fishWord ? !f.junk && !f.dish : w === "biggest" || w === "smallest" || w === "last" || w === "newest" || (junkWord && f.junk) || low(f.name).includes(w) ||
       (!f.junk && !f.dish && w.includes(low(f.name).split(" ")[0])) || low(f.name).split(/\s+/).some((x) => x.length >= 4 && w.split(/\s+/).includes(x)));
     if (!pool.length) return null;
     if (by === "biggest") return pool.reduce((a, b) => (b.lbs > a.lbs ? b : a));

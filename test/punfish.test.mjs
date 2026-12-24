@@ -1,0 +1,21 @@
+// Fish spelled wrong on purpose, and picking one of two alike by its whole name.
+import { mkdtempSync } from "node:fs"; import { join } from "node:path"; import { tmpdir } from "node:os";
+import { Fishing, CATCHES } from "../packages/chat-games/lib/fishing.js";
+let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log(c ? "ok  " : "BAD ", m); };
+const names = CATCHES.map((c) => c.name.toLowerCase());
+ok(new Set(names).size === names.length, "no catch listed twice");
+const puns = CATCHES.filter((c) => c.silly);
+ok(["fsh", "fiiish", "hsif", "phish"].every((n) => puns.some((c) => c.name === n && c.dish)), "the misspelled ones cook into their own dish");
+ok(puns.every((c) => c.quip && c.min > 0 && c.max > c.min), "every oddball has a joke and a weight");
+let rand = 0.5; const state = { players: {}, records: {}, tagged: [] };
+const file = join(mkdtempSync(join(tmpdir(), "pf-")), "s.json");
+const store = { state: {}, file, save() {} };
+const F = new Fishing(store, { rand: () => rand });
+F.put("amy", { name: "sole singer", lbs: 3 }); F.put("amy", { name: "sole mate", lbs: 2 }); F.put("amy", { name: "fsh", lbs: 4 });
+ok(F.find("amy", "sole singer")?.name === "sole singer", "the older sole, asked for by its whole name");
+ok(F.find("amy", "sole")?.name === "sole mate", "just sole: the newest one");
+const g = F.give("amy", "bob", "the sole singer");
+ok(g.ok && /sole singer/.test(g.message), "giving one by its whole name");
+const r = F.cook("amy", "the fsh");
+ok(r.ok && /fsh and chps/.test(r.message), "fsh and chps");
+console.log(fails ? `${fails} FAILED` : "all pun fish tests passed"); process.exit(fails ? 1 : 0);
