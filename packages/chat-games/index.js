@@ -9,7 +9,7 @@ import { roll, pick, eightBall, fortune, Trivia, LORE_TRIVIA } from "./lib/games
 import { WordGames, ircTiles, emojiRow, WORDS } from "./lib/wordgames.js";
 import { MadLibs } from "./lib/madlibs.js";
 import { Polls } from "./lib/polls.js";
-import { makeOutdoor, ARRIVE_TAIL, VISITORS } from "./lib/outdoor.js";
+import { makeOutdoor, ARRIVE_TAIL, VISITORS, feedParse, namesIt } from "./lib/outdoor.js";
 import { makeParlor, WIRES, kickSwitches } from "./lib/parlor.js";
 import { Duels } from "./lib/duels.js";
 import { Rps, moveOf, nearMove } from "./lib/rps.js";
@@ -307,7 +307,7 @@ export default definePluginEntry({
         `${p_}jar steal tries to swipe some (once an hour): get caught and you pay double back, and watch out for duck friends keeping watch. A clean getaway also pays a slots credit for every 5 cents (up to 50 a day). ` +
         `A whole day and 20 lines without cussing makes you a saint, and your next cuss is free. People who opted out of logging aren't counted.`,
       levels: `Everything you do in every game earns XP (achievements are worth ${25}, story scenes count too), and levels come with titles. ${p_}level, or ${p_}level nick; ${p_}levels for the top players.`,
-      ducks: `When a duck shows up: ${p_}bang to shoot it, ${p_}befriend to make friends, or ${p_}hatchet (harder to land, worth 10 slots credits, and it can come back at you). In December some of them are reindeer (5 credits, or 25 for the one with the glowing nose; the elfed-up ones wobble). ${p_}duckstats; ${p_}duckart on gets you the ASCII duck privately. Owners: ${p_}ducks on or off, ${p_}ducks release.`,
+      ducks: `When a duck shows up: ${p_}bang to shoot it, ${p_}befriend to make friends, or ${p_}hatchet (harder to land, worth 10 slots credits, and it can come back at you). ${p_}feed and a food makes it like you better, three bites each: everybody has a favorite, and food you're really carrying goes further. In December some of them are reindeer (5 credits, or 25 for the one with the glowing nose; the elfed-up ones wobble). ${p_}duckstats; ${p_}duckart on gets you the ASCII duck privately. Owners: ${p_}ducks on or off, ${p_}ducks release.`,
       fish: `${p_}fish casts a line (once every 30 seconds). When it nibbles, say reel; a big one fights: slack when it runs, reel when it tires. ` +
         `A thief going for a catch, or a seagull eyeing the bait: anyone say shoo (a gull left alone holds a grudge). ${p_}fish nick tangles your lines: tug fast (I tug back too, if it's my line). ${p_}bait and one (${p_}bait alone lists them, or just say bait worms). ${p_}stop reels in a line nothing's biting. ` +
         `${p_}release lets your last catch go (it may come back bigger), ${p_}give nick fish (junk too: ${p_}give nick boot; ${p_}give nick last for the one you just caught, or just say "give it to nick"), ${p_}creel, ${p_}species, ${p_}fishtale for the one that got away, ${p_}fishstats, ${p_}fishboard. ` +
@@ -333,7 +333,7 @@ export default definePluginEntry({
       "In light and crunchy the bot can also ask an oracle yes or no questions about the world (is the guard asleep?), which can throw in surprises; it never decides what a character does. " +
       `Several players can share a story; whoever started it owns it, and can rename it (${p_}rename New Title), add or remove players, hand it on, or reopen it after it ends. Anyone can leave a story. ${p_}forget removes a person's stories along with their other saved data.`;
     const HELP_ALIAS = { wtffw: "wtfw", wtffs: "wtfw", wtfs: "wtfw", bj: "blackjack", bjstats: "blackjack", hit: "blackjack", stand: "blackjack", double: "blackjack", twentyone: "blackjack", slot: "slots", slotstats: "slots", slotmachine: "slots", jackpot: "slots", wordchain: "chain", chainstats: "chain", streaks: "streak", birthdays: "birthday", bday: "birthday", number: "gtn", numbers: "gtn", guess: "gtn", hilo: "gtn", warmer: "gtn", hotcold: "gtn", gtnstats: "gtn", guessthenumber: "gtn", roll: "dice", flip: "dice", coin: "dice", coinflip: "dice", eightball: "8ball", magic8ball: "8ball", fortune: "8ball", cookie: "8ball", fortunecookie: "8ball", rock: "rps", paper: "rps", scissors: "rps", roshambo: "rps", rockpaperscissors: "rps", rpsstats: "rps", wordle: "words", hangman: "words", unscramble: "words", word: "words", wordgames: "words", madlibs: "madlib", poll: "polls",
-      snow: "snowball", snowballs: "snowball", hatchet: "ducks", axe: "ducks", reindeer: "ducks", tunes: "fish", fishtunes: "fish", duck: "ducks", bang: "ducks", befriend: "ducks", fishing: "fish", reel: "fish", slack: "fish", bait: "fish", creel: "fish", release: "fish", tug: "fish", shoo: "fish", species: "fish", gift: "fish", fishtale: "fish", tale: "fish", eat: "fish", cook: "fish", cannon: "fish", seltzer: "fish", bribe: "fish", grab: "fish", gullwar: "fish", inv: "fish", inventory: "fish", throws: "fish", bombs: "bomb", cut: "bomb",
+      snow: "snowball", snowballs: "snowball", hatchet: "ducks", feed: "ducks", axe: "ducks", reindeer: "ducks", tunes: "fish", fishtunes: "fish", duck: "ducks", bang: "ducks", befriend: "ducks", fishing: "fish", reel: "fish", slack: "fish", bait: "fish", creel: "fish", release: "fish", tug: "fish", shoo: "fish", species: "fish", gift: "fish", fishtale: "fish", tale: "fish", eat: "fish", cook: "fish", cannon: "fish", seltzer: "fish", bribe: "fish", grab: "fish", gullwar: "fish", inv: "fish", inventory: "fish", throws: "fish", bombs: "bomb", cut: "bomb",
       duels: "duel", duelstats: "duel", draw: "duel", quickdraw: "duel", swearjar: "jar", swear: "jar", level: "levels", xp: "levels", rr: "roulette", story: "stories", campaign: "stories", campaigns: "stories", adventure: "stories", rpg: "stories", "20": "20q", twentyq: "20q", badges: "achievements", achievement: "achievements", twenty: "20q", questions: "20q" };
     // Every game's stats in one shape (lib/stats.js), written to stats.json each minute for the stats
     // site and anything else that wants them; the help text rides along for the site's commands page.
@@ -725,6 +725,15 @@ export default definePluginEntry({
           if (r.coin) slots.bonus(nick, "ducks", r.coin);
           if (r.art) queueArt(chan, r.art);
           return tell(r, "all in one message under 250 characters");
+        }
+        // something to eat for whatever's here: it trusts them more for it (real food goes further)
+        case "feed": {
+          const v = inChan && on("ducks") ? outdoor.ducks.out(chan) : null;
+          if (!v) return null;
+          const r = outdoor.ducks.feed(chan, nick, feedParse(rawArg, v.name).food, { left: on("slots") ? slots.bonusLeft(nick, "ducks") : 0,
+            take: (what) => { const f = on("fishing") ? outdoor.fish.find(nick, what) : null; return f && outdoor.fish.take(nick, f) ? `${/^[aeiou]/i.test(f.name) ? "an" : "a"} ${f.name}`.replace(/^an? (?=(?:an?|the|some) )/i, "") : addons.first("snack", { nick, what }) ?? ""; } });
+          if (r.coin) slots.bonus(nick, "ducks", r.coin);
+          return tell(r, "all in one message under 300 characters");
         }
         // harder to land than a shot, and worth more: at a duck, a reindeer, or the gull after a catch
         case "hatchet": case "axe": {
@@ -1230,7 +1239,7 @@ export default definePluginEntry({
     // here); and other real names for them
     const KNOWN = new Set(["help", "games", "commands", "trivia", "skip", "next", "madlib", "madlibs", "reveal", "wordle", "hangman", "unscramble", "hint", "stop", "giveup",
       "status", "scores", "score", "board", "tiles", "results", "close", "snowball", "snow", "throw", "throwback", "snowstats", "snowscores", "ducks", "duck", "bang", "shoot", "hatchet", "axe", "tunes", "fishtunes",
-      "befriend", "friend", "duckart", "duckstats", "fish", "cast", "reel", "slack", "shoo", "tug", "bait", "release", "creel", "species", "fishdex", "collection", "gift",
+      "befriend", "friend", "feed", "duckart", "duckstats", "fish", "cast", "reel", "slack", "shoo", "tug", "bait", "release", "creel", "species", "fishdex", "collection", "gift",
       "fishstats", "fishboard", "fishtale", "tale", "bomb", "cut", "bombstats", "roulette", "roulettestats", "give",
       "eat", "cook", "cannon", "grapeshot", "seltzer", "alkaseltzer", "bribe", "grab", "nab", "gullwar", "seagulls", "inv", "inventory", "bag", "pockets", "throws",
       "rules", "reroll", "luck", "track", "achievements", "rename", "recap", "20q", "twentyq", "duel", "accept", "decline", "duelstats", "draw", "fire",
@@ -1403,6 +1412,13 @@ const NOT_PLAY = new Set(["help", "stop", "giveup", "close", "reveal", "rules", 
       }
       // "Wtffw sam", typed without the backtick: nobody means anything else by it
       if (!isAct && /^wtff?w(?:\s+(?!(?:is|was|does|did|doesn|isn|has|should|could|can|and|or|command|works?)\b)\S+){0,5}\W*$|^wtffs(?:\s+\S+){1,6}$/i.test(bareAll) && featureOn(cfg, chan, "wtfw")) text = `${prefix}${bareAll}`;
+      // "feed the reindeer a carrot", "/me gives it some moss", "/me scratches the duck behind the ears": with something here to feed
+      if (/^[#&]/.test(String(chan)) && !text.trimStart().startsWith(prefix) && featureOn(cfg, chan, "ducks")) {
+        const v = outdoor.ducks.out(chan), m = v && /^(feeds?|gives?|offers?|throws?|toss(?:es)?)\s+(.{2,70})$/i.exec(bareAll);
+        const f = m && !/\?\s*$/.test(bareAll) ? feedParse(m[2], v.name) : null, plainFeed = m && /^feed/i.test(m[1]);
+        if (f?.food && f.food.split(" ").length <= 6 && !/puk[eu]|snow\s?ball|hatchet|\baxe\b|shoe|bomb|\b(?:hugs?|kiss(?:es)?|pats?|scratch|high.?five|break|chance|second|minute|moment|looks?|guns?|finger|name|middle|space|rest|time|ride|wave)\b/i.test(f.food) && (plainFeed ? f.named || !addons.first("busy", chan) : f.named)) text = `${prefix}feed ${f.food}${f.named ? ` to the ${v.name}` : ""}`;
+        else if (v && isAct) { const p = /^(?:pets?|pats?|strokes?|scratch(?:es)?|boops?|nuzzles?)\s+(.{2,40}?)(?:\s+(?:on|behind|under)\s+.{2,25})?[.!]*$/i.exec(bareAll); if (p && namesIt(p[1], v.name) && (!/^(?:it|him|her|them)$/i.test(p[1]) || !addons.first("busy", chan))) text = `${prefix}befriend`; }
+      }
       // an add-on's plain words ("pass it to sam" while its game is on): first, so they don't get read as a snowball
       if (/^[#&]/.test(String(chan)) && !text.trimStart().startsWith(prefix)) {
         const t = addons.first("rewrite", { text, bare: bareAll, act: isAct, chan, nick: line.nick, line });
@@ -2846,6 +2862,12 @@ This is a private message with ${dm}.` } : undefined;
         // moving one between people (a trade): out of one creel, into another
         creelTake: (nick, item) => outdoor.fish.take(nick, item), creelPut: (nick, item, from) => outdoor.fish.put(nick, item, from),
         duckSummon: (chan, key) => outdoor.ducks.summon(chan, key), duckTruce: (chan, ms) => outdoor.ducks.truce(chan, ms), fishLuck: (nick, how) => outdoor.fish.luck(nick, how),
+        // what's here now ({ name, what }) or null; whether they mean it; whose feed is it ("named", "here" or ""); liking them more or less;
+        // won over for certain (paid like any other), or seen off
+        duckOut: (chan) => outdoor.ducks.out(chan), duckNamed: (chan, raw) => { const v = outdoor.ducks.out(chan); return v && namesIt(raw, v.name) ? v : null; },
+        duckFeed: (chan, raw) => { const v = featureOn(cfg, chan, "ducks") ? outdoor.ducks.out(chan) : null; return v ? (feedParse(raw, v.name).named ? "named" : "here") : ""; },
+        duckCoax: (chan, nick, by) => outdoor.ducks.coax(chan, nick, by), duckBoot: (chan) => outdoor.ducks.boot(chan),
+        duckCharm: (chan, nick) => { const r = outdoor.ducks.charm(chan, nick, featureOn(cfg, chan, "slots") ? slots.bonusLeft(nick, "ducks") : 0); if (r?.coin) slots.bonus(nick, "ducks", r.coin); return r; },
         duckRaise: (chan) => outdoor.ducks.raise(chan), gullSmack: (chan, nick, how) => outdoor.fish.smack(chan, nick, how),
         jarPut: (by, cents, what) => jar.put(by, cents, what), jarLetOff: (nick, cents) => jar.letOff(nick, cents),
         // whatever they're holding as bait (already taken off them)

@@ -59,10 +59,11 @@ const require = createRequire(import.meta.url);
 //   forget(nick): drop what you keep about them, return what it was ("my game stats") or ""
 //   toolHelp(game): text for the bot's game_help tool
 //   inventory(nick): a short phrase for their `inv ("2 dogfoodlids"), or nothing
+//   snack(x): x = { nick, what }: takes that food out of their hands and returns its name ("a taco"), or nothing
 //   promptNote(x): x = { chan, lines: [{ nick, text }] said there in the last few minutes }: background
 //     for the bot's next reply (what a game word or name means), or nothing
 export const HOOKS = ["commands", "aliases", "help", "helpAlias", "helpGames", "helpExtra", "helpCategory", "helpCategories", "wtfwNote", "visitor", "fishRegion", "nickFor", "joined", "notPlay", "rewrite", "late", "busy", "stopBlock", "status", "eggHint",
-  "clocks", "kicks", "snowball", "fishSpecials", "fishSpecial", "tick", "started", "seen", "outgoing", "forget", "toolHelp", "promptNote", "inventory"];
+  "clocks", "kicks", "snowball", "fishSpecials", "fishSpecial", "tick", "started", "seen", "outgoing", "forget", "toolHelp", "promptNote", "inventory", "snack"];
 
 export function loadAddons(list, host, log = console) {
   const loaded = [];

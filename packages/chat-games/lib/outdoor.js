@@ -206,9 +206,26 @@ const DEER_FRIEND = ["made friends with the reindeer", "won the reindeer over wi
 const DEER_SNUB = ["offers a carrot, but the reindeer wants a union contract first.", "reaches out, and the reindeer sneezes on them. Not yet."];
 // Other wild things, from add-ons: pushed here, and brought in by the `guest` hook (chan -> one of
 // these, or null for the usual duck). { key, name, emoji, what?, hit, friend: chances, credits,
-//   in: [lines], out: [lines], shot, miss, befriend, snub: [lines after the nick], hint?, gentle }
+//   in: [lines], out: [lines], shot, miss, befriend, snub: [lines after the nick], hint?, gentle, likes?: /its favorite food/ }
 // gentle: nobody gets to shoot it (every shot misses, on purpose).
 export const VISITORS = [];
+const LIKES = { duck: /bread|crumb|crust|toast|seed|corn|peas?\b|oat|lettuce|worm|cracker|quacker/i, reindeer: /carrot|lichen|moss|cookie|mushroom|eggnog|apple|cand(?:y|ies)|hay\b|sugar/i };
+const GRUB_HELPS = "Feeding it something might help.";
+// is this the visitor they mean? "it", "the reindeer", "that damn bin chicken", "chicken"
+export function namesIt(raw, name) {
+  const w = low(raw).replace(/^(?:at|to|with|for|on)\s+/, "").replace(/^(?:the|that|this|a|an|my|our)\s+/, "").replace(/[\s.!?,]+$/, "").trim(), n = low(name);
+  return Boolean(w) && (/^(?:it|him|her|them)$/.test(w) || w === n || w === n.split(/\s+/).at(-1) || w === `undead ${n}` || w.endsWith(` ${n}`) && w.split(/\s+/).length <= n.split(/\s+/).length + 2);
+}
+// "the reindeer a carrot", "carrot to the reindeer", "it a carrot", "carrot": { food, named: whether they said who it's for }
+export function feedParse(raw, name) {
+  let t = String(raw ?? "").replace(/[\u0000-\u001f`]/g, " ").replace(/\s+/g, " ").trim().replace(/[.!?,;:]+$/, ""), named = false, m;
+  if ((m = /^(.*?)\s*\bto\s+(.+)$/i.exec(t)) && namesIt(m[2], name)) { t = m[1]; named = !/^(?:it|him|her|them)$/i.test(m[2]); }
+  else {
+    const ws = t.split(" ");
+    for (let i = Math.min(ws.length, 5); i > 0; i--) if (namesIt(ws.slice(0, i).join(" "), name)) { named = !/^(?:it|him|her|them)$/i.test(ws[0]); t = ws.slice(i).join(" "); break; }
+  }
+  return { food: t.replace(/^(?:with\s+)?(?:(?:some|a|an|the|more|my)\s+)?/i, "").trim().slice(0, 40), named };
+}
 const guestOf = (d) => (d?.guest ? VISITORS.find((v) => v.key === d.guest) ?? null : null);
 const isYule = (ms) => { const d = new Date(ms); return d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() === 1); };
 // the hatchet: harder to land than a shot and worth more; a miss sticks in the dock or comes back
@@ -379,13 +396,13 @@ export class Ducks {
     }
     if (guestOf(c.duck)) return this.#guest(c, p, nick, kind, secs, left);
     if (c.duck.kind === "reindeer") return this.#deer(c, p, nick, kind, secs, left);
-    const good = this.rand() < (kind === "bang" ? this.hitChance : this.friendChance);
+    const good = this.rand() < (kind === "bang" ? this.hitChance : this.friendChance + this.#trust(c, nick));
     if (!good) {
       p.misses++;
       this.reload.set(low(nick), now + this.reloadMs);
       this.store.save();
       return { ok: true, message: `${nick} ${pickOne(kind === "bang" ? MISSED : SNUB, this.rand)}`,
-        facts: kind === "bang" ? `${nick} missed, and the duck is still here.` : `The duck won't trust ${nick} yet, and it's still here.`,
+        facts: kind === "bang" ? `${nick} missed, and the duck is still here.` : `The duck won't trust ${nick} yet, and it's still here.${this.#trust(c, nick) ? "" : ` ${GRUB_HELPS}`}`,
         hint: kind === "bang" ? `${nick} shot at the duck and missed. Describe the miss your own way.` : `${nick} tried to make friends with the duck, and it snubbed them. Describe how, your own way.` };
     }
     // the undead kind takes two: the first shot only gets the pumpkin
@@ -418,13 +435,13 @@ export class Ducks {
   // a reindeer shot or befriended, counted apart from the ducks; coin: slots credits it's worth
   #deer(c, p, nick, kind, secs, left) {
     const d = c.duck, bang = kind === "bang";
-    const good = this.rand() < (bang ? this.hitChance : this.friendChance) + (d.elfed ? (bang ? -0.25 : 0.15) : 0);
+    const good = this.rand() < (bang ? this.hitChance : this.friendChance + this.#trust(c, nick)) + (d.elfed ? (bang ? -0.25 : 0.15) : 0);
     if (!good) {
       p.misses++;
       this.reload.set(low(nick), this.now() + this.reloadMs);
       this.store.save();
       return { ok: true, message: `${nick} ${pickOne(bang ? DEER_MISS : DEER_SNUB, this.rand)}`,
-        facts: bang ? `${nick} missed, and the reindeer is still here.` : `The reindeer isn't sure about ${nick} yet, and it's still here.`,
+        facts: bang ? `${nick} missed, and the reindeer is still here.` : `The reindeer isn't sure about ${nick} yet, and it's still here.${this.#trust(c, nick) ? "" : ` ${GRUB_HELPS}`}`,
         hint: `${bang ? `${nick} shot at the reindeer and missed` : `${nick} tried to befriend the reindeer and got snubbed`}.${d.elfed ? " The reindeer is very drunk on eggnog." : ""} Tell it your own way.` };
     }
     this.#fell(c, bang && nick);
@@ -441,12 +458,12 @@ export class Ducks {
   // one of the add-ons' wild things, counted by name
   #guest(c, p, nick, kind, secs, left) {
     const g = guestOf(c.duck), bang = kind === "bang";
-    if (!(this.rand() < (bang ? (g.gentle ? 0 : g.hit ?? this.hitChance) : g.friend ?? this.friendChance))) {
+    if (!(this.rand() < (bang ? (g.gentle ? 0 : g.hit ?? this.hitChance) : (g.friend ?? this.friendChance) + this.#trust(c, nick)))) {
       p.misses++;
       this.reload.set(low(nick), this.now() + this.reloadMs);
       this.store.save();
       return { ok: true, message: `${nick} ${pickOne(bang ? g.miss : g.snub, this.rand)}`,
-        facts: bang ? `${nick} missed, and the ${g.name} is still here.` : `The ${g.name} isn't having it from ${nick} yet, and it's still here.`,
+        facts: bang ? `${nick} missed, and the ${g.name} is still here.` : `The ${g.name} isn't having it from ${nick} yet, and it's still here.${this.#trust(c, nick) ? "" : ` ${GRUB_HELPS}`}`,
         hint: `${bang ? `${nick} shot at the ${g.name} and missed` : `${nick} tried to befriend the ${g.name} and got snubbed`} (something like: ${pickOne(bang ? g.miss : g.snub, this.rand)}).${g.gentle && bang ? " Nobody gets to shoot this one: let them hear about it." : ""} Tell it your own way.` };
     }
     this.#fell(c, bang && nick);
@@ -487,6 +504,47 @@ export class Ducks {
   }
   // left: how many slots credits they can still earn today (the caller pays r.coin)
   hatchet(chan, nick, left) { return this.#act(chan, nick, "hatchet", left); }
+  // ---- getting on its good side: everybody has their own standing with whatever's here ----
+  #trust(c, nick) { return c.duck?.fed?.[low(nick)]?.trust ?? 0; }
+  // what's here and can be dealt with right now ({ name, what, ... }), or null
+  out(chan) { return this.here(chan) && !this.isWaiting(chan) ? this.visitor(chan) : null; }
+  // by: how much more (or, below 0, less) it likes them
+  coax(chan, nick, by) {
+    if (!this.out(chan)) return false;
+    const f = ((this.#c(chan).duck.fed ??= {})[low(nick)] ??= { n: 0, trust: 0 });
+    f.trust = Math.max(-0.3, Math.min(0.6, f.trust + by));
+    this.store.save();
+    return true;
+  }
+  // won over for certain (an add-on's doing), and counted like any other friend
+  charm(chan, nick, left) {
+    if (!this.out(chan)) return null;
+    ((this.#c(chan).duck.fed ??= {})[low(nick)] ??= { n: 0, trust: 0 }).trust = 2;
+    this.reload.delete(low(nick));
+    return this.#act(chan, nick, "befriend", left);
+  }
+  // it leaves, and nobody gets it
+  boot(chan) {
+    if (!this.out(chan)) return false;
+    const c = this.#c(chan); delete c.fell; c.duck = null; this.#schedule(c); this.store.save();
+    return true;
+  }
+  // take(food): the real thing out of their pockets, by name ("a sockeye salmon"), or "" when they're only saying it
+  feed(chan, nick, food, { left, take } = {}) {
+    const v = this.out(chan); if (!v) return { ok: false, quiet: true, message: `There's nothing here to feed right now, ${nick}.` };
+    if (!food) return { ok: false, quiet: true, message: `Feed it what, ${nick}? Say feed and a food, like feed carrot.` };
+    const d = this.#c(chan).duck, f = ((d.fed ??= {})[low(nick)] ??= { n: 0, trust: 0 }), now = this.now(), wait = 6000 - (now - (f.at ?? -Infinity)), it = `the ${v.name}`;
+    if (wait > 0) return { ok: false, quiet: true, message: `It's still chewing, ${nick}. Give it ${plural(Math.ceil(wait / 1000), "second")}.` };
+    if (f.n >= 3) return { ok: false, quiet: true, message: `It's full, ${nick}. The rest is up to your charm: \`befriend.` };
+    f.n++; f.at = now;
+    const real = String(take?.(food) || ""), what = real || food, fav = (d.undead ? /brain|pumpkin/i : guestOf(d)?.likes ?? LIKES[v.name])?.test(what) ?? false, r = this.rand();
+    const lead = `${nick} feeds ${it} ${what}.${fav ? " It's a favorite!" : ""}`, own = real ? ` The ${what.replace(/^(?:an?|the|some)\s+/i, "")} was really theirs, and it's gone now.` : "";
+    if (!fav && r < 0.12) { this.store.save(); return { ok: true, ownWords: true, message: `${lead} It spits it out, and ${it} is no friendlier.`, facts: `${lead} It spits it out, and ${it} is no friendlier.`, hint: `A terrible review from the diner. It's still here.${own}` }; }
+    if (r > (fav ? 0.7 : 0.88)) { const w = this.charm(chan, nick, left); return { ...w, ownWords: true, message: `${lead} ${w.message}`, facts: `${lead} That does it: they're friends. ${w.facts}`, hint: `The food won it over on the spot. Tell it your own way.${own}` }; }
+    this.coax(chan, nick, fav ? 0.35 : real ? 0.25 : 0.15);
+    const facts = `${lead} It likes ${nick} better now, so making friends will be easier.`;
+    return { ok: true, ownWords: true, message: facts, facts, hint: `How it eats, in your own words. They aren't friends yet and it's still here.${own}` };
+  }
   bang(chan, nick, left) { return this.#act(chan, nick, "bang", left); }
   befriend(chan, nick, left) { return this.#act(chan, nick, "befriend", left); }
   // ", 2 emu shot, 1 magpie friend"
@@ -525,6 +583,7 @@ export function makeOutdoor({ file, rand, now, ducks = {}, snow = {}, fish = {} 
       if (s.snow[k]) { delete s.snow[k]; parts.push("snowball stats"); }
       if (s.ducks.players[k]) { delete s.ducks.players[k]; parts.push("duck stats"); }
       let fell = false; for (const c of Object.values(s.ducks.chans)) if (c.fell && low(c.fell.nick) === k) { delete c.fell; fell = true; }
+      for (const c of Object.values(s.ducks.chans)) if (c.duck?.fed?.[k]) { delete c.duck.fed[k]; fell = true; }
       if (s.ducks.artFans?.[k]) { delete s.ducks.artFans[k]; parts.push("duck art setting"); }
       if (s.fish.players[k]) { delete s.fish.players[k]; parts.push("fishing stats"); }
       for (const [name, r] of Object.entries(s.fish.records)) if (low(r.nick) === k) delete s.fish.records[name];
