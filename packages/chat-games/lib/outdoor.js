@@ -438,7 +438,7 @@ export class Ducks {
       const facts = `${nick} shoots the pumpkin clean off the undead duck. It doesn't seem to need it: the duck is still here.`;
       return { ok: true, message: facts, facts, hint: "Tell it like a cheap horror movie, pumpkin everywhere, nothing gory." };
     }
-    this.#fell(c, kind === "bang" && nick);
+    this.#fell(c, kind === "bang" && nick, nick);
     c.duck = null;
     this.#schedule(c);
     if (kind === "bang") p.shot++; else p.friends++;
@@ -453,11 +453,14 @@ export class Ducks {
       art: kind === "bang" ? ART_SHOT : ART_FRIEND };
   }
   // what was just shot, so it can be raised; not twice, and not once something's been befriended
-  #fell(c, by) {
+  #fell(c, by, nick) {
+    if (!by && nick) c.friended = { nick, name: guestOf(c.duck)?.name ?? c.duck.kind ?? "duck", at: this.now() };
     const { guest, kind, glow, elfed, undead } = c.duck;
     if (by && !undead) c.fell = { nick: by, at: this.now(), ...(guest ? { guest } : {}), ...(kind ? { kind } : {}), ...(glow ? { glow } : {}), ...(elfed ? { elfed } : {}) };
     else delete c.fell;
   }
+  // who just made friends with what ({ nick, name }), for anybody a second too late, or null
+  friended(chan, ms = 90_000) { const f = this.store.state.ducks.chans[low(chan)]?.friended; return f && this.now() - f.at < ms ? { nick: f.nick, name: f.name } : null; }
   // a reindeer shot or befriended, counted apart from the ducks; coin: slots credits it's worth
   #deer(c, p, nick, kind, secs, left) {
     const d = c.duck, bang = kind === "bang";
@@ -470,7 +473,7 @@ export class Ducks {
         facts: bang ? `${nick} missed, and the reindeer is still here.` : `The reindeer isn't sure about ${nick} yet, and it's still here.${this.#trust(c, nick) ? "" : ` ${GRUB_HELPS}`}`,
         hint: `${bang ? `${nick} shot at the reindeer and missed` : `${nick} tried to befriend the reindeer and got snubbed`}.${d.elfed ? " The reindeer is very drunk on eggnog." : ""} Tell it your own way.` };
     }
-    this.#fell(c, bang && nick);
+    this.#fell(c, bang && nick, nick);
     c.duck = null;
     this.#schedule(c);
     if (bang) p.deerShot = (p.deerShot ?? 0) + 1; else p.deerFriends = (p.deerFriends ?? 0) + 1;
@@ -492,7 +495,7 @@ export class Ducks {
         facts: bang ? `${nick} missed, and the ${g.name} is still here.` : `The ${g.name} isn't having it from ${nick} yet, and it's still here.${this.#trust(c, nick) ? "" : ` ${GRUB_HELPS}`}`,
         hint: `${bang ? `${nick} shot at the ${g.name} and missed` : `${nick} tried to befriend the ${g.name} and got snubbed`} (something like: ${pickOne(bang ? g.miss : g.snub, this.rand)}).${g.gentle && bang ? " Nobody gets to shoot this one: let them hear about it." : ""} Tell it your own way.` };
     }
-    this.#fell(c, bang && nick);
+    this.#fell(c, bang && nick, nick);
     c.duck = null;
     this.#schedule(c);
     const w = ((p.wild ??= {})[g.key] ??= { shot: 0, friends: 0 });
@@ -624,7 +627,7 @@ export function makeOutdoor({ file, rand, now, ducks = {}, snow = {}, fish = {} 
       const k = low(nick), s = store.state, parts = [];
       if (s.snow[k]) { delete s.snow[k]; parts.push("snowball stats"); }
       if (s.ducks.players[k]) { delete s.ducks.players[k]; parts.push("duck stats"); }
-      let fell = false; for (const c of Object.values(s.ducks.chans)) if (c.fell && low(c.fell.nick) === k) { delete c.fell; fell = true; }
+      let fell = false; for (const c of Object.values(s.ducks.chans)) { if (c.fell && low(c.fell.nick) === k) { delete c.fell; fell = true; } if (c.friended && low(c.friended.nick) === k) { delete c.friended; fell = true; } }
       for (const c of Object.values(s.ducks.chans)) if (c.duck?.fed?.[k]) { delete c.duck.fed[k]; fell = true; }
       if (s.ducks.artFans?.[k]) { delete s.ducks.artFans[k]; parts.push("duck art setting"); }
       if (s.fish.players[k]) { delete s.fish.players[k]; parts.push("fishing stats"); }

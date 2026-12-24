@@ -2888,7 +2888,7 @@ This is a private message with ${dm}.` } : undefined;
         gameKick, KICK_ASK,
         markEnded: (chan, kind, extra = {}) => justEnded.set(low(chan), { kind, at: Date.now(), ...extra }),
         duelRole: (chan, nick) => duels.role(chan, nick),
-        duckHere: (chan) => outdoor.ducks.here(chan),
+        duckHere: (chan) => outdoor.ducks.here(chan), duckFriended: (chan) => outdoor.ducks.friended(chan),
         duckName: (chan) => outdoor.ducks.visitor(chan)?.name ?? "", // "duck", or in December maybe "reindeer"
         duckFriends: (nick) => outdoor.ducks.friendsOf(nick),
         countExtra: (nick, what) => extras.add(nick, what),

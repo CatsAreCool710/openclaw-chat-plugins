@@ -34,4 +34,6 @@ for (const food of ["poison", "a stick of dynamite", "soap", "ghost pepper"]) fo
 console.log(JSON.stringify(seen)); ok(!odd && Object.values(seen).every((k) => k.love && k.boom && k.left !== 0 && k.angry), "every kind of bad food, every ending");
 ok(seen["a stick of dynamite"].boom > 150 && seen.soap.boom < 80, "dynamite mostly blows up");
 D.boot("#c"); D.summon("#c", "yak"); q = [0.5, 0.1, 0]; D.bang("#c", "amy", 9); D.raise("#c"); t += 10_000; ok(/already dead/.test(D.feed("#c", "amy", "poison").facts), "poison can't hurt what's already dead");
+{ come(); q = []; let b; for (let n = 0; n < 40 && D.out("#c"); n++) { t += 60_000; q = [0.01]; b = D.befriend("#c", "bob", 100); } q = []; const f = D.friended("#c"); ok(f?.nick === "bob" && f.name === "bin yak", `a second too late: ${JSON.stringify(f)}`); t += 100_000; ok(D.friended("#c") === null, "and then it's gone for good");
+  come(); t += 60_000; q = [0.01]; D.act?.("#c"); D.bang?.("#c", "amy", 100); ok(!(D.friended("#c")?.nick === "amy"), "shooting isn't friendship"); o.forget("bob"); ok(!D.friended("#c"), "forgotten"); }
 console.log(fails ? `${fails} FAILED` : "all visitor feeding tests passed"); process.exit(fails ? 1 : 0);
