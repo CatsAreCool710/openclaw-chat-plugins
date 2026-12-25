@@ -956,7 +956,7 @@ export class Fishing {
     else if (f.junk) { p.junkEaten = (p.junkEaten ?? 0) + 1; message = c?.eat ? `${nick} eats the ${f.name}. ${c.eat}` : pickOne(GROSS, this.rand)(nick, f.name); }
     else { p.rawEaten = (p.rawEaten ?? 0) + 1; message = oddOne(f.lbs)?.eat?.(nick, f.name) ?? pickOne(RAW, this.rand)(nick, `${f.lbs} pound ${f.name}`); }
     this.store.save();
-    return { ok: true, message };
+    return { ok: true, message, ate: f.name };
   }
   cook(nick, what) {
     const p = this.#p(nick);

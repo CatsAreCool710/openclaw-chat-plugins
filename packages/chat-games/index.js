@@ -813,7 +813,7 @@ export default definePluginEntry({
         case "fishtale": case "tale": return on("fishing") ? say(outdoor.fish.tale(rawArg || nick)) : null;
         case "fishstats": return on("fishing") ? say(outdoor.fish.stats(rawArg || nick)) : null;
         case "fishboard": case "fishscores": return on("fishing") ? say(outdoor.fish.board()) : null;
-        case "eat": { if (!on("fishing")) return null; const r = outdoor.fish.eat(nick, rawArg); return r.quiet ? { reply: r.message } : say(r); }
+        case "eat": { if (!on("fishing")) return null; const r = outdoor.fish.eat(nick, rawArg); if (r.ate) addons.all("ate", { nick, what: `the ${r.ate}` }); return r.quiet ? { reply: r.message } : say(r); }
         case "cook": { if (!on("fishing")) return null; const r = outdoor.fish.cook(nick, rawArg); return r.quiet ? { reply: r.message } : say(r); }
         case "throws": return on("fishing") ? say(outdoor.fish.throwBoard()) : null;
         case "gullwar": case "seagulls": return on("fishing") ? say(outdoor.fish.warStatus()) : null;
@@ -2912,6 +2912,7 @@ This is a private message with ${dm}.` } : undefined;
         duckFeed: (chan, raw) => { const v = featureOn(cfg, chan, "ducks") ? outdoor.ducks.out(chan) : null; return v ? (feedParse(raw, v.name).named ? "named" : "here") : ""; },
         duckCoax: (chan, nick, by) => outdoor.ducks.coax(chan, nick, by), duckBoot: (chan) => outdoor.ducks.boot(chan),
         duckCharm: (chan, nick) => { const r = outdoor.ducks.charm(chan, nick, featureOn(cfg, chan, "slots") ? slots.bonusLeft(nick, "ducks") : 0); if (r?.coin) slots.bonus(nick, "ducks", r.coin); return r; },
+        duckCharmToo: (chan, nick) => outdoor.ducks.charmToo(chan, nick),
         duckRaise: (chan) => outdoor.ducks.raise(chan), gullSmack: (chan, nick, how) => outdoor.fish.smack(chan, nick, how),
         jarPut: (by, cents, what) => jar.put(by, cents, what), jarLetOff: (nick, cents) => jar.letOff(nick, cents),
         // whatever they're holding as bait (already taken off them)

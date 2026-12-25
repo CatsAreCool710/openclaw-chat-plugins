@@ -454,7 +454,7 @@ export class Ducks {
   }
   // what was just shot, so it can be raised; not twice, and not once something's been befriended
   #fell(c, by, nick) {
-    if (!by && nick) c.friended = { nick, name: guestOf(c.duck)?.name ?? c.duck.kind ?? "duck", at: this.now() };
+    if (!by && nick) c.friended = { nick, name: guestOf(c.duck)?.name ?? c.duck.kind ?? "duck", at: this.now(), ...(c.duck.guest ? { guest: c.duck.guest } : {}), ...(c.duck.kind ? { kind: c.duck.kind } : {}) };
     const { guest, kind, glow, elfed, undead } = c.duck;
     if (by && !undead) c.fell = { nick: by, at: this.now(), ...(guest ? { guest } : {}), ...(kind ? { kind } : {}), ...(glow ? { glow } : {}), ...(elfed ? { elfed } : {}) };
     else delete c.fell;
@@ -551,6 +551,16 @@ export class Ducks {
     ((this.#c(chan).duck.fed ??= {})[low(nick)] ??= { n: 0, trust: 0 }).trust = 2;
     this.reload.delete(low(nick));
     return this.#act(chan, nick, "befriend", left);
+  }
+  // somebody else who had a hand in it, moments after: the same one is their friend too (counted, no credits). Null when it's too late
+  charmToo(chan, nick, ms = 15_000) {
+    const f = this.store.state.ducks.chans[low(chan)]?.friended;
+    if (!f || this.now() - f.at > ms || low(f.nick) === low(nick) || f.too?.includes(low(nick))) return null;
+    (f.too ??= []).push(low(nick));
+    const p = this.#p(nick);
+    if (f.guest) ((p.wild ??= {})[f.guest] ??= { shot: 0, friends: 0 }).friends++; else if (f.kind === "reindeer") p.deerFriends = (p.deerFriends ?? 0) + 1; else p.friends++;
+    this.store.save();
+    return { name: f.name };
   }
   // it leaves, and nobody gets it
   boot(chan) {
