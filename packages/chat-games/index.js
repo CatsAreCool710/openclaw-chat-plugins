@@ -2396,7 +2396,7 @@ This is a private message with ${dm}.` } : undefined;
       }
       // an add-on's announcement going out (true: it started a game's clock), or anything else it watches for
       // ({ text }: the add-on's own tidying of that line; { drop: true }: it doesn't go out, the add-on has something coming)
-      const said = addons.all("outgoing", { chan: o.chan, text: String(out ?? o.text ?? ""), runId: o.runId });
+      const said = addons.all("outgoing", { chan: o.chan, raw: String(o.text ?? ""), text: String(out ?? o.text ?? ""), runId: o.runId });
       if (!game && said.some((x) => x?.drop === true)) { droppedAt.set(low(o.chan), Date.now()); return { text: "" }; }
       for (const x of said) if (x === true) game = true; else if (typeof x?.text === "string" && x.text.trim()) out = x.text;
       if (parlor.bomb.isWaiting(o.chan) && String(out ?? o.text ?? "").includes("The wires are ")) {
@@ -2468,6 +2468,10 @@ This is a private message with ${dm}.` } : undefined;
       if (game && globalThis[Symbol.for("openclaw.irc-enhancements.outgoingWhole")] === true) return { text: out, whole: true };
       return out;
     });
+    // a reply that can't be used at all (the model's own planning, a stock refusal): irc-enhancements
+    // drops it and asks for the game text it was carrying, to send that by itself
+    { const mine = globalThis[Symbol.for("openclaw.irc-enhancements.outgoing")]?.get?.(ID);
+      if (mine) mine.gameText = ({ chan, runId }) => (/^[#&]/.test(String(chan ?? "")) ? outgoingFix({ chan, text: "", runId, failed: true }).fixed ?? "" : ""); }
     function outgoingFix({ chan, text, runId, failed }) {
       const k = low(chan);
       if (!runId && isDirectOut(chan, text)) return { fixed: undefined, game: false };
