@@ -206,7 +206,7 @@ export class Bombs {
   }
   #boom(b, lead) {
     const p = this.#p(b.target);
-    return { ok: true, boom: true, target: b.target, hint: "The bomb went off: make the explosion big.",
+    return { ok: true, boom: true, target: b.target, hint: `Open with the bomb going off, told once. Your own part comes after it, and it's the aftermath: ${b.target} smoking, what's left of the room, as big as you like. It's over.`,
       facts: `${lead} BOOM! It was the ${b.good} one. ${b.target} has been blown up ${plural(p.boom, "time")}.` };
   }
   // The bot's own turns, when it's holding the bomb: a wire every 4 to 9 seconds, picked blind.

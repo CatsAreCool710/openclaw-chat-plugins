@@ -1982,7 +1982,7 @@ const NOT_PLAY = new Set(["help", "stop", "giveup", "close", "reveal", "rules", 
       tickHolds();
       for (const b of parlor.bomb.expire().map((x) => { justEnded.set(low(x.chan), { kind: "bomb", at: Date.now(), holder: x.target }); return x; }).filter((x) => featureOn(cfg, x.chan, "bomb")).map((x) => (gameKick("bomb", x.chan, x.target, { ask: true }) ? { ...x, hint: `${x.hint}${KICK_ASK}` } : x)))
         speak(b.chan, `[bomb] Time ran out and the bomb in ${b.chan} went off. Tell it in your own voice, all in one message under 350 characters (${b.hint}). ` +
-          `${BOMB_EMOJI}include this word for word: "${b.facts}" Don't call any tools.`, { relay: b.facts, fallback: b.facts }).then((run) => { if (run) ensureSent(b.chan, b.facts, 20_000); });
+          `${BOMB_EMOJI}open with this, word for word: "${b.facts}" Then your own part. Don't call any tools.`, { relay: b.facts, fallback: b.facts }).then((run) => { if (run) ensureSent(b.chan, b.facts, 20_000); });
       for (const x of parlor.bomb.botMoves()) if (featureOn(cfg, x.chan, "bomb")) botMoveTell(x.chan, "bomb", x.r, "you just cut a wire on the bomb you're holding");
       for (const x of duels.tick()) {
         // Steady and DRAW are the quick draw's clock: plain and at once (and not remembered, so a
